@@ -402,10 +402,10 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
     }, [groups]);
 
     return (
-        <div className="space-y-6 pb-16">
-            <div className="flex justify-between items-center pb-4 border-b border-slate-200">
+        <div className="space-y-6 pb-16 w-full max-w-full min-w-0">
+            <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-4 pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-3">
-                    <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl">
+                    <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl shrink-0">
                         <Package className="w-6 h-6" />
                     </div>
                     <div>
@@ -415,7 +415,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         </p>
                     </div>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
                     {/* View Switch: Excel Sheet vs Grouped Cards */}
                     <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
                         <button
@@ -463,7 +463,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             </div>
 
             {/* Inventory Type Tabs (Problem 4: Process vs After-Market + Problem 3: Rejected Pool) */}
-            <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-4">
+            <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4">
                 <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100 rounded-xl">
                     <button
                         onClick={() => setInventoryTab('process')}
@@ -515,7 +515,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                     </button>
                 </div>
 
-                <div className="relative w-80">
+                <div className="relative w-full md:w-80">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
                         type="text"
@@ -773,9 +773,92 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         </div>
                     </div>
 
-                    {/* Spreadsheet Table (Matches Image 2 & 4) */}
+                    {/* Mobile Flat Inventory Cards (lg:hidden) */}
                     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                        <table className="w-full text-left border-collapse">
+                        <div className="block lg:hidden divide-y divide-slate-100">
+                            {filteredFlatItems.map((item, idx) => {
+                                const stock = Number(item.stock || 0);
+                                const rate = Number(item.unitCost || 0);
+                                const total = Number((stock * rate).toFixed(2));
+                                const isOutOfStock = stock <= 0;
+                                const isLow = stock > 0 && stock <= 50;
+
+                                return (
+                                    <div key={item._id || idx} className="p-3.5 space-y-2 hover:bg-slate-50 transition-colors">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <span className="font-bold text-indigo-600 text-sm truncate">{item.name}</span>
+                                            </div>
+                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase shrink-0 ${
+                                                isOutOfStock
+                                                    ? 'bg-red-100 text-red-800'
+                                                    : isLow
+                                                    ? 'bg-amber-100 text-amber-800'
+                                                    : 'bg-emerald-100 text-emerald-800'
+                                            }`}>
+                                                {isOutOfStock ? 'Out of Stock' : isLow ? 'Low Stock' : 'In Stock'}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex items-center justify-between text-xs text-slate-500">
+                                            <span className="font-mono text-[11px] text-slate-600 font-semibold">{item.itemCode || '-'} • {item.groupName}</span>
+                                            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded">
+                                                {item.category}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-50">
+                                            <div>
+                                                <span className="text-slate-400">Stock: </span>
+                                                <strong className="text-slate-800 font-bold">{stock} {item.uom || 'Pcs'}</strong>
+                                                {Number(item.weightKg || 0) > 0 && (
+                                                    <span className="text-slate-400 text-[11px]"> ({item.weightKg} Kg)</span>
+                                                )}
+                                            </div>
+                                            <div>
+                                                <span className="text-slate-400">Val: </span>
+                                                <strong className="text-indigo-600 font-bold">₹{total.toLocaleString('en-IN')}</strong>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-50">
+                                            {item.category === 'Raw Material' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onOpenCalc && onOpenCalc(item, item.groupObj)}
+                                                    className="flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-700 text-xs font-semibold rounded-md hover:bg-amber-100"
+                                                >
+                                                    <Scale className="w-3.5 h-3.5" /> Calc
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => handleStartEditFlatItem(item)}
+                                                className="flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-600 text-xs font-semibold rounded-md hover:bg-blue-100"
+                                            >
+                                                <Edit2 className="w-3.5 h-3.5" /> Edit
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteFlatItem(item)}
+                                                className="flex items-center gap-1 px-2.5 py-1 bg-red-50 text-red-600 text-xs font-semibold rounded-md hover:bg-red-100"
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" /> Delete
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                            {filteredFlatItems.length === 0 && (
+                                <div className="p-8 text-center text-xs text-slate-400">
+                                    No inventory items match the selected filter.
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Spreadsheet Table (Matches Image 2 & 4) — Desktop View */}
+                        <div className="hidden lg:block overflow-x-auto">
+                            <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-slate-100 border-b border-slate-300 text-xs font-black text-slate-700 uppercase tracking-wider">
                                     <th className="p-3 w-12 text-center">NO.</th>
@@ -911,6 +994,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                 </tfoot>
                             )}
                         </table>
+                        </div>
                     </div>
                 </div>
             )}

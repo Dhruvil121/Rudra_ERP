@@ -5,7 +5,7 @@
  * - Provides a consistent error handling pattern
  */
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:3000/api';
+const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
 /**
  * Core fetch wrapper

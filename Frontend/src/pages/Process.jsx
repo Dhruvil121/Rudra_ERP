@@ -396,21 +396,100 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                     <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
                 </div>
             ) : (
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse min-w-[750px]">
+                <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-xs">
+                    {/* Mobile Cards View (lg:hidden) */}
+                    <div className="block lg:hidden divide-y divide-slate-100">
+                        {filteredOrders.map((order) => {
+                            const isUrgent = order.orderPriority === 'urgent';
+                            const isMixed = order.orderPriority === 'mixed';
+                            const urgentQty = (order.items || [])
+                                .filter((i) => i.priority === 'urgent')
+                                .reduce((a, i) => a + Number(i.qty || 0), 0);
+                            const normalQty = (order.items || [])
+                                .filter((i) => i.priority !== 'urgent')
+                                .reduce((a, i) => a + Number(i.qty || 0), 0);
+
+                            return (
+                                <div
+                                    key={order._id}
+                                    className={`p-3.5 space-y-2.5 hover:bg-slate-50/70 transition-colors ${
+                                        isUrgent
+                                            ? 'border-l-4 border-red-500 bg-red-50/20'
+                                            : isMixed
+                                            ? 'border-l-4 border-amber-400 bg-amber-50/15'
+                                            : ''
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-1.5">
+                                            {isUrgent && <AlertTriangle className="w-3.5 h-3.5 text-red-500 animate-pulse" />}
+                                            {isMixed && <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />}
+                                            <span className="font-bold text-indigo-600 text-sm">{order.piNo}</span>
+                                        </div>
+                                        <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border uppercase tracking-wider ${
+                                            PROCESS_STATUS_STYLES[order.status] || 'bg-orange-50 text-orange-700 border-orange-200'
+                                        }`}>
+                                            {order.status || 'Pending'}
+                                        </span>
+                                    </div>
+
+                                    <div>
+                                        <div className="text-xs font-semibold text-slate-800">{order.name}</div>
+                                        {order.brandName && (
+                                            <div className="text-[11px] text-slate-400">{order.brandName}</div>
+                                        )}
+                                    </div>
+
+                                    <div className="text-xs text-indigo-600 font-medium truncate">
+                                        Products: {(order.items || []).map((i) => `${i.rudraCode}${i.size ? ` (${i.size}: ${i.qty})` : ` (${i.qty})`}`).join(', ') || '-'}
+                                    </div>
+
+                                    <div className="flex items-center justify-between pt-2 border-t border-slate-50 text-xs">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            {urgentQty > 0 && (
+                                                <span className="px-2 py-0.5 bg-red-50 border border-red-200/60 text-red-700 text-[10px] font-bold rounded-full">
+                                                    🔴 {urgentQty} Urgent
+                                                </span>
+                                            )}
+                                            {normalQty > 0 && (
+                                                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-medium rounded-full">
+                                                    {normalQty} Normal
+                                                </span>
+                                            )}
+                                        </div>
+                                        <button
+                                            onClick={() => onOpen(order)}
+                                            className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors shadow-xs"
+                                        >
+                                            Open Process
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+
+                        {filteredOrders.length === 0 && (
+                            <div className="p-8 text-center text-xs text-slate-400">
+                                No orders found.
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Desktop Table View (hidden lg:block) */}
+                    <div className="hidden lg:block overflow-x-auto">
+                        <table className="w-full text-left border-collapse min-w-[780px]">
                             <thead>
-                                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                                    <th className="p-4 w-8"></th>
-                                    <th className="p-4">Order ID (PI No.)</th>
-                                    <th className="p-4">Client Name</th>
-                                    <th className="p-4">Products & Size Variants</th>
-                                    <th className="p-4 text-center">Urgent / Normal Qty</th>
-                                    <th className="p-4">Status</th>
-                                    <th className="p-4 text-right">Action</th>
+                                <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                    <th className="py-3 px-3 w-8"></th>
+                                    <th className="py-3 px-3.5">Order ID (PI No.)</th>
+                                    <th className="py-3 px-3.5">Client Name</th>
+                                    <th className="py-3 px-3.5">Products & Size Variants</th>
+                                    <th className="py-3 px-3 text-center">Urgent / Normal</th>
+                                    <th className="py-3 px-3">Status</th>
+                                    <th className="py-3 px-4 text-right">Action</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-slate-100 text-xs">
                                 {filteredOrders.map((order) => {
                                     const isUrgent = order.orderPriority === 'urgent';
                                     const isMixed = order.orderPriority === 'mixed';
@@ -424,55 +503,53 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                     return (
                                         <tr
                                             key={order._id}
-                                            className={`hover:bg-slate-50 transition-colors ${
+                                            className={`hover:bg-slate-50/80 transition-colors ${
                                                 isUrgent
-                                                    ? 'border-l-4 border-red-500 bg-red-50/30'
+                                                    ? 'border-l-4 border-red-500 bg-red-50/25'
                                                     : isMixed
                                                     ? 'border-l-4 border-amber-400 bg-amber-50/20'
                                                     : ''
                                             }`}
                                         >
-                                            <td className="p-4 text-center">
-                                                {isUrgent && <AlertTriangle className="w-4 h-4 text-red-500 animate-pulse" />}
-                                                {isMixed && <AlertTriangle className="w-4 h-4 text-amber-500" />}
+                                            <td className="py-3 px-3 text-center">
+                                                {isUrgent && <AlertTriangle className="w-4 h-4 text-red-500 animate-pulse inline" />}
+                                                {isMixed && <AlertTriangle className="w-4 h-4 text-amber-500 inline" />}
                                             </td>
-                                            <td className="p-4 font-bold text-blue-600">{order.piNo}</td>
-                                            <td className="p-4">
-                                                <div className="text-sm font-semibold text-slate-800">{order.name}</div>
-                                                <div className="text-xs text-slate-400">{order.brandName || '-'}</div>
+                                            <td className="py-3 px-3.5 font-bold text-indigo-600 whitespace-nowrap">{order.piNo}</td>
+                                            <td className="py-3 px-3.5">
+                                                <div className="font-semibold text-slate-800">{order.name}</div>
+                                                <div className="text-[11px] text-slate-400">{order.brandName || '-'}</div>
                                             </td>
-                                            <td className="p-4 text-xs font-bold text-indigo-600">
+                                            <td className="py-3 px-3.5 text-indigo-600 font-medium">
                                                 {(order.items || [])
                                                     .map((i) => `${i.rudraCode}${i.size ? ` (${i.size}: ${i.qty})` : ` (${i.qty})`}`)
                                                     .join(', ') || '-'}
                                             </td>
-                                            <td className="p-4 text-center">
+                                            <td className="py-3 px-3 text-center whitespace-nowrap">
                                                 <div className="flex items-center justify-center gap-1.5 flex-wrap">
                                                     {urgentQty > 0 && (
-                                                        <span className="px-2.5 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-full">
+                                                        <span className="px-2 py-0.5 bg-red-50 border border-red-200/60 text-red-700 text-[11px] font-bold rounded-full">
                                                             🔴 {urgentQty} Urgent
                                                         </span>
                                                     )}
                                                     {normalQty > 0 && (
-                                                        <span className="px-2.5 py-1 bg-slate-100 text-slate-700 text-xs font-bold rounded-full">
+                                                        <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[11px] font-medium rounded-full">
                                                             {normalQty} Normal
                                                         </span>
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="p-4">
-                                                <div className="flex items-center gap-1.5">
-                                                    <span className={`px-2.5 py-1 text-xs font-bold rounded-full border uppercase ${
-                                                        PROCESS_STATUS_STYLES[order.status] || 'bg-orange-100 text-orange-700 border-orange-200'
-                                                    }`}>
-                                                        {order.status || 'Pending'}
-                                                    </span>
-                                                </div>
+                                            <td className="py-3 px-3 whitespace-nowrap">
+                                                <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border uppercase tracking-wider ${
+                                                    PROCESS_STATUS_STYLES[order.status] || 'bg-orange-50 text-orange-700 border-orange-200'
+                                                }`}>
+                                                    {order.status || 'Pending'}
+                                                </span>
                                             </td>
-                                            <td className="p-4 text-right">
+                                            <td className="py-3 px-4 text-right whitespace-nowrap">
                                                 <button
                                                     onClick={() => onOpen(order)}
-                                                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors shadow-sm"
+                                                    className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors shadow-xs"
                                                 >
                                                     Open Process
                                                 </button>

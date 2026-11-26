@@ -327,50 +327,51 @@ export default function ReportsModule() {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {/* KPI Cards Grid — Compact 2-cols on mobile, 3-cols on desktop */}
+                <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
                     <ReportKpiCard
-                        title="Total Processed (Input)"
+                        title="Total Processed"
                         value={computedSummary.production}
-                        subtitle="Initial Pieces Entered"
-                        icon={<Cog className="w-5 h-5 text-blue-600" />}
+                        subtitle="Initial Pcs"
+                        icon={<Cog className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />}
                         bgColor="bg-blue-50"
                     />
                     <ReportKpiCard
-                        title="Good Output To Next Stage"
+                        title="Good Output"
                         value={computedSummary.goodOutput || '0 Pcs'}
-                        subtitle={`Extra to Inv: ${computedSummary.extraInventory || '0 Pcs'}`}
-                        icon={<Factory className="w-5 h-5 text-emerald-600" />}
+                        subtitle={`Extra: ${computedSummary.extraInventory || '0'}`}
+                        icon={<Factory className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />}
                         bgColor="bg-emerald-50"
                     />
                     <ReportKpiCard
-                        title="Final Packed Assembly"
+                        title="Final Packed"
                         value={computedSummary.assembly}
-                        subtitle="Ready for Dispatch"
-                        icon={<Archive className="w-5 h-5 text-indigo-600" />}
+                        subtitle="For Dispatch"
+                        icon={<Archive className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600" />}
                         bgColor="bg-indigo-50"
                     />
                     <ReportKpiCard
-                        title="Material Loss / Rejection"
+                        title="Material Loss"
                         value={computedSummary.waste}
-                        subtitle={`Scrap Rate: ${computedSummary.scrapRate || '0%'}`}
-                        icon={<TrendingUp className="w-5 h-5 text-red-600" />}
+                        subtitle={`Scrap: ${computedSummary.scrapRate || '0%'}`}
+                        icon={<TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-red-600" />}
                         bgColor="bg-red-50"
                     />
                     <ReportKpiCard
-                        title="Total Process Labor Cost"
+                        title="Total Labor Cost"
                         value={`₹${Number(computedSummary.totalCost || 0).toLocaleString('en-IN')}`}
-                        subtitle="Accumulated Stage Rates"
-                        icon={<IndianRupee className="w-5 h-5 text-amber-600" />}
+                        subtitle="Stage Rates"
+                        icon={<IndianRupee className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />}
                         bgColor="bg-amber-50"
                     />
                     <ReportKpiCard
-                        title="Total Inventory Valuation"
+                        title="Inventory Valuation"
                         value={`₹${Number(
                             data?.summary?.inventoryValuation ||
                             rawInventory.reduce((a, b) => a + b.totalValue, 0)
                         ).toLocaleString('en-IN')}`}
-                        subtitle={`${rawInventory.length} Active SKUs`}
-                        icon={<Package className="w-5 h-5 text-purple-600" />}
+                        subtitle={`${rawInventory.length} SKUs`}
+                        icon={<Package className="w-4 h-4 sm:w-5 sm:h-5 text-purple-600" />}
                         bgColor="bg-purple-50"
                     />
                 </div>
@@ -484,7 +485,88 @@ export default function ReportsModule() {
                     </div>
                 ) : activeTab === 'logs' ? (
                     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                        <div className="overflow-x-auto">
+                        {/* Mobile Logs Cards (lg:hidden) */}
+                        <div className="block lg:hidden divide-y divide-slate-100">
+                            {filteredLogs.map((log) => {
+                                const isUrg = log.orderPriority === 'urgent';
+                                const isMix = log.orderPriority === 'mixed';
+                                return (
+                                    <div
+                                        key={log.id}
+                                        className={`p-3.5 space-y-2 hover:bg-slate-50/70 transition-colors ${
+                                            isUrg
+                                                ? 'border-l-4 border-red-500 bg-red-50/20'
+                                                : isMix
+                                                ? 'border-l-4 border-amber-400 bg-amber-50/15'
+                                                : ''
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-1.5">
+                                                {isUrg && <AlertTriangle className="w-3.5 h-3.5 text-red-500 animate-pulse" />}
+                                                {isMix && <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />}
+                                                <span className="font-bold text-indigo-600 text-sm">{log.batchNo}</span>
+                                                {log.partyCode && log.partyCode !== '-' && (
+                                                    <span className="px-1.5 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-bold rounded">
+                                                        {log.partyCode}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span
+                                                className={`px-2 py-0.5 text-[10px] font-bold rounded-full uppercase ${
+                                                    log.status === 'Dispatched'
+                                                        ? 'bg-blue-100 text-blue-700'
+                                                        : log.status === 'Completed' || log.status === 'Approved'
+                                                        ? 'bg-green-100 text-green-700'
+                                                        : 'bg-orange-100 text-orange-700'
+                                                }`}
+                                            >
+                                                {log.status}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex items-center justify-between text-xs">
+                                            <span className="font-semibold text-slate-800">{log.customerName}</span>
+                                            <span className="font-bold text-blue-600">{log.rudraCode}</span>
+                                        </div>
+
+                                        <div className="flex items-center justify-between text-xs text-slate-500">
+                                            <span>Stage: <strong className="text-slate-700">{log.stage}</strong></span>
+                                            <span>Cost: <strong className="text-slate-800">₹{Number(log.totalCost || 0).toLocaleString('en-IN')}</strong></span>
+                                        </div>
+
+                                        <div className="flex items-center justify-between pt-2 border-t border-slate-50 text-xs">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-medium rounded-full">
+                                                    In: {log.inputQty}
+                                                </span>
+                                                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[10px] font-bold rounded-full">
+                                                    Out: {log.outputQty} Pcs
+                                                </span>
+                                                {Number(log.extraQty || 0) > 0 && (
+                                                    <span className="px-2 py-0.5 bg-orange-50 text-orange-700 text-[10px] font-bold rounded-full">
+                                                        +{log.extraQty}
+                                                    </span>
+                                                )}
+                                                {Number(log.rejectionQty || 0) > 0 && (
+                                                    <span className="px-2 py-0.5 bg-red-50 text-red-600 text-[10px] font-bold rounded-full">
+                                                        Rej: {log.rejectionQty}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                            {filteredLogs.length === 0 && (
+                                <div className="p-8 text-center text-xs text-slate-400">
+                                    No production logs found for this filter.
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Desktop Logs Table (hidden lg:block) */}
+                        <div className="hidden lg:block overflow-x-auto">
                             <table className="w-full text-left border-collapse min-w-[950px]">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -584,7 +666,47 @@ export default function ReportsModule() {
                     </div>
                 ) : activeTab === 'stages' ? (
                     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                        <div className="overflow-x-auto">
+                        {/* Mobile Stages Cards (lg:hidden) */}
+                        <div className="block lg:hidden divide-y divide-slate-100">
+                            {filteredStages.map((st) => (
+                                <div key={st.stageName} className="p-3.5 space-y-2 hover:bg-slate-50 transition-colors">
+                                    <div className="flex items-center justify-between">
+                                        <span className="font-bold text-indigo-600 text-sm">{st.stageName}</span>
+                                        <span className="text-xs font-bold text-slate-800">
+                                            ₹{Number(st.totalCost || 0).toLocaleString('en-IN')}
+                                        </span>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
+                                        <div>Batches: <strong className="text-slate-800">{st.ordersCount}</strong></div>
+                                        <div>Total Input: <strong className="text-slate-800">{st.inputPcs} Pcs</strong></div>
+                                        <div>Raw Material: <strong className="text-slate-800">{st.rawKg} Kg</strong></div>
+                                        <div>Good Output: <strong className="text-emerald-600">{st.outputPcs} Pcs</strong></div>
+                                    </div>
+                                    {(Number(st.extraPcs || 0) > 0 || Number(st.rejectionPcs || 0) > 0) && (
+                                        <div className="flex items-center gap-2 pt-1 border-t border-slate-50 text-[11px]">
+                                            {Number(st.extraPcs || 0) > 0 && (
+                                                <span className="px-2 py-0.5 bg-orange-50 text-orange-700 font-bold rounded-full">
+                                                    Extra: +{st.extraPcs} Pcs
+                                                </span>
+                                            )}
+                                            {Number(st.rejectionPcs || 0) > 0 && (
+                                                <span className="px-2 py-0.5 bg-red-50 text-red-600 font-bold rounded-full">
+                                                    Rejection: {st.rejectionPcs} Pcs
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                            {filteredStages.length === 0 && (
+                                <div className="p-8 text-center text-xs text-slate-400">
+                                    No stage records found.
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Desktop Stages Table (hidden lg:block) */}
+                        <div className="hidden lg:block overflow-x-auto">
                             <table className="w-full text-left border-collapse min-w-[800px]">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -633,7 +755,44 @@ export default function ReportsModule() {
                     </div>
                 ) : (
                     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                        <div className="overflow-x-auto">
+                        {/* Mobile Inventory Valuation Cards (lg:hidden) */}
+                        <div className="block lg:hidden divide-y divide-slate-100">
+                            {filteredInventory.map((item) => (
+                                <div key={item.id} className="p-3.5 space-y-2 hover:bg-slate-50 transition-colors">
+                                    <div className="flex items-center justify-between">
+                                        <span className="font-bold text-indigo-600 text-sm">{item.itemCode}</span>
+                                        <span className="text-xs font-bold text-indigo-600">
+                                            ₹{Number(item.totalValue || 0).toLocaleString('en-IN')}
+                                        </span>
+                                    </div>
+                                    <div className="text-xs font-semibold text-slate-800">{item.name}</div>
+                                    <div className="flex items-center justify-between text-xs text-slate-500">
+                                        <span>Group: <strong className="text-slate-700">{item.groupName}</strong></span>
+                                        <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
+                                            item.category === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'
+                                        }`}>
+                                            {item.category}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between pt-1 border-t border-slate-50 text-xs text-slate-600">
+                                        <span>Physical: <strong>{item.stock} {item.uom}</strong></span>
+                                        {item.reservedInProcess > 0 ? (
+                                            <span className="text-amber-600 font-semibold">🟡 Reserved: {item.reservedInProcess} {item.uom}</span>
+                                        ) : (
+                                            <span className="text-slate-400">Reserved: 0</span>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                            {filteredInventory.length === 0 && (
+                                <div className="p-8 text-center text-xs text-slate-400">
+                                    No inventory records found.
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Desktop Inventory Table (hidden lg:block) */}
+                        <div className="hidden lg:block overflow-x-auto">
                             <table className="w-full text-left border-collapse min-w-[750px]">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -686,15 +845,15 @@ export default function ReportsModule() {
 }
 
 const ReportKpiCard = ({ title, value, subtitle, icon, bgColor }) => (
-    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-        <div className={`w-12 h-12 rounded-xl ${bgColor} flex items-center justify-center shrink-0`}>
+    <div className="bg-white p-3 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs flex items-center gap-2.5 sm:gap-4">
+        <div className={`w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl ${bgColor} flex items-center justify-center shrink-0`}>
             {icon}
         </div>
         <div className="min-w-0">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-0.5">{title}</h3>
-            <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-slate-800 truncate">{value}</span>
-                {subtitle && <span className="text-xs text-slate-500 font-medium truncate">{subtitle}</span>}
+            <h3 className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">{title}</h3>
+            <div className="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2">
+                <span className="text-base sm:text-2xl font-bold text-slate-800 truncate">{value}</span>
+                {subtitle && <span className="text-[10px] sm:text-xs text-slate-500 font-medium truncate">{subtitle}</span>}
             </div>
         </div>
     </div>

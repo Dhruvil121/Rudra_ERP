@@ -42,8 +42,8 @@ function CustomerList({ onNavigate }) {
     });
 
     return (
-        <div className="space-y-4">
-            <div className="flex justify-between items-center pb-4 border-b border-slate-200">
+        <div className="space-y-4 w-full max-w-full min-w-0">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
                 <div>
                     <h1 className="text-xl font-bold text-slate-800">Customers (Party Master)</h1>
                     <p className="text-sm text-slate-500">
@@ -53,16 +53,16 @@ function CustomerList({ onNavigate }) {
                 <PermissionGuard module="customer" action={ACTIONS.ADD}>
                     <button
                         onClick={() => onNavigate('form')}
-                        className="flex items-center gap-2 px-4 py-2 bg-slate-800 text-white text-sm font-semibold rounded-md hover:bg-slate-700 transition-colors"
+                        className="flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 text-white text-sm font-semibold rounded-md hover:bg-slate-700 transition-colors self-start sm:self-auto"
                     >
                         <Plus className="w-4 h-4" /> New Customer
                     </button>
                 </PermissionGuard>
             </div>
 
-            <div className="flex justify-between items-center bg-white p-3 rounded-md shadow-sm border border-slate-100">
-                <div className="flex items-center gap-4 flex-1">
-                    <div className="relative w-80">
+            <div className="flex justify-between items-center bg-white p-3 rounded-md shadow-sm border border-slate-100 w-full">
+                <div className="flex items-center gap-4 flex-1 w-full">
+                    <div className="relative w-full sm:w-80">
                         <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                         <input
                             type="text"
@@ -88,40 +88,63 @@ function CustomerList({ onNavigate }) {
             )}
 
             {!isLoading && !isError && (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pt-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
                     {filteredCustomers.map(customer => (
                         <div
                             key={customer._id}
                             onClick={() => onNavigate('detail', customer)}
-                            className="bg-white p-4 rounded-md shadow-sm border border-slate-100 flex gap-4 cursor-pointer hover:shadow-md hover:border-slate-300 transition-all"
+                            className="group bg-white p-4 rounded-xl shadow-xs border border-slate-200/80 hover:border-indigo-400 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between"
                         >
-                            <div className="w-10 h-10 rounded bg-indigo-50 flex items-center justify-center shrink-0 text-indigo-600 font-bold text-xs">
-                                {customer.partyCode || <Building2 className="w-5 h-5" />}
-                            </div>
-                            <div className="flex flex-col gap-1 overflow-hidden w-full">
-                                <div className="flex items-center justify-between gap-2">
-                                    <h3 className="font-semibold text-slate-800 text-sm truncate">{customer.firmName}</h3>
+                            <div>
+                                <div className="flex items-center justify-between gap-2 mb-2.5">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100/60 flex items-center justify-center shrink-0 text-indigo-600">
+                                            <Building2 className="w-4 h-4" />
+                                        </div>
+                                        <h3 className="font-bold text-slate-800 text-sm truncate group-hover:text-indigo-600 transition-colors">
+                                            {customer.firmName || customer.personalName || 'Unnamed Customer'}
+                                        </h3>
+                                    </div>
                                     {customer.partyCode && (
-                                        <span className="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-bold rounded uppercase shrink-0">
+                                        <span className="px-2 py-0.5 bg-indigo-50 border border-indigo-200/60 text-indigo-700 text-[11px] font-bold rounded-md shrink-0">
                                             {customer.partyCode}
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-xs text-slate-500 truncate">
-                                    {customer.brandName ? `${customer.brandName} • ` : ''}{customer.mobileNo}
-                                </p>
-                                <div className="flex items-center justify-between mt-1 w-full">
-                                    <span className="px-2 py-0.5 bg-slate-800 text-white text-[10px] font-bold rounded-sm uppercase tracking-wide">
-                                        {customer.status || 'Active'}
-                                    </span>
-                                    <span className="text-xs text-slate-400 capitalize">{customer.group?.replace('_', ' ')}</span>
+
+                                <div className="space-y-1 pl-10 text-xs text-slate-500">
+                                    {customer.brandName && (
+                                        <p className="font-medium text-slate-700 truncate">
+                                            🏷️ Brand: <span className="font-semibold text-slate-800">{customer.brandName}</span>
+                                        </p>
+                                    )}
+                                    {customer.mobileNo && (
+                                        <p className="truncate text-slate-500">
+                                            📞 {customer.mobileNo}
+                                        </p>
+                                    )}
                                 </div>
+                            </div>
+
+                            <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-100 text-xs">
+                                <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full uppercase tracking-wider ${
+                                    customer.status?.toLowerCase() === 'inactive'
+                                        ? 'bg-slate-100 text-slate-500'
+                                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+                                }`}>
+                                    {customer.status || 'Active'}
+                                </span>
+                                {customer.group && (
+                                    <span className="text-[11px] font-medium text-slate-400 capitalize">
+                                        {customer.group.replace('_', ' ')}
+                                    </span>
+                                )}
                             </div>
                         </div>
                     ))}
 
                     {filteredCustomers.length === 0 && !isLoading && (
-                        <div className="col-span-full text-center py-12 text-slate-400">
+                        <div className="col-span-full text-center py-12 text-slate-400 bg-white rounded-xl border border-slate-200">
                             No customers found. Create your first customer to get started.
                         </div>
                     )}

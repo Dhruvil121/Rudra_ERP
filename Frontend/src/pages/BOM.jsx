@@ -107,10 +107,10 @@ function BOMList({ boms, onNavigate, onDelete }) {
     };
 
     return (
-        <div className="space-y-4 max-w-7xl mx-auto">
-            <div className="flex justify-between items-center pb-4 border-b border-slate-200">
+        <div className="space-y-4 max-w-7xl mx-auto w-full max-w-full min-w-0">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-3">
-                    <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl">
+                    <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl shrink-0">
                         <FileJson className="w-6 h-6" />
                     </div>
                     <div>
@@ -123,15 +123,15 @@ function BOMList({ boms, onNavigate, onDelete }) {
                 <PermissionGuard module="bom" action={ACTIONS.ADD}>
                     <button
                         onClick={() => onNavigate('form')}
-                        className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm"
+                        className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm self-start sm:self-auto"
                     >
                         <Plus className="w-4 h-4" /> Create Recipe
                     </button>
                 </PermissionGuard>
             </div>
 
-            <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex gap-4">
-                <div className="relative w-80">
+            <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex gap-4 w-full">
+                <div className="relative w-full sm:w-80">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
                         type="text"
@@ -143,8 +143,92 @@ function BOMList({ boms, onNavigate, onDelete }) {
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                <table className="w-full text-left border-collapse">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs w-full">
+                {/* Mobile Cards View (lg:hidden) */}
+                <div className="block lg:hidden divide-y divide-slate-100">
+                    {filteredBOMs.map((bom) => {
+                        const fittingCost = (bom.components || []).reduce((sum, c) => sum + (Number(c.total) || (Number(c.quantity || 1) * Number(c.rate || 0))), 0);
+                        const packingCost = (bom.packaging || []).reduce((sum, p) => sum + (Number(p.total) || (Number(p.quantity || 1) * Number(p.rate || 0))), 0);
+                        const totalCost = fittingCost + packingCost;
+
+                        return (
+                            <div key={bom._id} className="p-3.5 space-y-2.5 hover:bg-slate-50/60 transition-colors">
+                                <div className="flex items-center justify-between">
+                                    <span className="font-bold text-indigo-600 text-sm">{bom.finishedItemCode}</span>
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="text-[10px] text-slate-400 font-semibold">v{bom.version}</span>
+                                        <span
+                                            className={`px-2 py-0.5 text-[10px] font-bold rounded-full uppercase ${
+                                                bom.isActive
+                                                    ? 'bg-green-100 text-green-700'
+                                                    : 'bg-red-100 text-red-700'
+                                            }`}
+                                        >
+                                            {bom.isActive ? 'Active' : 'Inactive'}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="text-xs font-semibold text-slate-800">
+                                    {bom.productName || 'Recipe Item'}
+                                </div>
+
+                                {(bom.defaultSize || bom.defaultFinishing) && (
+                                    <div className="text-[11px] text-slate-500">
+                                        {bom.defaultSize ? `Size: ${bom.defaultSize} ` : ''}
+                                        {bom.defaultFinishing ? `• Finish: ${bom.defaultFinishing}` : ''}
+                                    </div>
+                                )}
+
+                                <div className="flex items-center gap-1.5 flex-wrap text-xs pt-1">
+                                    <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-full">
+                                        {bom.inHouseParts?.length || 0} In-House
+                                    </span>
+                                    <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[10px] font-bold rounded-full">
+                                        {bom.components?.length || 0} Fittings
+                                    </span>
+                                    <span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-bold rounded-full">
+                                        {bom.packaging?.length || 0} Pkg
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center justify-between pt-2 border-t border-slate-50 text-xs">
+                                    <span className="text-slate-500 font-medium">
+                                        Unit Cost: <strong className="text-slate-800 font-bold">{totalCost > 0 ? `₹${totalCost.toFixed(2)}` : '-'}</strong>
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        <PermissionGuard module="bom" action={ACTIONS.EDIT}>
+                                            <button
+                                                onClick={() => onNavigate('form', bom)}
+                                                className="p-1 text-slate-400 hover:text-blue-600 rounded"
+                                            >
+                                                <Edit2 className="w-4 h-4" />
+                                            </button>
+                                        </PermissionGuard>
+                                        <PermissionGuard module="bom" action={ACTIONS.DELETE}>
+                                            <button
+                                                onClick={() => handleDelete(bom)}
+                                                className="p-1 text-slate-400 hover:text-red-600 rounded"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        </PermissionGuard>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+
+                    {filteredBOMs.length === 0 && (
+                        <div className="p-8 text-center text-xs text-slate-400">
+                            No BOM recipes found matching your search.
+                        </div>
+                    )}
+                </div>
+
+                {/* Desktop Table View (hidden lg:block) */}
+                <div className="hidden lg:block overflow-x-auto w-full">
+                    <table className="w-full text-left border-collapse min-w-[750px]">
                     <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
                             <th className="p-4">Rudra Code</th>
@@ -234,6 +318,7 @@ function BOMList({ boms, onNavigate, onDelete }) {
                         )}
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
     );

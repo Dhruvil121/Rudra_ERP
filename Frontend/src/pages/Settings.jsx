@@ -42,12 +42,12 @@ export default function SettingsModule() {
     ];
 
     return (
-        <div className="w-full">
-            <div className="space-y-4 max-w-7xl mx-auto">
+        <div className="w-full max-w-full min-w-0">
+            <div className="space-y-4 max-w-7xl mx-auto w-full max-w-full min-w-0">
                 {/* Top Header — Matches BOM Layout */}
-                <div className="flex justify-between items-center pb-4 border-b border-slate-200">
+                <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
                     <div className="flex items-center gap-3">
-                        <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl">
+                        <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl shrink-0">
                             <Shield className="w-6 h-6" />
                         </div>
                         <div>
@@ -60,15 +60,15 @@ export default function SettingsModule() {
 
                     <button
                         onClick={() => setShowCreateForm(true)}
-                        className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm transition-colors"
+                        className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm transition-colors self-start sm:self-auto"
                     >
                         <Plus className="w-4 h-4" /> Create Manager
                     </button>
                 </div>
 
                 {/* Full-Width White Search & Tabs Bar — Matches BOM Layout */}
-                <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-4">
-                    <div className="relative w-80">
+                <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 w-full">
+                    <div className="relative w-full sm:w-80">
                         <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                         <input
                             type="text"
@@ -79,19 +79,19 @@ export default function SettingsModule() {
                         />
                     </div>
 
-                    <div className="flex gap-1 p-1 bg-slate-100 rounded-lg">
+                    <div className="flex gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full w-full sm:w-auto">
                         {tabs.map(tab => {
                             const Icon = tab.icon;
                             return (
                                 <button
                                     key={tab.id}
                                     onClick={() => setActiveTab(tab.id)}
-                                    className={`flex items-center gap-2 px-4 py-1.5 rounded-md font-semibold text-xs transition-all ${activeTab === tab.id
-                                        ? 'bg-white text-indigo-600 shadow-sm'
+                                    className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-1.5 rounded-md font-semibold text-[11px] sm:text-xs whitespace-nowrap transition-all ${activeTab === tab.id
+                                        ? 'bg-white text-indigo-600 shadow-xs'
                                         : 'text-slate-500 hover:text-slate-700'
                                         }`}
                                 >
-                                    <Icon className="w-3.5 h-3.5" />
+                                    <Icon className="w-3.5 h-3.5 shrink-0" />
                                     {tab.label}
                                 </button>
                             );
@@ -142,13 +142,11 @@ function UserManagementTab({ searchTerm }) {
         );
     }
 
-    const managers = (usersFromDb || [])
-        .filter(u => u.role !== 'super_admin')
-        .filter(u =>
-            !searchTerm ||
-            u.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            u.email?.toLowerCase().includes(searchTerm.toLowerCase())
-        );
+    const allUsers = (usersFromDb || []).filter(u =>
+        !searchTerm ||
+        u.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        u.email?.toLowerCase().includes(searchTerm.toLowerCase())
+    );
 
     const handleDelete = async (userId) => {
         try {
@@ -170,12 +168,107 @@ function UserManagementTab({ searchTerm }) {
     };
 
     return (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+            {/* Mobile Cards View (lg:hidden) */}
+            <div className="block lg:hidden divide-y divide-slate-100">
+                {allUsers.map(u => {
+                    const isSuper = u.role === 'super_admin';
+                    return (
+                        <div key={u._id} className="p-3.5 space-y-2.5 hover:bg-slate-50/70 transition-colors">
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <div className={`w-7 h-7 ${isSuper ? 'bg-purple-600' : 'bg-indigo-600'} text-white rounded-full flex items-center justify-center font-bold text-[11px] shrink-0`}>
+                                        {u.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || <User className="w-3.5 h-3.5" />}
+                                    </div>
+                                    <span className="font-bold text-slate-800 text-xs truncate">
+                                        {u.name} {isSuper && '(You)'}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full uppercase ${
+                                        isSuper ? 'bg-purple-50 text-purple-700 border border-purple-200/60' : 'bg-blue-50 text-blue-700'
+                                    }`}>
+                                        {isSuper ? 'Super Admin' : 'Manager'}
+                                    </span>
+                                    <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full uppercase ${
+                                        u.isActive !== false ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                                    }`}>
+                                        {u.isActive !== false ? 'Active' : 'Deactivated'}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="text-xs text-slate-500 pl-9 truncate">
+                                {u.email}
+                            </div>
+
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-50 text-xs pl-9">
+                                <span className="text-[11px] text-slate-400">
+                                    {u.createdAt
+                                        ? new Date(u.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                                        : 'Primary Owner'}
+                                </span>
+                                <div>
+                                    {isSuper ? (
+                                        <span className="text-[11px] font-medium text-slate-400 italic">
+                                            Master Account
+                                        </span>
+                                    ) : u.isActive !== false ? (
+                                        deleteConfirm === u._id ? (
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="text-[11px] text-red-600 font-medium">Deactivate?</span>
+                                                <button
+                                                    onClick={() => handleDelete(u._id)}
+                                                    disabled={deleteMutation.isPending}
+                                                    className="px-2 py-0.5 bg-red-600 text-white text-[11px] font-bold rounded hover:bg-red-700 disabled:opacity-50"
+                                                >
+                                                    {deleteMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Yes'}
+                                                </button>
+                                                <button
+                                                    onClick={() => setDeleteConfirm(null)}
+                                                    className="px-2 py-0.5 bg-slate-200 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-300"
+                                                >
+                                                    No
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <button
+                                                onClick={() => setDeleteConfirm(u._id)}
+                                                className="p-1 text-slate-400 hover:text-red-600"
+                                                title="Deactivate Account"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        )
+                                    ) : (
+                                        <button
+                                            onClick={() => handleReactivate(u._id)}
+                                            disabled={reactivateMutation.isPending}
+                                            className="flex items-center gap-1 px-2.5 py-1 bg-green-50 text-green-600 text-xs font-bold rounded-md hover:bg-green-100 transition-colors disabled:opacity-50"
+                                        >
+                                            {reactivateMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                                            Reactivate
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })}
+
+                {allUsers.filter(u => u.role !== 'super_admin').length === 0 && (
+                    <div className="p-4 bg-slate-50 text-center text-xs text-slate-500">
+                        No additional managers created yet. Click <strong className="text-indigo-600 font-semibold">+ Create Manager</strong> above to add staff accounts with custom access.
+                    </div>
+                )}
+            </div>
+
+            {/* Desktop Table View (hidden lg:block) */}
+            <div className="hidden lg:block overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[700px]">
                 <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        <th className="p-4">Manager Name</th>
+                        <th className="p-4">User Name</th>
                         <th className="p-4">Email Address</th>
                         <th className="p-4">Role</th>
                         <th className="p-4">Status</th>
@@ -184,91 +277,100 @@ function UserManagementTab({ searchTerm }) {
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                    {managers.map(manager => (
-                        <tr key={manager._id} className="hover:bg-slate-50 transition-colors">
-                            <td className="p-4">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-8 h-8 bg-indigo-600 text-white rounded-full flex items-center justify-center font-bold text-xs shrink-0">
-                                        {manager.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || <User className="w-4 h-4" />}
-                                    </div>
-                                    <span className="font-bold text-indigo-600">{manager.name}</span>
-                                </div>
-                            </td>
-                            <td className="p-4 text-sm font-medium text-slate-700">{manager.email}</td>
-                            <td className="p-4">
-                                <span className="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-full uppercase">
-                                    Manager
-                                </span>
-                            </td>
-                            <td className="p-4">
-                                {manager.isActive !== false ? (
-                                    <span className="px-2 py-1 bg-green-100 text-green-700 text-xs font-bold rounded-full uppercase">
-                                        Active
-                                    </span>
-                                ) : (
-                                    <span className="px-2 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-full uppercase">
-                                        Deactivated
-                                    </span>
-                                )}
-                            </td>
-                            <td className="p-4 text-sm text-slate-600">
-                                {manager.createdAt
-                                    ? new Date(manager.createdAt).toLocaleDateString('en-IN', {
-                                        day: '2-digit',
-                                        month: 'short',
-                                        year: 'numeric'
-                                    })
-                                    : '-'}
-                            </td>
-                            <td className="p-4 flex justify-end gap-2">
-                                {manager.isActive !== false ? (
-                                    deleteConfirm === manager._id ? (
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-xs text-red-600 font-medium">Deactivate?</span>
-                                            <button
-                                                onClick={() => handleDelete(manager._id)}
-                                                disabled={deleteMutation.isPending}
-                                                className="px-2.5 py-1 bg-red-600 text-white text-xs font-bold rounded hover:bg-red-700 disabled:opacity-50"
-                                            >
-                                                {deleteMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Yes'}
-                                            </button>
-                                            <button
-                                                onClick={() => setDeleteConfirm(null)}
-                                                className="px-2.5 py-1 bg-slate-200 text-slate-600 text-xs font-bold rounded hover:bg-slate-300"
-                                            >
-                                                No
-                                            </button>
+                    {allUsers.map(u => {
+                        const isSuper = u.role === 'super_admin';
+                        return (
+                            <tr key={u._id} className="hover:bg-slate-50 transition-colors">
+                                <td className="p-4">
+                                    <div className="flex items-center gap-3">
+                                        <div className={`w-8 h-8 ${isSuper ? 'bg-purple-600' : 'bg-indigo-600'} text-white rounded-full flex items-center justify-center font-bold text-xs shrink-0`}>
+                                            {u.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || <User className="w-4 h-4" />}
                                         </div>
+                                        <span className="font-bold text-indigo-600">
+                                            {u.name} {isSuper && '(You)'}
+                                        </span>
+                                    </div>
+                                </td>
+                                <td className="p-4 text-sm font-medium text-slate-700">{u.email}</td>
+                                <td className="p-4">
+                                    <span className={`px-2.5 py-1 text-xs font-bold rounded-full uppercase ${
+                                        isSuper ? 'bg-purple-50 text-purple-700 border border-purple-200/60' : 'bg-blue-50 text-blue-700'
+                                    }`}>
+                                        {isSuper ? 'Super Admin' : 'Manager'}
+                                    </span>
+                                </td>
+                                <td className="p-4">
+                                    {u.isActive !== false ? (
+                                        <span className="px-2 py-1 bg-green-100 text-green-700 text-xs font-bold rounded-full uppercase">
+                                            Active
+                                        </span>
+                                    ) : (
+                                        <span className="px-2 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-full uppercase">
+                                            Deactivated
+                                        </span>
+                                    )}
+                                </td>
+                                <td className="p-4 text-sm text-slate-600">
+                                    {u.createdAt
+                                        ? new Date(u.createdAt).toLocaleDateString('en-IN', {
+                                            day: '2-digit',
+                                            month: 'short',
+                                            year: 'numeric'
+                                        })
+                                        : 'Primary Owner'}
+                                </td>
+                                <td className="p-4 flex justify-end gap-2">
+                                    {isSuper ? (
+                                        <span className="text-xs font-semibold text-slate-400 italic">Master Owner</span>
+                                    ) : u.isActive !== false ? (
+                                        deleteConfirm === u._id ? (
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs text-red-600 font-medium">Deactivate?</span>
+                                                <button
+                                                    onClick={() => handleDelete(u._id)}
+                                                    disabled={deleteMutation.isPending}
+                                                    className="px-2.5 py-1 bg-red-600 text-white text-xs font-bold rounded hover:bg-red-700 disabled:opacity-50"
+                                                >
+                                                    {deleteMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Yes'}
+                                                </button>
+                                                <button
+                                                    onClick={() => setDeleteConfirm(null)}
+                                                    className="px-2.5 py-1 bg-slate-200 text-slate-600 text-xs font-bold rounded hover:bg-slate-300"
+                                                >
+                                                    No
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <button
+                                                onClick={() => setDeleteConfirm(u._id)}
+                                                className="p-1.5 text-slate-400 hover:text-red-600 transition-colors"
+                                                title="Deactivate Account"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        )
                                     ) : (
                                         <button
-                                            onClick={() => setDeleteConfirm(manager._id)}
-                                            className="p-1.5 text-slate-400 hover:text-red-600 transition-colors"
-                                            title="Deactivate Account"
+                                            onClick={() => handleReactivate(u._id)}
+                                            disabled={reactivateMutation.isPending}
+                                            className="flex items-center gap-1.5 px-3 py-1 bg-green-50 text-green-600 text-xs font-bold rounded-md hover:bg-green-100 transition-colors disabled:opacity-50"
                                         >
-                                            <Trash2 className="w-4 h-4" />
+                                            {reactivateMutation.isPending ? (
+                                                <Loader2 className="w-3 h-3 animate-spin" />
+                                            ) : (
+                                                <RefreshCw className="w-3 h-3" />
+                                            )}
+                                            Reactivate
                                         </button>
-                                    )
-                                ) : (
-                                    <button
-                                        onClick={() => handleReactivate(manager._id)}
-                                        disabled={reactivateMutation.isPending}
-                                        className="flex items-center gap-1.5 px-3 py-1 bg-green-50 text-green-600 text-xs font-bold rounded-md hover:bg-green-100 transition-colors disabled:opacity-50"
-                                    >
-                                        {reactivateMutation.isPending ? (
-                                            <Loader2 className="w-3 h-3 animate-spin" />
-                                        ) : (
-                                            <RefreshCw className="w-3 h-3" />
-                                        )}
-                                        Reactivate
-                                    </button>
-                                )}
-                            </td>
-                        </tr>
-                    ))}
-                    {managers.length === 0 && (
+                                    )}
+                                </td>
+                            </tr>
+                        );
+                    })}
+                    {allUsers.length === 0 && (
                         <tr>
                             <td colSpan={6} className="p-12 text-center text-slate-400">
-                                No managers found. Click "Create Manager" to add one.
+                                No users found.
                             </td>
                         </tr>
                     )}

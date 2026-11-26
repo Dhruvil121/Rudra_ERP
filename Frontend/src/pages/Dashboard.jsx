@@ -119,13 +119,13 @@ export default function DashboardModule({ onNavigate }) {
                     </button>
                 </div>
 
-                {/* KPI Cards Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 w-full max-w-full">
+                {/* KPI Cards Grid - Compact 2 columns on mobile */}
+                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 w-full max-w-full">
                     <KpiCard
                         title="Total Customers"
                         value={totalCustomers}
                         subtitle="Registered Clients"
-                        icon={<Users className="w-5 h-5 text-blue-600" />}
+                        icon={<Users className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />}
                         bgColor="bg-blue-50"
                         onClick={() => onNavigate && onNavigate('customer')}
                     />
@@ -133,7 +133,7 @@ export default function DashboardModule({ onNavigate }) {
                         title="Pending Orders (PI)"
                         value={pendingOrders}
                         subtitle={`${totalOrders} Total Orders`}
-                        icon={<ShoppingCart className="w-5 h-5 text-orange-600" />}
+                        icon={<ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5 text-orange-600" />}
                         bgColor="bg-orange-50"
                         onClick={() => onNavigate && onNavigate('order')}
                     />
@@ -141,23 +141,23 @@ export default function DashboardModule({ onNavigate }) {
                         title="Active Manufacturing"
                         value={activeProcesses}
                         subtitle="In Process Flow"
-                        icon={<Activity className="w-5 h-5 text-green-600" />}
+                        icon={<Activity className="w-4 h-4 sm:w-5 sm:h-5 text-green-600" />}
                         bgColor="bg-green-50"
                         onClick={() => onNavigate && onNavigate('process')}
                     />
                     <KpiCard
                         title="Inventory Valuation"
                         value={`₹${liveValuation.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
-                        subtitle={`${inventoryGroupsCount} Inventory Groups`}
-                        icon={<IndianRupee className="w-5 h-5 text-indigo-600" />}
+                        subtitle={`${inventoryGroupsCount} Groups`}
+                        icon={<IndianRupee className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600" />}
                         bgColor="bg-indigo-50"
                         onClick={() => onNavigate && onNavigate('inventory')}
                     />
                     <KpiCard
                         title="Master BOM Recipes"
                         value={totalBOMs}
-                        subtitle="Active Product Recipes"
-                        icon={<FileJson className="w-5 h-5 text-purple-600" />}
+                        subtitle="Active Recipes"
+                        icon={<FileJson className="w-4 h-4 sm:w-5 sm:h-5 text-purple-600" />}
                         bgColor="bg-purple-50"
                         onClick={() => onNavigate && onNavigate('bom')}
                     />
@@ -165,7 +165,7 @@ export default function DashboardModule({ onNavigate }) {
                         title="Low Stock Alerts"
                         value={lowStockList.length}
                         subtitle="Items ≤ 10 Stock"
-                        icon={<AlertTriangle className="w-5 h-5 text-red-600" />}
+                        icon={<AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-red-600" />}
                         bgColor="bg-red-50"
                         onClick={() => setActiveTab('stock')}
                     />
@@ -221,23 +221,87 @@ export default function DashboardModule({ onNavigate }) {
                     </div>
                 </div>
 
-                {/* Full-Width Table — Matches BOM Layout */}
+                {/* Responsive View: Desktop Table + Mobile Cards (No wide scroll on mobile) */}
                 {activeTab === 'orders' ? (
-                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm w-full max-w-full">
-                        <div className="overflow-x-auto w-full max-w-full">
+                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs w-full max-w-full">
+                        {/* Mobile Cards View (sm:hidden) */}
+                        <div className="block sm:hidden divide-y divide-slate-100">
+                            {recentOrders.map((order) => {
+                                const totalQty = (order.items || []).reduce(
+                                    (sum, item) => sum + Number(item.qty || 0),
+                                    0
+                                );
+                                const codes = (order.items || [])
+                                    .map(i => i.rudraCode)
+                                    .filter(Boolean)
+                                    .join(', ');
+
+                                return (
+                                    <div key={order._id} className="p-3.5 space-y-2 hover:bg-slate-50/60 transition-colors">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="font-bold text-indigo-600 text-sm">{order.piNo || 'N/A'}</span>
+                                                {order.partyCode && (
+                                                    <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded">
+                                                        {order.partyCode}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span
+                                                className={`px-2 py-0.5 text-[10px] font-bold rounded-full uppercase ${
+                                                    order.status === 'Approved'
+                                                        ? 'bg-green-100 text-green-700'
+                                                        : 'bg-orange-100 text-orange-700'
+                                                }`}
+                                            >
+                                                {order.status || 'Pending'}
+                                            </span>
+                                        </div>
+
+                                        <div className="text-xs font-semibold text-slate-800">
+                                            {order.name}
+                                        </div>
+
+                                        <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-50">
+                                            <span className="text-slate-500 truncate max-w-[60%] font-medium">
+                                                Code: <strong className="text-blue-600 font-bold">{codes || '-'}</strong>
+                                            </span>
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[11px] font-bold rounded-full">
+                                                    {totalQty} Sets
+                                                </span>
+                                                {order.date && (
+                                                    <span className="text-[10px] text-slate-400">
+                                                        {new Date(order.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                            {recentOrders.length === 0 && (
+                                <div className="p-8 text-center text-xs text-slate-400">
+                                    No recent orders found.
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Desktop Table View (hidden sm:block) */}
+                        <div className="hidden sm:block overflow-x-auto w-full max-w-full">
                             <table className="w-full text-left border-collapse min-w-[700px]">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                                        <th className="p-4">PI No.</th>
-                                        <th className="p-4">Party Code</th>
-                                        <th className="p-4">Customer Name</th>
-                                        <th className="p-4">Rudra Code(s)</th>
-                                        <th className="p-4 text-center">Total Qty</th>
-                                        <th className="p-4">Date</th>
-                                        <th className="p-4">Status</th>
+                                        <th className="p-3.5">PI No.</th>
+                                        <th className="p-3.5">Party Code</th>
+                                        <th className="p-3.5">Customer Name</th>
+                                        <th className="p-3.5">Rudra Code(s)</th>
+                                        <th className="p-3.5 text-center">Total Qty</th>
+                                        <th className="p-3.5">Date</th>
+                                        <th className="p-3.5">Status</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-100 text-xs">
                                     {recentOrders.map((order) => {
                                         const totalQty = (order.items || []).reduce(
                                             (sum, item) => sum + Number(item.qty || 0),
@@ -250,16 +314,16 @@ export default function DashboardModule({ onNavigate }) {
 
                                         return (
                                             <tr key={order._id} className="hover:bg-slate-50">
-                                                <td className="p-4 font-bold text-indigo-600">{order.piNo || 'N/A'}</td>
-                                                <td className="p-4 text-xs font-bold text-slate-600">{order.partyCode || '-'}</td>
-                                                <td className="p-4 text-sm font-semibold text-slate-800">{order.name}</td>
-                                                <td className="p-4 text-sm font-bold text-blue-600">{codes || '-'}</td>
-                                                <td className="p-4 text-center">
-                                                    <span className="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-full">
+                                                <td className="p-3.5 font-bold text-indigo-600">{order.piNo || 'N/A'}</td>
+                                                <td className="p-3.5 font-bold text-slate-600">{order.partyCode || '-'}</td>
+                                                <td className="p-3.5 font-semibold text-slate-800">{order.name}</td>
+                                                <td className="p-3.5 font-bold text-blue-600">{codes || '-'}</td>
+                                                <td className="p-3.5 text-center">
+                                                    <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-xs font-bold rounded-full">
                                                         {totalQty} Sets
                                                     </span>
                                                 </td>
-                                                <td className="p-4 text-sm text-slate-600">
+                                                <td className="p-3.5 text-slate-500">
                                                     {order.date
                                                         ? new Date(order.date).toLocaleDateString('en-IN', {
                                                             day: '2-digit',
@@ -268,9 +332,9 @@ export default function DashboardModule({ onNavigate }) {
                                                         })
                                                         : '-'}
                                                 </td>
-                                                <td className="p-4">
+                                                <td className="p-3.5">
                                                     <span
-                                                        className={`px-2 py-1 text-xs font-bold rounded-full uppercase ${order.status === 'Approved'
+                                                        className={`px-2 py-0.5 text-[11px] font-bold rounded-full uppercase ${order.status === 'Approved'
                                                             ? 'bg-green-100 text-green-700'
                                                             : 'bg-orange-100 text-orange-700'
                                                             }`}
@@ -293,31 +357,58 @@ export default function DashboardModule({ onNavigate }) {
                         </div>
                     </div>
                 ) : (
-                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm w-full max-w-full">
-                        <div className="overflow-x-auto w-full max-w-full">
+                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs w-full max-w-full">
+                        {/* Mobile Low Stock Cards (sm:hidden) */}
+                        <div className="block sm:hidden divide-y divide-slate-100">
+                            {filteredLowStock.map((item) => (
+                                <div key={item._id} className="p-3.5 space-y-1.5 hover:bg-slate-50/60 transition-colors">
+                                    <div className="flex items-center justify-between">
+                                        <span className="font-bold text-indigo-600 text-xs">{item.itemCode}</span>
+                                        <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[11px] font-bold rounded-full">
+                                            {item.stock} {item.uom}
+                                        </span>
+                                    </div>
+                                    <div className="text-xs font-semibold text-slate-800">{item.name}</div>
+                                    <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-50">
+                                        <span>{item.groupName}</span>
+                                        <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
+                                            {item.category}
+                                        </span>
+                                    </div>
+                                </div>
+                            ))}
+                            {filteredLowStock.length === 0 && (
+                                <div className="p-8 text-center text-xs text-slate-400">
+                                    All inventory items well stocked.
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Desktop Table View (hidden sm:block) */}
+                        <div className="hidden sm:block overflow-x-auto w-full max-w-full">
                             <table className="w-full text-left border-collapse min-w-[600px]">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                                        <th className="p-4">SKU / Code</th>
-                                        <th className="p-4">Material Name</th>
-                                        <th className="p-4">Inventory Group</th>
-                                        <th className="p-4 text-center">Category</th>
-                                        <th className="p-4 text-right">Available Stock</th>
+                                        <th className="p-3.5">SKU / Code</th>
+                                        <th className="p-3.5">Material Name</th>
+                                        <th className="p-3.5">Inventory Group</th>
+                                        <th className="p-3.5 text-center">Category</th>
+                                        <th className="p-3.5 text-right">Available Stock</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-100 text-xs">
                                     {filteredLowStock.map((item) => (
                                         <tr key={item._id} className="hover:bg-slate-50">
-                                            <td className="p-4 font-bold text-indigo-600">{item.itemCode}</td>
-                                            <td className="p-4 text-sm font-semibold text-slate-800">{item.name}</td>
-                                            <td className="p-4 text-sm text-slate-600">{item.groupName}</td>
-                                            <td className="p-4 text-center">
-                                                <span className="px-2.5 py-1 bg-slate-100 text-slate-700 text-xs font-bold rounded-full">
+                                            <td className="p-3.5 font-bold text-indigo-600">{item.itemCode}</td>
+                                            <td className="p-3.5 font-semibold text-slate-800">{item.name}</td>
+                                            <td className="p-3.5 text-slate-600">{item.groupName}</td>
+                                            <td className="p-3.5 text-center">
+                                                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-xs font-bold rounded-full">
                                                     {item.category}
                                                 </span>
                                             </td>
-                                            <td className="p-4 text-right">
-                                                <span className="px-2.5 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-full">
+                                            <td className="p-3.5 text-right">
+                                                <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-bold rounded-full">
                                                     {item.stock} {item.uom}
                                                 </span>
                                             </td>
@@ -343,17 +434,18 @@ export default function DashboardModule({ onNavigate }) {
 const KpiCard = ({ title, value, subtitle, icon, bgColor, onClick }) => (
     <div
         onClick={onClick}
-        className={`bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3.5 sm:gap-4 transition-all w-full max-w-full min-w-0 ${onClick ? 'cursor-pointer hover:border-indigo-300 hover:shadow-md' : ''
-            }`}
+        className={`bg-white p-3 sm:p-4 rounded-xl border border-slate-200/90 shadow-xs flex items-center gap-2.5 sm:gap-3.5 transition-all w-full max-w-full min-w-0 ${
+            onClick ? 'cursor-pointer hover:border-indigo-300 hover:shadow-sm' : ''
+        }`}
     >
-        <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl ${bgColor} flex items-center justify-center shrink-0`}>
+        <div className={`w-9 h-9 sm:w-11 sm:h-11 rounded-lg ${bgColor} flex items-center justify-center shrink-0`}>
             {icon}
         </div>
         <div className="min-w-0 flex-1">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-0.5 truncate">{title}</h3>
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="text-xl sm:text-2xl font-bold text-slate-800">{value}</span>
-                {subtitle && <span className="text-xs text-slate-500 font-medium truncate">{subtitle}</span>}
+            <h3 className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider truncate leading-tight">{title}</h3>
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0 mt-0.5">
+                <span className="text-base sm:text-xl font-bold text-slate-800 tracking-tight">{value}</span>
+                {subtitle && <span className="text-[10px] sm:text-xs text-slate-500 font-medium truncate hidden xs:inline">{subtitle}</span>}
             </div>
         </div>
     </div>

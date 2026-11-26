@@ -143,25 +143,25 @@ export function AppLayout() {
             <div className="min-h-screen flex flex-col w-full md:ml-64 md:w-[calc(100%-16rem)] max-w-full transition-all">
 
                 {/* Global Top Header */}
-                <header className="h-16 bg-white shadow-sm px-4 md:px-8 flex items-center justify-between sticky top-0 z-30 w-full max-w-full">
-                    <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+                <header className="h-16 bg-white shadow-sm px-3 sm:px-4 md:px-8 flex items-center justify-between sticky top-0 z-30 w-full max-w-full">
+                    <div className="flex items-center gap-1.5 sm:gap-4 min-w-0 flex-1 mr-2">
                         <button
                             onClick={() => setIsMobileOpen(true)}
-                            className="p-2 -ml-2 text-slate-600 hover:bg-slate-100 rounded-lg md:hidden shrink-0"
+                            className="p-1.5 -ml-1 sm:p-2 sm:-ml-2 text-slate-600 hover:bg-slate-100 rounded-lg md:hidden shrink-0"
                             aria-label="Open Navigation Menu"
                         >
-                            <Menu className="w-6 h-6" />
+                            <Menu className="w-5 h-5 sm:w-6 sm:h-6" />
                         </button>
-                        <h1 className="text-lg sm:text-xl font-bold text-slate-800 truncate">{currentTitle}</h1>
+                        <h1 className="text-sm sm:text-base md:text-xl font-bold text-slate-800 truncate">{currentTitle}</h1>
                     </div>
 
                     {/* Header Right Actions (Install App + User Profile + Logout) */}
-                    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                    <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
                         {/* Header Install Button */}
                         {!isInstalled && (
                             <button
                                 onClick={handleInstallClick}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                                className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-lg transition-colors cursor-pointer"
                                 title="Install App to your device"
                             >
                                 <Download className="w-3.5 h-3.5" />
@@ -169,13 +169,13 @@ export function AppLayout() {
                             </button>
                         )}
 
-                        <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center font-bold text-xs sm:text-sm shrink-0">
+                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center font-bold text-xs sm:text-sm shrink-0">
                             {user?.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || 'U'}
                         </div>
                         <span className="text-sm font-medium text-slate-600 hidden md:block">{user?.name}</span>
                         <button
                             onClick={() => { logout(); window.location.href = '/login'; }}
-                            className="text-xs px-2.5 sm:px-3 py-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-md font-medium transition-colors shrink-0"
+                            className="text-xs px-2 sm:px-3 py-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-md font-medium transition-colors shrink-0"
                         >
                             Logout
                         </button>

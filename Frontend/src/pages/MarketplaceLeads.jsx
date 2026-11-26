@@ -57,44 +57,46 @@ function LeadList({ onNavigate }) {
                 </div>
             </div>
 
-            <div className="flex flex-wrap gap-4 items-center bg-white p-3 rounded-md shadow-sm border border-slate-100">
-                <div className="relative w-72">
+            <div className="bg-white p-3 rounded-xl shadow-xs border border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full">
+                <div className="relative flex-1">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
                         type="text"
                         placeholder="Search Customer or Product..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded focus:outline-none focus:border-slate-400"
+                        className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
                     />
                 </div>
 
-                <select
-                    value={filterSource}
-                    onChange={(e) => setFilterSource(e.target.value)}
-                    className="py-1.5 px-3 text-sm bg-slate-50 border border-slate-200 rounded focus:outline-none focus:border-slate-400"
-                >
-                    <option value="All">All Sources</option>
-                    <option value="INDIAMART">IndiaMART</option>
-                    <option value="JUSTDIAL">Justdial</option>
-                    <option value="TRADEINDIA">TradeIndia</option>
-                    <option value="WEBSITE">Website</option>
-                    <option value="WHATSAPP">WhatsApp</option>
-                </select>
+                <div className="flex items-center gap-2">
+                    <select
+                        value={filterSource}
+                        onChange={(e) => setFilterSource(e.target.value)}
+                        className="flex-1 sm:flex-initial py-1.5 px-3 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none font-medium text-slate-700"
+                    >
+                        <option value="All">All Sources</option>
+                        <option value="INDIAMART">IndiaMART</option>
+                        <option value="JUSTDIAL">Justdial</option>
+                        <option value="TRADEINDIA">TradeIndia</option>
+                        <option value="WEBSITE">Website</option>
+                        <option value="WHATSAPP">WhatsApp</option>
+                    </select>
 
-                <select
-                    value={filterStatus}
-                    onChange={(e) => setFilterStatus(e.target.value)}
-                    className="py-1.5 px-3 text-sm bg-slate-50 border border-slate-200 rounded focus:outline-none focus:border-slate-400"
-                >
-                    <option value="All">All Statuses</option>
-                    <option value="NEW">New</option>
-                    <option value="CONTACTED">Contacted</option>
-                    <option value="FOLLOW_UP">Follow Up</option>
-                    <option value="QUOTED">Quoted</option>
-                    <option value="WON">Won</option>
-                    <option value="LOST">Lost</option>
-                </select>
+                    <select
+                        value={filterStatus}
+                        onChange={(e) => setFilterStatus(e.target.value)}
+                        className="flex-1 sm:flex-initial py-1.5 px-3 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none font-medium text-slate-700"
+                    >
+                        <option value="All">All Statuses</option>
+                        <option value="NEW">New</option>
+                        <option value="CONTACTED">Contacted</option>
+                        <option value="FOLLOW_UP">Follow Up</option>
+                        <option value="QUOTED">Quoted</option>
+                        <option value="WON">Won</option>
+                        <option value="LOST">Lost</option>
+                    </select>
+                </div>
             </div>
 
             {isLoading && (
@@ -110,69 +112,121 @@ function LeadList({ onNavigate }) {
             )}
 
             {!isLoading && !isError && (
-                <div className="bg-white rounded-md shadow-sm border border-slate-100 overflow-hidden">
-                    <table className="w-full text-left text-sm whitespace-nowrap">
-                        <thead className="bg-slate-50 border-b border-slate-100 text-slate-500">
-                            <tr>
-                                <th className="px-4 py-3 font-medium">Customer</th>
-                                <th className="px-4 py-3 font-medium">Source</th>
-                                <th className="px-4 py-3 font-medium">Product</th>
-                                <th className="px-4 py-3 font-medium">Status</th>
-                                <th className="px-4 py-3 font-medium">Date</th>
-                                <th className="px-4 py-3 font-medium text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {(leads || []).map(lead => (
-                                <tr key={lead._id} className="hover:bg-slate-50/50 transition-colors">
-                                    <td className="px-4 py-3">
-                                        <div className="font-medium text-slate-800">{lead.customerName}</div>
-                                        <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                                            <Phone className="w-3 h-3" /> {lead.mobile}
-                                        </div>
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <span className={`px-2 py-0.5 rounded text-xs font-medium border ${lead.source === 'INDIAMART' ? 'bg-teal-50 text-teal-700 border-teal-200' :
-                                            lead.source === 'JUSTDIAL' ? 'bg-orange-50 text-orange-700 border-orange-200' :
-                                                'bg-blue-50 text-blue-700 border-blue-200'
-                                            }`}>
-                                            {lead.source}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3 text-slate-600 truncate max-w-[200px]">
-                                        {lead.product || 'N/A'}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <span className={`px-2 py-0.5 rounded-sm text-[10px] uppercase font-bold tracking-wide ${lead.status === 'NEW' ? 'bg-green-100 text-green-700' :
-                                            lead.status === 'WON' ? 'bg-purple-100 text-purple-700' :
-                                                lead.status === 'LOST' ? 'bg-red-100 text-red-700' :
-                                                    'bg-slate-100 text-slate-700'
-                                            }`}>
-                                            {lead.status}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3 text-slate-500 text-xs">
+                <div className="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden">
+                    {/* Mobile Cards View (lg:hidden) */}
+                    <div className="block lg:hidden divide-y divide-slate-100">
+                        {(leads || []).map(lead => (
+                            <div
+                                key={lead._id}
+                                onClick={() => onNavigate('detail', lead)}
+                                className="p-3.5 space-y-2 hover:bg-slate-50 transition-colors cursor-pointer"
+                            >
+                                <div className="flex items-center justify-between">
+                                    <div className="font-bold text-slate-800 text-sm truncate">{lead.customerName || 'Unnamed Contact'}</div>
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] uppercase font-bold tracking-wider shrink-0 ${lead.status === 'NEW' ? 'bg-green-100 text-green-700' :
+                                        lead.status === 'WON' ? 'bg-purple-100 text-purple-700' :
+                                            lead.status === 'LOST' ? 'bg-red-100 text-red-700' :
+                                                'bg-slate-100 text-slate-700'
+                                        }`}>
+                                        {lead.status}
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center justify-between text-xs text-slate-500">
+                                    <span className="flex items-center gap-1">
+                                        <Phone className="w-3 h-3 text-slate-400" /> {lead.mobile || 'No Phone'}
+                                    </span>
+                                    <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${lead.source === 'INDIAMART' ? 'bg-teal-50 text-teal-700 border-teal-200' :
+                                        lead.source === 'JUSTDIAL' ? 'bg-orange-50 text-orange-700 border-orange-200' :
+                                            'bg-blue-50 text-blue-700 border-blue-200'
+                                        }`}>
+                                        {lead.source}
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-50">
+                                    <span className="text-slate-600 truncate max-w-[200px]">
+                                        📦 {lead.product || 'General Inquiry'}
+                                    </span>
+                                    <span className="text-[11px] text-slate-400">
                                         {new Date(lead.createdAt).toLocaleDateString()}
-                                    </td>
-                                    <td className="px-4 py-3 text-right">
-                                        <button
-                                            onClick={() => onNavigate('detail', lead)}
-                                            className="text-purple-600 hover:text-purple-800 font-medium text-sm"
-                                        >
-                                            View
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                            {(!leads || leads.length === 0) && (
+                                    </span>
+                                </div>
+                            </div>
+                        ))}
+
+                        {(!leads || leads.length === 0) && (
+                            <div className="p-8 text-center text-xs text-slate-400">
+                                No leads found matching your filters.
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Desktop Table View (hidden lg:block overflow-x-auto) */}
+                    <div className="hidden lg:block overflow-x-auto">
+                        <table className="w-full text-left text-sm whitespace-nowrap">
+                            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase tracking-wider">
                                 <tr>
-                                    <td colSpan="6" className="px-4 py-12 text-center text-slate-500">
-                                        No leads found matching your filters.
-                                    </td>
+                                    <th className="px-4 py-3 font-semibold">Customer</th>
+                                    <th className="px-4 py-3 font-semibold">Source</th>
+                                    <th className="px-4 py-3 font-semibold">Product</th>
+                                    <th className="px-4 py-3 font-semibold">Status</th>
+                                    <th className="px-4 py-3 font-semibold">Date</th>
+                                    <th className="px-4 py-3 font-semibold text-right">Action</th>
                                 </tr>
-                            )}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {(leads || []).map(lead => (
+                                    <tr key={lead._id} className="hover:bg-slate-50/50 transition-colors">
+                                        <td className="px-4 py-3">
+                                            <div className="font-medium text-slate-800">{lead.customerName}</div>
+                                            <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                                                <Phone className="w-3 h-3" /> {lead.mobile}
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            <span className={`px-2 py-0.5 rounded text-xs font-medium border ${lead.source === 'INDIAMART' ? 'bg-teal-50 text-teal-700 border-teal-200' :
+                                                lead.source === 'JUSTDIAL' ? 'bg-orange-50 text-orange-700 border-orange-200' :
+                                                    'bg-blue-50 text-blue-700 border-blue-200'
+                                                }`}>
+                                                {lead.source}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-slate-600 truncate max-w-[200px]">
+                                            {lead.product || 'N/A'}
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            <span className={`px-2 py-0.5 rounded-sm text-[10px] uppercase font-bold tracking-wide ${lead.status === 'NEW' ? 'bg-green-100 text-green-700' :
+                                                lead.status === 'WON' ? 'bg-purple-100 text-purple-700' :
+                                                    lead.status === 'LOST' ? 'bg-red-100 text-red-700' :
+                                                        'bg-slate-100 text-slate-700'
+                                                }`}>
+                                                {lead.status}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-slate-500 text-xs">
+                                            {new Date(lead.createdAt).toLocaleDateString()}
+                                        </td>
+                                        <td className="px-4 py-3 text-right">
+                                            <button
+                                                onClick={() => onNavigate('detail', lead)}
+                                                className="text-purple-600 hover:text-purple-800 font-medium text-sm"
+                                            >
+                                                View
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {(!leads || leads.length === 0) && (
+                                    <tr>
+                                        <td colSpan="6" className="px-4 py-12 text-center text-slate-500">
+                                            No leads found matching your filters.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
         </div>
