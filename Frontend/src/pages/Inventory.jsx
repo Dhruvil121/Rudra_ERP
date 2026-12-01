@@ -183,11 +183,38 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             name: item.name,
             category: item.category,
             stock: item.stock || 0,
+            minStockQty: item.minStockQty ?? 50,
+            wh: item.wh || '',
+            side: item.side || '',
+            row: item.row || '',
+            mc: item.mc || '',
             unitCost: item.unitCost || 0,
             weightPer1000: item.weightPer1000 || 0,
             totalWeightKg: item.totalWeightKg || 0,
             uom: item.uom || 'Pcs'
         });
+    };
+
+    const handleQuickStockMove = async (item, delta) => {
+        const moveQty = Number(delta);
+        if (!moveQty || Number.isNaN(moveQty)) return;
+        try {
+            const grp = groups.find(g => g._id === item.groupId);
+            if (!grp) return;
+            const updatedSubItems = (grp.subItems || []).map(sub => {
+                if ((sub._id || sub.id) === (item._id || item.id) || sub.itemCode === item.itemCode) {
+                    const nextStock = Math.max(0, Number(sub.stock || 0) + moveQty);
+                    const perPcWt = Number(sub.weightPer1000 || 0);
+                    const nextTotKg = perPcWt > 0 ? Number((nextStock * perPcWt).toFixed(3)) : Number(sub.totalWeightKg || 0);
+                    return { ...sub, stock: nextStock, totalWeightKg: nextTotKg };
+                }
+                return sub;
+            });
+            await saveGroupMutation.mutateAsync({ ...grp, subItems: updatedSubItems });
+            showToast(`${moveQty > 0 ? '+' : ''}${moveQty} ${item.uom || 'Pcs'} ${moveQty > 0 ? 'IN' : 'OUT'} for ${item.name}`, 'success');
+        } catch (err) {
+            showToast(err.message || 'Failed to update stock', 'error');
+        }
     };
 
     const handleSaveFlatItemEdit = async (e) => {
@@ -211,6 +238,11 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         name: editingFlatItem.name.trim(),
                         category: editingFlatItem.category,
                         stock,
+                        minStockQty: Number(editingFlatItem.minStockQty ?? 50),
+                        wh: editingFlatItem.wh || '',
+                        side: editingFlatItem.side || '',
+                        row: editingFlatItem.row || '',
+                        mc: editingFlatItem.mc || '',
                         unitCost: Number(editingFlatItem.unitCost) || 0,
                         weightPer1000: perPcWt,
                         totalWeightKg: totKg,
@@ -334,7 +366,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             if (excelFilter === 'fitting') return item.category === 'After-Market';
             if (excelFilter === 'packaging') return item.category === 'Packaging';
             if (excelFilter === 'raw') return item.category === 'Raw Material' || item.category === 'Semi-Finished' || item.category === 'Component';
-            if (excelFilter === 'low_stock') return Number(item.stock || 0) <= 50;
+            if (excelFilter === 'low_stock') return Number(item.stock || 0) <= Number(item.minStockQty ?? 50);
             return true;
         });
     }, [allFlatItems, searchTerm, excelFilter]);
@@ -784,7 +816,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                         : 'bg-red-50 text-red-800 hover:bg-red-100'
                                 }`}
                             >
-                                ⚠️ Low / Out of Stock ({allFlatItems.filter(i => Number(i.stock || 0) <= 50).length})
+                                ⚠️ Low / Out of Stock ({allFlatItems.filter(i => Number(i.stock || 0) <= Number(i.minStockQty ?? 50)).length})
                             </button>
                         </div>
 
@@ -800,8 +832,9 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                 const stock = Number(item.stock || 0);
                                 const rate = Number(item.unitCost || 0);
                                 const total = Number((stock * rate).toFixed(2));
+                                const minQty = Number(item.minStockQty ?? 50);
                                 const isOutOfStock = stock <= 0;
-                                const isLow = stock > 0 && stock <= 50;
+                                const isLow = stock > 0 && stock <= minQty;
 
                                 return (
                                     <div key={item._id || idx} className="p-3.5 space-y-2 hover:bg-slate-50 transition-colors">
@@ -843,7 +876,33 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-50">
+                                        {(item.wh || item.side || item.row || item.mc) && (
+                                            <div className="text-[11px] text-slate-600 font-semibold">
+                                                📍 {[item.wh && `WH:${item.wh}`, item.side && `${item.side}`, item.row && `R:${item.row}`, item.mc && `M/C:${item.mc}`].filter(Boolean).join(' • ')}
+                                            </div>
+                                        )}
+
+                                        <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-slate-50">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const q = window.prompt(`Add IN QTY for ${item.name}:`, '10');
+                                                    if (q && Number(q) > 0) handleQuickStockMove(item, Number(q));
+                                                }}
+                                                className="px-2 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-md hover:bg-emerald-100"
+                                            >
+                                                +IN
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const q = window.prompt(`Deduct OUT QTY for ${item.name}:`, '10');
+                                                    if (q && Number(q) > 0) handleQuickStockMove(item, -Number(q));
+                                                }}
+                                                className="px-2 py-1 bg-amber-50 text-amber-800 text-xs font-bold rounded-md hover:bg-amber-100"
+                                            >
+                                                -OUT
+                                            </button>
                                             {item.category === 'Raw Material' && (
                                                 <button
                                                     type="button"
@@ -885,13 +944,14 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                 <tr className="bg-slate-100 border-b border-slate-300 text-xs font-black text-slate-700 uppercase tracking-wider">
                                     <th className="p-3 w-12 text-center">NO.</th>
                                     <th className="p-3 min-w-[200px]">Particulars (Item Name)</th>
-                                    <th className="p-3 w-36">Category</th>
+                                    <th className="p-3 w-28">WH / Loc / M/C</th>
+                                    <th className="p-3 w-32">Category</th>
                                     <th className="p-3 w-28 text-center">QTY / Stock</th>
                                     <th className="p-3 w-28 text-right">Unit Cost (₹)</th>
                                     <th className="p-3 w-32 text-right">Total Cost (₹)</th>
                                     <th className="p-3 w-28 text-center">Weight (KG)</th>
                                     <th className="p-3 w-24 text-center">Status</th>
-                                    <th className="p-3 w-20 text-center">Act</th>
+                                    <th className="p-3 w-28 text-center">IN / OUT / Act</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
@@ -899,8 +959,9 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                     const stock = Number(item.stock || 0);
                                     const rate = Number(item.unitCost || 0);
                                     const total = Number((stock * rate).toFixed(2));
+                                    const minQty = Number(item.minStockQty ?? 50);
                                     const isOutOfStock = stock <= 0;
-                                    const isLow = stock > 0 && stock <= 50;
+                                    const isLow = stock > 0 && stock <= minQty;
 
                                     return (
                                         <tr key={item._id || idx} className="hover:bg-slate-50 transition-colors">
@@ -910,6 +971,20 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                             <td className="p-3">
                                                 <div className="text-sm font-bold text-slate-900">{item.name}</div>
                                                 <div className="text-[11px] text-slate-400 font-mono">{item.itemCode} • {item.groupName}</div>
+                                            </td>
+                                            <td className="p-3 text-xs">
+                                                {(item.wh || item.side || item.row || item.mc) ? (
+                                                    <div className="space-y-0.5">
+                                                        {(item.wh || item.side || item.row) && (
+                                                            <div className="font-bold text-slate-700">
+                                                                {[item.wh && `WH:${item.wh}`, item.side && `${item.side}`, item.row && `R:${item.row}`].filter(Boolean).join(' • ')}
+                                                            </div>
+                                                        )}
+                                                        {item.mc && <div className="text-[10px] text-slate-400">M/C: {item.mc}</div>}
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-slate-300">-</span>
+                                                )}
                                             </td>
                                             <td className="p-3">
                                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
@@ -969,6 +1044,28 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                             </td>
                                             <td className="p-3 text-center">
                                                 <div className="flex items-center justify-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const q = window.prompt(`Add IN QTY for ${item.name}:`, '10');
+                                                            if (q && Number(q) > 0) handleQuickStockMove(item, Number(q));
+                                                        }}
+                                                        className="px-1.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black rounded"
+                                                        title="Stock IN (+)"
+                                                    >
+                                                        +IN
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const q = window.prompt(`Deduct OUT QTY for ${item.name}:`, '10');
+                                                            if (q && Number(q) > 0) handleQuickStockMove(item, -Number(q));
+                                                        }}
+                                                        className="px-1.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-black rounded"
+                                                        title="Stock OUT (-)"
+                                                    >
+                                                        -OUT
+                                                    </button>
                                                     {item.category === 'Raw Material' && (
                                                         <button
                                                             type="button"
@@ -1002,7 +1099,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                 })}
                                 {filteredFlatItems.length === 0 && (
                                     <tr>
-                                        <td colSpan="9" className="p-8 text-center text-slate-400">
+                                        <td colSpan="10" className="p-8 text-center text-slate-400">
                                             No inventory items match the selected filter. Use the bar above to add an item directly!
                                         </td>
                                     </tr>
@@ -1011,7 +1108,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                             {filteredFlatItems.length > 0 && (
                                 <tfoot>
                                     <tr className="bg-slate-100 border-t-2 border-slate-300 font-black text-slate-800 text-xs">
-                                        <td colSpan="3" className="p-3 uppercase">Total Valuation Summary:</td>
+                                        <td colSpan="4" className="p-3 uppercase">Total Valuation Summary:</td>
                                         <td className="p-3 text-center text-sm font-black text-slate-900">
                                             {filteredFlatItems.reduce((sum, i) => sum + Number(i.stock || 0), 0).toLocaleString('en-IN')} Pcs
                                         </td>
@@ -1255,6 +1352,59 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                     <span className="text-amber-900">
                                         Total Wt: {Number(editingFlatItem.totalWeightKg || 0)} KG
                                     </span>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-5 gap-2">
+                                <div>
+                                    <label className="font-bold text-slate-700 block mb-1 text-[10px]">WH</label>
+                                    <input
+                                        type="text"
+                                        placeholder="302"
+                                        value={editingFlatItem.wh}
+                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, wh: e.target.value }))}
+                                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg font-semibold outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="font-bold text-slate-700 block mb-1 text-[10px]">Side</label>
+                                    <input
+                                        type="text"
+                                        placeholder="A"
+                                        value={editingFlatItem.side}
+                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, side: e.target.value.toUpperCase() }))}
+                                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg font-semibold outline-none uppercase"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="font-bold text-slate-700 block mb-1 text-[10px]">Row</label>
+                                    <input
+                                        type="text"
+                                        placeholder="1"
+                                        value={editingFlatItem.row}
+                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, row: e.target.value }))}
+                                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg font-semibold outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="font-bold text-slate-700 block mb-1 text-[10px]">M/C</label>
+                                    <input
+                                        type="text"
+                                        placeholder="32/33"
+                                        value={editingFlatItem.mc}
+                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, mc: e.target.value }))}
+                                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg font-semibold outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="font-bold text-slate-700 block mb-1 text-[10px]">Min Qty</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={editingFlatItem.minStockQty}
+                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, minStockQty: e.target.value }))}
+                                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg font-bold outline-none"
+                                    />
                                 </div>
                             </div>
 

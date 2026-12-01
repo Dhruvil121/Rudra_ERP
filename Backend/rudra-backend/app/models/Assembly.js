@@ -8,6 +8,8 @@ const AssemblySchema = new mongoose.Schema({
     partyCode: { type: String },
     finishedItemCode: { type: String, required: true, uppercase: true, trim: true }, // Rudra Code
     productName: { type: String },
+    receivedQty: { type: Number, default: 0 },
+    rejectedQty: { type: Number, default: 0 },
     assembledSets: { type: Number, required: true },
     piecesPerBox: { type: Number, default: 1 },
     totalBoxes: { type: Number, default: 0 },

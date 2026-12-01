@@ -477,6 +477,8 @@ function AssemblingForm({ initialOrder, orders, boms, inventory, onBack, onSubmi
         customerName: initialOrder?.name || '',
         partyCode: initialOrder?.partyCode || '',
         finishedItemCode: initialCode.toUpperCase(),
+        receivedQty: initialQty,
+        rejectedQty: 0,
         assembledSets: initialQty,
         piecesPerBox: 10,
         stockSource: 'buffing', // 'buffing' | 'inventory'
@@ -527,13 +529,18 @@ function AssemblingForm({ initialOrder, orders, boms, inventory, onBack, onSubmi
         });
 
         const afterMarket = (matchedBOM.components || []).map(comp => {
-            const sub = allSubItems.find(i => i._id === comp.inventorySubItemId);
+            const sub = allSubItems.find(
+                i =>
+                    (comp.inventorySubItemId && i._id === comp.inventorySubItemId) ||
+                    (comp.fieldName && i.name?.toLowerCase() === comp.fieldName.toLowerCase())
+            );
             const reqQty = Number(comp.quantity || 1) * sets;
             const avail = sub ? Number(sub.stock || 0) : 0;
             return {
-                inventorySubItemId: comp.inventorySubItemId,
+                inventorySubItemId: sub?._id || comp.inventorySubItemId,
                 materialName: sub?.name || comp.fieldName || 'Material',
                 materialCode: sub?.itemCode || '-',
+                section: 'Bolt & Fitting Kit (AM)',
                 consumedQty: reqQty,
                 availableStock: avail,
                 shortfall: Math.max(0, reqQty - avail),
@@ -541,7 +548,27 @@ function AssemblingForm({ initialOrder, orders, boms, inventory, onBack, onSubmi
             };
         });
 
-        return { inHouse, afterMarket };
+        const packaging = (matchedBOM.packaging || []).map(pkg => {
+            const sub = allSubItems.find(
+                i =>
+                    (pkg.inventorySubItemId && i._id === pkg.inventorySubItemId) ||
+                    (pkg.fieldName && i.name?.toLowerCase() === pkg.fieldName.toLowerCase())
+            );
+            const reqQty = Number(pkg.quantity || 1) * sets;
+            const avail = sub ? Number(sub.stock || 0) : 0;
+            return {
+                inventorySubItemId: sub?._id || pkg.inventorySubItemId,
+                materialName: sub?.name || pkg.fieldName || 'Packaging',
+                materialCode: sub?.itemCode || '-',
+                section: 'Packaging (Paking)',
+                consumedQty: reqQty,
+                availableStock: avail,
+                shortfall: Math.max(0, reqQty - avail),
+                unit: pkg.unit || 'Pcs'
+            };
+        });
+
+        return { inHouse, afterMarket, packaging };
     }, [matchedBOM, formData.assembledSets, allSubItems]);
 
     const totalBoxes =
@@ -564,6 +591,8 @@ function AssemblingForm({ initialOrder, orders, boms, inventory, onBack, onSubmi
             customerName: ord.name,
             partyCode: ord.partyCode || '',
             finishedItemCode: firstCode.toUpperCase(),
+            receivedQty: sets || p.receivedQty,
+            rejectedQty: 0,
             assembledSets: sets || p.assembledSets
         }));
     };
@@ -582,10 +611,15 @@ function AssemblingForm({ initialOrder, orders, boms, inventory, onBack, onSubmi
         try {
             await onSubmit({
                 ...formData,
+                receivedQty: Number(formData.receivedQty) || Number(formData.assembledSets) || 0,
+                rejectedQty: Number(formData.rejectedQty) || 0,
                 productName: matchedBOM?.productName || formData.finishedItemCode,
                 totalBoxes,
                 inHouseConsumed: explodedRequirements.inHouse,
-                afterMarketConsumed: explodedRequirements.afterMarket
+                afterMarketConsumed: [
+                    ...(explodedRequirements.afterMarket || []),
+                    ...(explodedRequirements.packaging || [])
+                ]
             });
             showToast(
                 `Assembly confirmed! Added ${formData.assembledSets} Sets (${totalBoxes} Boxes) of ${formData.finishedItemCode} and synced Inventory.`,
@@ -677,14 +711,61 @@ function AssemblingForm({ initialOrder, orders, boms, inventory, onBack, onSubmi
 
                     <div>
                         <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                            Assembly Quantity (Sets) *
+                            Total Pieces Received *
+                        </label>
+                        <input
+                            type="number"
+                            min="0"
+                            value={formData.receivedQty}
+                            onChange={(e) => {
+                                const rec = Number(e.target.value) || 0;
+                                const rej = Number(formData.rejectedQty) || 0;
+                                setFormData(p => ({
+                                    ...p,
+                                    receivedQty: e.target.value,
+                                    assembledSets: Math.max(0, rec - rej)
+                                }));
+                            }}
+                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-bold text-slate-800 focus:border-indigo-500 outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="text-xs font-bold text-red-600 uppercase tracking-wider block mb-1.5">
+                            Rejection (Pcs → Inventory)
+                        </label>
+                        <input
+                            type="number"
+                            min="0"
+                            value={formData.rejectedQty}
+                            onChange={(e) => {
+                                const rej = Number(e.target.value) || 0;
+                                const rec = Number(formData.receivedQty) || 0;
+                                setFormData(p => ({
+                                    ...p,
+                                    rejectedQty: e.target.value,
+                                    assembledSets: Math.max(0, rec - rej)
+                                }));
+                            }}
+                            className="w-full px-3 py-2 text-sm border border-red-200 bg-red-50/40 rounded-lg font-bold text-red-700 focus:border-red-500 outline-none"
+                        />
+                        {Number(formData.rejectedQty) > 0 && (
+                            <span className="text-[10px] text-red-600 font-semibold block mt-0.5">
+                                Saves to Group: {formData.finishedItemCode || 'Product'}
+                            </span>
+                        )}
+                    </div>
+
+                    <div>
+                        <label className="text-xs font-bold text-emerald-700 uppercase tracking-wider block mb-1.5">
+                            Good Assembled (Sets) *
                         </label>
                         <input
                             type="number"
                             min="1"
                             value={formData.assembledSets}
                             onChange={(e) => setFormData(p => ({ ...p, assembledSets: e.target.value }))}
-                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-bold text-slate-800 focus:border-indigo-500 outline-none"
+                            className="w-full px-3 py-2 text-sm border border-emerald-300 bg-emerald-50/30 rounded-lg font-black text-emerald-800 focus:border-emerald-500 outline-none"
                         />
                     </div>
 
@@ -823,68 +904,135 @@ function AssemblingForm({ initialOrder, orders, boms, inventory, onBack, onSubmi
                     </div>
                 </div>
 
-                {/* 2. Right Panel: After-Market Requirements */}
-                <div className="bg-white rounded-xl border-2 border-emerald-200 overflow-hidden shadow-sm">
-                    <div className="px-5 py-4 border-b border-emerald-100 bg-emerald-50/70 flex justify-between items-center">
-                        <div className="flex items-center gap-2.5">
-                            <div className="p-2 bg-emerald-600 text-white rounded-lg">
-                                <Package className="w-4 h-4" />
+                {/* 2. Right Panel: Bolt & Fitting Kit (AM) + Packaging (Paking) */}
+                <div className="space-y-6">
+                    <div className="bg-white rounded-xl border-2 border-emerald-200 overflow-hidden shadow-sm">
+                        <div className="px-5 py-4 border-b border-emerald-100 bg-emerald-50/70 flex justify-between items-center">
+                            <div className="flex items-center gap-2.5">
+                                <div className="p-2 bg-emerald-600 text-white rounded-lg">
+                                    <Package className="w-4 h-4" />
+                                </div>
+                                <div>
+                                    <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
+                                        2. Bolt & Fitting Kit (AM)
+                                    </h2>
+                                    <p className="text-xs text-emerald-700 font-medium flex items-center gap-1">
+                                        Auto-deducts from Master Inventory <ArrowRight className="w-3 h-3" /> Stock
+                                    </p>
+                                </div>
                             </div>
-                            <div>
-                                <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
-                                    2. After-Market Items Deducted
-                                </h2>
-                                <p className="text-xs text-emerald-700 font-medium flex items-center gap-1">
-                                    Auto-deducts from Master Inventory <ArrowRight className="w-3 h-3" /> Stock
+                        </div>
+
+                        <div className="p-4">
+                            {explodedRequirements.afterMarket.length === 0 ? (
+                                <p className="text-xs text-slate-400 text-center py-4">
+                                    No Bolt & Fitting Kit (AM) items in BOM for this Rudra Code.
                                 </p>
-                            </div>
+                            ) : (
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                                            <th className="pb-2">Material Name</th>
+                                            <th className="pb-2 text-right">To Deduct</th>
+                                            <th className="pb-2 text-right">In Stock</th>
+                                            <th className="pb-2 text-right">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {explodedRequirements.afterMarket.map((mat, i) => (
+                                            <tr key={i}>
+                                                <td className="py-3">
+                                                    <div className="text-sm font-bold text-slate-800">{mat.materialName}</div>
+                                                    <div className="text-xs text-slate-400">{mat.materialCode}</div>
+                                                </td>
+                                                <td className="py-3 text-right text-sm font-bold text-emerald-700">
+                                                    {mat.consumedQty} {mat.unit}
+                                                </td>
+                                                <td className="py-3 text-right text-sm font-semibold text-slate-600">
+                                                    {mat.availableStock} {mat.unit}
+                                                </td>
+                                                <td className="py-3 text-right">
+                                                    {mat.shortfall > 0 ? (
+                                                        <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-bold rounded-full">
+                                                            Short: {mat.shortfall}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full">
+                                                            Ready
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
                         </div>
                     </div>
 
-                    <div className="p-4">
-                        {explodedRequirements.afterMarket.length === 0 ? (
-                            <p className="text-xs text-slate-400 text-center py-6">
-                                Select a valid Rudra Code with a BOM Recipe to preview after-market requirements.
-                            </p>
-                        ) : (
-                            <table className="w-full text-left border-collapse">
-                                <thead>
-                                    <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
-                                        <th className="pb-2">Material Name</th>
-                                        <th className="pb-2 text-right">To Deduct</th>
-                                        <th className="pb-2 text-right">In Stock</th>
-                                        <th className="pb-2 text-right">Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {explodedRequirements.afterMarket.map((mat, i) => (
-                                        <tr key={i}>
-                                            <td className="py-3">
-                                                <div className="text-sm font-bold text-slate-800">{mat.materialName}</div>
-                                                <div className="text-xs text-slate-400">{mat.materialCode}</div>
-                                            </td>
-                                            <td className="py-3 text-right text-sm font-bold text-emerald-700">
-                                                {mat.consumedQty} {mat.unit}
-                                            </td>
-                                            <td className="py-3 text-right text-sm font-semibold text-slate-600">
-                                                {mat.availableStock} {mat.unit}
-                                            </td>
-                                            <td className="py-3 text-right">
-                                                {mat.shortfall > 0 ? (
-                                                    <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-bold rounded-full">
-                                                        Short: {mat.shortfall}
-                                                    </span>
-                                                ) : (
-                                                    <span className="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full">
-                                                        Ready
-                                                    </span>
-                                                )}
-                                            </td>
+                    {/* 3. Packaging (Paking) Panel */}
+                    <div className="bg-white rounded-xl border-2 border-amber-200 overflow-hidden shadow-sm">
+                        <div className="px-5 py-4 border-b border-amber-100 bg-amber-50/70 flex justify-between items-center">
+                            <div className="flex items-center gap-2.5">
+                                <div className="p-2 bg-amber-600 text-white rounded-lg">
+                                    <Archive className="w-4 h-4" />
+                                </div>
+                                <div>
+                                    <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
+                                        3. Packaging (Paking)
+                                    </h2>
+                                    <p className="text-xs text-amber-700 font-medium flex items-center gap-1">
+                                        From BOM Packaging <ArrowRight className="w-3 h-3" /> Auto-deducts from Stock
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="p-4">
+                            {(!explodedRequirements.packaging || explodedRequirements.packaging.length === 0) ? (
+                                <p className="text-xs text-slate-400 text-center py-4">
+                                    No Packaging (Paking) items in BOM for this Rudra Code.
+                                </p>
+                            ) : (
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                                            <th className="pb-2">Packaging Item</th>
+                                            <th className="pb-2 text-right">To Deduct</th>
+                                            <th className="pb-2 text-right">In Stock</th>
+                                            <th className="pb-2 text-right">Status</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        )}
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {explodedRequirements.packaging.map((mat, i) => (
+                                            <tr key={i}>
+                                                <td className="py-3">
+                                                    <div className="text-sm font-bold text-slate-800">{mat.materialName}</div>
+                                                    <div className="text-xs text-slate-400">{mat.materialCode}</div>
+                                                </td>
+                                                <td className="py-3 text-right text-sm font-bold text-amber-700">
+                                                    {mat.consumedQty} {mat.unit}
+                                                </td>
+                                                <td className="py-3 text-right text-sm font-semibold text-slate-600">
+                                                    {mat.availableStock} {mat.unit}
+                                                </td>
+                                                <td className="py-3 text-right">
+                                                    {mat.shortfall > 0 ? (
+                                                        <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-bold rounded-full">
+                                                            Short: {mat.shortfall}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full">
+                                                            Ready
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>

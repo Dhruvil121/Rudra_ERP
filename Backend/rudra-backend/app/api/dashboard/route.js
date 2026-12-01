@@ -27,7 +27,13 @@ export async function GET() {
             recentOrders,
             recentProcesses
         ] = await Promise.all([
-            Customer.countDocuments(),
+            Customer.countDocuments({
+                $or: [
+                    { group: "sundry_debtors" },
+                    { group: { $exists: false } },
+                    { group: "" }
+                ]
+            }),
             Order.countDocuments(),
             Order.countDocuments({ status: "Pending" }),
             Order.countDocuments({ status: "Approved" }),

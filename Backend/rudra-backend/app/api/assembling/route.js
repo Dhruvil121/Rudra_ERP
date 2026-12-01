@@ -43,6 +43,8 @@ export async function POST(req) {
             partyCode,
             finishedItemCode,
             productName,
+            receivedQty = 0,
+            rejectedQty = 0,
             assembledSets,
             piecesPerBox = 1,
             stockSource = "buffing",
@@ -123,6 +125,42 @@ export async function POST(req) {
             await targetFgGroup.save();
         }
 
+        // 3b. If any pieces were rejected during Assembly, store them in Inventory under Product (Rudra Code) group
+        const rejNum = Number(rejectedQty) || 0;
+        if (rejNum > 0) {
+            const rejCode = `${cleanCode}-REJ`;
+            const existingRejGroup = await InventoryGroup.findOne({ "subItems.itemCode": rejCode });
+            if (existingRejGroup) {
+                await InventoryGroup.updateOne(
+                    { "subItems.itemCode": rejCode },
+                    { $inc: { "subItems.$.stock": rejNum } }
+                );
+            } else {
+                let productGroup = await InventoryGroup.findOne({
+                    groupName: { $regex: new RegExp(`^${cleanCode}$`, "i") }
+                });
+                if (!productGroup) {
+                    const grpCount = await InventoryGroup.countDocuments();
+                    productGroup = await InventoryGroup.create({
+                        groupId: `G-${(grpCount + 101).toString()}`,
+                        groupName: cleanCode,
+                        details: `Product group for ${productName || cleanCode} (Rejected & WIP Stock)`,
+                        subItems: []
+                    });
+                }
+                productGroup.subItems.push({
+                    itemCode: rejCode,
+                    name: `${productName || cleanCode} (Rejected)`,
+                    category: "Rejected",
+                    inventoryType: "process",
+                    uom: "Pcs",
+                    stock: rejNum,
+                    unitCost: 0
+                });
+                await productGroup.save();
+            }
+        }
+
         // 4. Sync with ProcessSequence & Order if an Order was selected
         if (orderId) {
             const existingSeq = await ProcessSequence.findOne({ orderId });
@@ -167,6 +205,8 @@ export async function POST(req) {
             partyCode: partyCode || "-",
             finishedItemCode: cleanCode,
             productName: productName || cleanCode,
+            receivedQty: Number(receivedQty) || setsNum,
+            rejectedQty: rejNum,
             assembledSets: setsNum,
             piecesPerBox: ppbNum,
             totalBoxes,

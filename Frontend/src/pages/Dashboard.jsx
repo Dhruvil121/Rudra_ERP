@@ -41,7 +41,10 @@ export default function DashboardModule({ onNavigate }) {
 
     const apiMetrics = data?.metrics || {};
 
-    const totalCustomers = liveCustomers?.length ?? apiMetrics.customers ?? 0;
+    const actualCustomers = liveCustomers
+        ? liveCustomers.filter(c => !c.group || c.group.toLowerCase() === 'sundry_debtors')
+        : null;
+    const totalCustomers = actualCustomers?.length ?? apiMetrics.customers ?? 0;
     const totalOrders = liveOrders?.length ?? apiMetrics.totalOrders ?? 0;
     const pendingOrders = liveOrders
         ? liveOrders.filter(o => o.status === 'Pending').length

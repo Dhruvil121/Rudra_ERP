@@ -31,6 +31,10 @@ function CustomerList({ onNavigate }) {
     const { data: customers, isLoading, isError } = useCustomerList();
 
     const filteredCustomers = (customers || []).filter(c => {
+        // Exclude process/job-work vendors (buffing, cutting, plating, sundry_creditors, etc.)
+        const grp = (c.group || 'sundry_debtors').toLowerCase().trim();
+        if (grp !== 'sundry_debtors') return false;
+
         const term = searchTerm.toLowerCase();
         return (
             c.partyCode?.toLowerCase().includes(term) ||

@@ -173,6 +173,11 @@ export async function PATCH(req) {
                 uom: item.uom || "Pcs",
                 unitCost: Number(item.unitCost) || 0,
                 stock: stockVal,
+                minStockQty: Number(item.minStockQty ?? 50),
+                wh: item.wh || "",
+                side: item.side || "",
+                row: item.row || "",
+                mc: item.mc || "",
                 weightPer1000: wtPerPc,
                 totalWeightKg: totalWt,
                 details: item.details || ""

@@ -18,6 +18,11 @@ const SubItemSchema = new mongoose.Schema({
     unitCost: { type: Number, default: 0 },
     details: { type: String },
     stock: { type: Number, default: 0 },
+    minStockQty: { type: Number, default: 50 },
+    wh: { type: String, default: '' },        // Warehouse / Rack No. (e.g. 302)
+    side: { type: String, default: '' },      // Left / Right (e.g. A, B, C)
+    row: { type: String, default: '' },       // Row No. (e.g. 1, 2, 3)
+    mc: { type: String, default: '' },        // Machine No. (e.g. 32/33)
     reservedInProcess: { type: Number, default: 0 }, // Soft-reserved rejected pieces used in active (not yet dispatched) orders
     weightPer1000: { type: Number, default: 0 }, // Weight of 1000 pieces in KG
     totalWeightKg: { type: Number, default: 0 }  // Total weight in KG

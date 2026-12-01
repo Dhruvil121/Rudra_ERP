@@ -6,7 +6,16 @@ import { AuthProvider } from './context/AuthContext'
 
 import { FeedbackProvider } from './context/FeedbackContext'
 
-const queryClient = new QueryClient()
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 60 * 1000,
+      gcTime: 5 * 60 * 1000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+})
 
 function App() {
   return (

@@ -4,7 +4,7 @@ import {
     X, GripVertical, Loader2, Plus, Pencil, Lock, ShieldAlert, Check, Sparkles,
     AlertTriangle, Truck, RotateCcw, Search, UserCheck, UserPlus, Building2,
     Phone, MapPin, Boxes, BookmarkPlus, Layers, ArrowRight, CheckCircle2,
-    ChevronDown, RefreshCw, Hash, Tag, PlusCircle, Scale
+    ChevronDown, RefreshCw, Hash, Tag, PlusCircle, Scale, Printer
 } from "lucide-react";
 import {
     DndContext, closestCenter, KeyboardSensor, PointerSensor,
@@ -628,6 +628,18 @@ function ProcessDetail({ order, onBack }) {
         return orderVariants.find((v) => v.variantKey === activeVariantKey) || null;
     }, [activeVariantKey, orderVariants]);
 
+    // Default Size and Pieces Required derived directly from Order / Active Variant
+    const defaultOrderSize = useMemo(() => {
+        if (activeVariant?.size) return activeVariant.size;
+        const sizes = (order.items || []).map((i) => i.size).filter(Boolean);
+        return sizes[0] || "";
+    }, [activeVariant, order.items]);
+
+    const defaultOrderQty = useMemo(() => {
+        if (activeVariant?.qty) return Number(activeVariant.qty) || 0;
+        return (order.items || []).reduce((acc, i) => acc + Number(i.qty || 0), 0);
+    }, [activeVariant, order.items]);
+
     // Scoped Order for BOM Calculation
     const scopedOrderForBOM = useMemo(() => {
         if (!activeVariant) return order;
@@ -774,12 +786,14 @@ function ProcessDetail({ order, onBack }) {
             return;
         }
 
-        setSequence((prev) =>
-            prev.map((step) => {
+        setSequence((prev) => {
+            let changedIndex = -1;
+            const updatedSeq = prev.map((step, idx) => {
                 if (step.stepId !== stepId) return step;
                 if (!isAdmin && !hasProcessStepPermission(step.processName)) {
                     return step;
                 }
+                changedIndex = idx;
 
                 // If user changes weightPer1000 (Pcs Wt), remember it for this process in localStorage
                 if (fieldKey === 'weightPer1000' && Number(value) > 0) {
@@ -809,8 +823,30 @@ function ProcessDetail({ order, onBack }) {
                 }
 
                 return { ...step, ...extraUpdates, fields: updatedFields };
-            })
-        );
+            });
+
+            // Auto-carry Output -> Next Process inputQty when output-affecting fields change
+            const OUTPUT_CASCADE_KEYS = ['inputQty', 'kg', 'weightPer1000', 'rejection', 'pending', 'extra'];
+            if (changedIndex >= 0 && OUTPUT_CASCADE_KEYS.includes(fieldKey)) {
+                for (let i = changedIndex; i < updatedSeq.length - 1; i++) {
+                    const prevOut = Number(updatedSeq[i]?.fields?.output || 0);
+                    const nextStep = updatedSeq[i + 1];
+                    const nextFields = calculateStepFields({
+                        ...(nextStep.fields || {}),
+                        inputQty: prevOut,
+                        givenQty: prevOut,
+                    }, 'inputQty');
+                    updatedSeq[i + 1] = {
+                        ...nextStep,
+                        givenQty: prevOut,
+                        pendingQty: Number(nextFields.pending || 0),
+                        fields: nextFields
+                    };
+                }
+            }
+
+            return updatedSeq;
+        });
     };
 
     // Tracking handler: Given Qty, Received Qty & Pending Qty
@@ -1162,23 +1198,47 @@ function ProcessDetail({ order, onBack }) {
         }
     };
 
-    // Modal Save for Sequence Configuration
+    // Modal Save for Sequence Configuration (Auto-fills Size & Pieces Req from Order, and cascades Output -> Next Step)
     const handleModalSave = async (newSeq) => {
-        const normalizedSeq = newSeq.map((step) => {
+        const normalizedSeq = [];
+        for (let idx = 0; idx < newSeq.length; idx++) {
+            const step = newSeq[idx];
             const existingStep = sequence.find((s) => s.stepId === step.stepId);
-            return {
+            const rawFields = { ...(step.fields || existingStep?.fields || {}) };
+
+            // Auto-fill Size from Order if blank
+            if (!rawFields.size && defaultOrderSize) {
+                rawFields.size = defaultOrderSize;
+            }
+
+            // Auto-fill Pieces Required: Step 0 gets Order Qty; Subsequent steps get previous step's Output if 0
+            if (!Number(rawFields.inputQty)) {
+                if (idx === 0 && defaultOrderQty > 0) {
+                    rawFields.inputQty = defaultOrderQty;
+                    rawFields.givenQty = defaultOrderQty;
+                } else if (idx > 0) {
+                    const prevOut = Number(normalizedSeq[idx - 1]?.fields?.output || 0);
+                    if (prevOut > 0) {
+                        rawFields.inputQty = prevOut;
+                        rawFields.givenQty = prevOut;
+                    }
+                }
+            }
+
+            const computedFields = calculateStepFields(rawFields);
+            normalizedSeq.push({
                 ...existingStep,
                 ...step,
                 partyId: step.partyId ?? existingStep?.partyId ?? "",
                 partyName: step.partyName ?? existingStep?.partyName ?? "",
                 partyGroupFilter: step.partyGroupFilter ?? existingStep?.partyGroupFilter ?? "all",
-                givenQty: Number(step.givenQty ?? existingStep?.givenQty ?? 0),
+                givenQty: Number(step.givenQty ?? existingStep?.givenQty ?? computedFields.inputQty ?? 0),
                 receivedQty: Number(step.receivedQty ?? existingStep?.receivedQty ?? 0),
                 pendingQty: Number(step.pendingQty ?? existingStep?.pendingQty ?? 0),
                 inventoryUsage: step.inventoryUsage ?? existingStep?.inventoryUsage ?? [],
-                fields: calculateStepFields(step.fields || existingStep?.fields || {}),
-            };
-        });
+                fields: computedFields,
+            });
+        }
 
         setSequence(normalizedSeq);
         setShowProcessModal(false);
@@ -1216,7 +1276,7 @@ function ProcessDetail({ order, onBack }) {
     const inHouseParts = bomData?.inHouseParts || [];
     const isDispatched = order.status === 'Dispatched' || activeRemoteDoc?.status === 'Dispatched';
 
-    if (singleLoading && allLoading) {
+    if (singleLoading && allLoading && !activeRemoteDoc && !defaultSequence) {
         return (
             <div className="flex justify-center p-24">
                 <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
@@ -1226,8 +1286,64 @@ function ProcessDetail({ order, onBack }) {
 
     return (
         <div className="space-y-6 max-w-7xl mx-auto pb-24">
+            {/* Printable Process Summary (Visible only during window.print()) */}
+            <div className="print-only p-4 text-slate-900 space-y-4">
+                <div className="flex justify-between items-start border-b-2 border-slate-800 pb-3">
+                    <div>
+                        <h1 className="text-xl font-black uppercase">Rudra ERP — Process Job Sheet</h1>
+                        <p className="text-xs text-slate-600">
+                            Order PI: <strong>{order.piNo}</strong> | Client: <strong>{order.name}</strong> ({order.partyCode || '-'})
+                        </p>
+                    </div>
+                    <div className="text-right text-xs">
+                        <div>Target: <strong>{activeVariant ? `${activeVariant.rudraCode} (${activeVariant.size})` : order.items?.map(i => i.rudraCode).join(', ')}</strong></div>
+                        <div>Order Qty: <strong>{defaultOrderQty} Pcs</strong> | Date: <strong>{new Date().toLocaleDateString('en-IN')}</strong></div>
+                    </div>
+                </div>
+                <table className="w-full border-collapse text-xs">
+                    <thead>
+                        <tr className="bg-slate-100 border border-slate-400 font-bold text-left">
+                            <th className="p-2 border border-slate-300">#</th>
+                            <th className="p-2 border border-slate-300">Process Step</th>
+                            <th className="p-2 border border-slate-300">Party / Vendor</th>
+                            <th className="p-2 border border-slate-300">Size</th>
+                            <th className="p-2 border border-slate-300 text-right">Req Pcs</th>
+                            <th className="p-2 border border-slate-300 text-right">KG</th>
+                            <th className="p-2 border border-slate-300 text-right">Rej</th>
+                            <th className="p-2 border border-slate-300 text-right">Pending</th>
+                            <th className="p-2 border border-slate-300 text-right">Output</th>
+                            <th className="p-2 border border-slate-300 text-right">Rate</th>
+                            <th className="p-2 border border-slate-300 text-right">Total (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {sequence.map((s, idx) => (
+                            <tr key={s.stepId || idx} className="border border-slate-300">
+                                <td className="p-2 border border-slate-300">{idx + 1}</td>
+                                <td className="p-2 border border-slate-300 font-bold">{s.processName}</td>
+                                <td className="p-2 border border-slate-300">{s.partyName || s.fields?.partyName || '-'}</td>
+                                <td className="p-2 border border-slate-300">{s.fields?.size || '-'}</td>
+                                <td className="p-2 border border-slate-300 text-right">{s.fields?.inputQty || 0}</td>
+                                <td className="p-2 border border-slate-300 text-right">{s.fields?.kg || 0}</td>
+                                <td className="p-2 border border-slate-300 text-right">{s.fields?.rejection || 0}</td>
+                                <td className="p-2 border border-slate-300 text-right">{s.fields?.pending || 0}</td>
+                                <td className="p-2 border border-slate-300 text-right font-bold">{s.fields?.output || 0}</td>
+                                <td className="p-2 border border-slate-300 text-right">{s.fields?.rate || 0}</td>
+                                <td className="p-2 border border-slate-300 text-right font-bold">₹{s.fields?.totalCost || 0}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+                <div className="flex justify-between text-xs font-bold pt-2 border-t border-slate-400">
+                    <span>Added to Inventory: {totalToInventory} Pcs</span>
+                    <span>Total Rejection: {totalRejection} Pcs</span>
+                    <span>Pending: {totalPendingPieces} Pcs</span>
+                    <span>Total Boxes: {finalOutput}</span>
+                </div>
+            </div>
+
             {/* Top Header */}
-            <div className="flex flex-wrap justify-between items-center gap-4 pb-4 border-b border-slate-200">
+            <div className="no-print flex flex-wrap justify-between items-center gap-4 pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-3">
                     <div className={`p-3 rounded-xl ${
                         order.orderPriority === 'urgent'
@@ -1263,6 +1379,13 @@ function ProcessDetail({ order, onBack }) {
                     </div>
                 </div>
                 <div className="flex items-center gap-3">
+                    <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="flex items-center gap-1.5 px-4 py-2 border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 transition-colors"
+                    >
+                        <Printer className="w-4 h-4" /> Print Process
+                    </button>
                     <button
                         onClick={onBack}
                         className="px-4 py-2 border border-slate-200 rounded-lg text-sm font-semibold text-slate-600 bg-white hover:bg-slate-50 transition-colors"
@@ -1577,7 +1700,7 @@ function ProcessDetail({ order, onBack }) {
                 )}
             </div>
 
-            <div className="space-y-6">
+            <div className="no-print space-y-6">
                 {sequence.length === 0 ? (
                     <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400">
                         {canConfigureSteps
@@ -1643,7 +1766,7 @@ function ProcessDetail({ order, onBack }) {
             </div>
 
             {/* Bottom Actions Bar (Save Process & Confirm Dispatch) */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="no-print bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4">
                 <button
                     onClick={onBack}
                     className="px-5 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold text-slate-600 bg-white hover:bg-slate-50 transition-colors"
@@ -1652,6 +1775,14 @@ function ProcessDetail({ order, onBack }) {
                 </button>
 
                 <div className="flex items-center gap-3">
+                    <button
+                        type="button"
+                        onClick={() => window.print()}
+                        disabled={sequence.length === 0}
+                        className="px-5 py-2.5 border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-sm font-bold rounded-xl flex items-center gap-2 disabled:opacity-50 transition-colors"
+                    >
+                        <Printer className="w-4 h-4" /> Print Process
+                    </button>
                     {!isDispatched && canSave && (
                         <button
                             onClick={handleSave}
@@ -2989,10 +3120,11 @@ function PartyQuickAddModal({
     const [editingCustomer, setEditingCustomer] = useState(null);
     const [selectedCustomerId, setSelectedCustomerId] = useState(null);
 
-    // Initial group default
-    const initialGroup = step?.partyGroupFilter && step.partyGroupFilter !== "all"
+    // Initial group default (never default to 'sundry_debtors' so Process parties stay separate from Customers)
+    const rawGroup = step?.partyGroupFilter && step.partyGroupFilter !== "all"
         ? step.partyGroupFilter
         : (stepDerivedGroup || "buffing");
+    const initialGroup = rawGroup === "sundry_debtors" ? "buffing" : rawGroup;
 
     const defaultFormData = {
         firmName: "",

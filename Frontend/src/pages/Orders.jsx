@@ -520,7 +520,7 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
                     <span className="font-semibold text-slate-800">{order.piNo}</span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="no-print flex items-center gap-2">
                     <PermissionGuard module="order" action={ACTIONS.PRINT}>
                         <button
                             onClick={() => window.print()}
@@ -776,7 +776,7 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
                     {/* 3. PACKAGING REQUIREMENTS (PAKING) */}
                     <div className="bg-white rounded-sm border border-amber-200 overflow-hidden shadow-sm">
                         <div className="px-4 py-3 border-b border-amber-100 bg-amber-50 flex items-center justify-between">
-                            <div className="flex items-center gap-2">
+                            <div className="no-print flex items-center gap-2">
                                 <Boxes className="w-4 h-4 text-amber-600" />
                                 <h2 className="text-xs font-bold text-amber-900 uppercase tracking-wider">
                                     3. Packaging (Paking - Bags, Boxes, Cartons)
@@ -1147,7 +1147,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     <span className="font-semibold text-slate-800">{isEditing ? order.piNo : 'New Order (PI)'}</span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="no-print flex items-center gap-2">
                     <button
                         onClick={() => onNavigate(isEditing ? 'detail' : 'list', order)}
                         className="flex items-center gap-1.5 px-4 py-1.5 bg-white border border-slate-200 text-slate-600 text-sm font-medium rounded-sm hover:bg-slate-50"
