@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "../../../../lib/mongodb";
 import BOM from "../../../models/BOM";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
+import { sanitizeBomPayload } from "../../../../lib/bomUtils";
 
 export async function GET(req, { params }) {
     try {
@@ -41,29 +42,8 @@ export async function PUT(req, { params }) {
 
         await dbConnect();
         const { id } = await params;
-        const body = await req.json();
-
-        if (Array.isArray(body.inHouseParts)) {
-            body.inHouseParts = body.inHouseParts.map((part) => {
-                const p = { ...part };
-                delete p.id;
-                if (!p._id) delete p._id;
-                if (!p.inventoryGroupId) delete p.inventoryGroupId;
-                if (!p.inventorySubItemId) delete p.inventorySubItemId;
-                return p;
-            });
-        }
-
-        if (Array.isArray(body.components)) {
-            body.components = body.components
-                .filter((comp) => comp.inventorySubItemId && comp.inventoryGroupId)
-                .map((comp) => {
-                    const c = { ...comp };
-                    delete c.id;
-                    if (!c._id) delete c._id;
-                    return c;
-                });
-        }
+        const rawBody = await req.json();
+        const body = sanitizeBomPayload(rawBody);
 
         const updatedBom = await BOM.findByIdAndUpdate(id, body, { new: true });
 

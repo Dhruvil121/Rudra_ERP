@@ -2,35 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "../../../lib/mongodb";
 import BOM from "../../models/BOM";
 import { checkPermission, ACTIONS } from "../../../lib/auth";
-
-const sanitizeBomPayload = (body) => {
-    const clean = { ...body };
-    if (!clean._id) delete clean._id;
-
-    if (Array.isArray(clean.inHouseParts)) {
-        clean.inHouseParts = clean.inHouseParts.map((part) => {
-            const p = { ...part };
-            delete p.id;
-            if (!p._id) delete p._id;
-            if (!p.inventoryGroupId) delete p.inventoryGroupId;
-            if (!p.inventorySubItemId) delete p.inventorySubItemId;
-            return p;
-        });
-    }
-
-    if (Array.isArray(clean.components)) {
-        clean.components = clean.components
-            .filter((comp) => comp.inventorySubItemId && comp.inventoryGroupId)
-            .map((comp) => {
-                const c = { ...comp };
-                delete c.id;
-                if (!c._id) delete c._id;
-                return c;
-            });
-    }
-
-    return clean;
-};
+import { sanitizeBomPayload } from "../../../lib/bomUtils";
 
 export async function GET() {
     try {
