@@ -159,6 +159,12 @@ export async function PATCH(req) {
             }
 
             const isAfterMarketOrPacking = ['After-Market', 'Packaging', 'Finished Good'].includes(item.category);
+            const stockVal = Number(item.stock) || 0;
+            const wtPerPc = Number(item.weightPer1000) || 0;
+            const totalWt = Number(item.totalWeightKg) > 0
+                ? Number(item.totalWeightKg)
+                : (wtPerPc > 0 && stockVal > 0 ? Number((stockVal * wtPerPc).toFixed(3)) : 0);
+
             targetGroup.subItems.push({
                 itemCode: cleanCode,
                 name: item.name.trim(),
@@ -166,7 +172,9 @@ export async function PATCH(req) {
                 inventoryType: item.inventoryType || (isAfterMarketOrPacking ? 'aftermarket' : 'process'),
                 uom: item.uom || "Pcs",
                 unitCost: Number(item.unitCost) || 0,
-                stock: Number(item.stock) || 0,
+                stock: stockVal,
+                weightPer1000: wtPerPc,
+                totalWeightKg: totalWt,
                 details: item.details || ""
             });
 

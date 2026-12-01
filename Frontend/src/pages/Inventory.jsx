@@ -201,17 +201,18 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             }
             const updatedSubItems = (grp.subItems || []).map(sub => {
                 if ((sub._id || sub.id) === editingFlatItem.itemId || sub.itemCode === editingFlatItem.itemCode) {
-                    const isRaw = editingFlatItem.category === 'Raw Material';
                     const stock = Number(editingFlatItem.stock) || 0;
-                    const wt1k = isRaw ? Number(editingFlatItem.weightPer1000) || 0 : 0;
-                    const totKg = isRaw && wt1k > 0 ? Number(((stock * wt1k) / 1000).toFixed(2)) : 0;
+                    const perPcWt = Number(editingFlatItem.weightPer1000) || 0;
+                    const totKg = perPcWt > 0
+                        ? Number((stock * perPcWt).toFixed(3))
+                        : Number(editingFlatItem.totalWeightKg) || 0;
                     return {
                         ...sub,
                         name: editingFlatItem.name.trim(),
                         category: editingFlatItem.category,
                         stock,
                         unitCost: Number(editingFlatItem.unitCost) || 0,
-                        weightPer1000: wt1k,
+                        weightPer1000: perPcWt,
                         totalWeightKg: totKg,
                         uom: editingFlatItem.uom || 'Pcs'
                     };
@@ -271,18 +272,22 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
         const itemCode = `${prefix}${Math.floor(100 + Math.random() * 900)}`;
 
         try {
+            const stockQty = Number(inlineItem.stock) || 0;
+            const perPcWt = Number(inlineItem.weightPer1000) || 0;
+            const totalWtKg = perPcWt > 0 && stockQty > 0
+                ? Number((stockQty * perPcWt).toFixed(3))
+                : 0;
+
             await quickAddMutation.mutateAsync({
                 groupId: 'COMMON_STORE',
                 item: {
                     itemCode,
                     name: inlineItem.name.trim(),
                     category: inlineItem.category,
-                    stock: Number(inlineItem.stock) || 0,
+                    stock: stockQty,
                     unitCost: Number(inlineItem.unitCost) || 0,
-                    weightPer1000: Number(inlineItem.weightPer1000) || 0,
-                    totalWeightKg: inlineItem.weightPer1000 > 0 && inlineItem.stock > 0
-                        ? Number(((Number(inlineItem.stock) * Number(inlineItem.weightPer1000)) / 1000).toFixed(2))
-                        : 0,
+                    weightPer1000: perPcWt,
+                    totalWeightKg: totalWtKg,
                     uom: inlineItem.uom || 'Pcs'
                 }
             });
@@ -639,7 +644,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                             </span>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-6 lg:grid-cols-12 gap-2 items-center">
-                            <div className={`sm:col-span-3 ${inlineItem.category === 'Raw Material' ? 'lg:col-span-4' : 'lg:col-span-5'}`}>
+                            <div className="sm:col-span-3 lg:col-span-3">
                                 <input
                                     type="text"
                                     value={inlineItem.name}
@@ -666,35 +671,34 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                     min="0"
                                     value={inlineItem.stock || ''}
                                     onChange={(e) => setInlineItem(p => ({ ...p, stock: e.target.value }))}
-                                    placeholder="Stock (Pcs)"
+                                    placeholder="Qty / Stock (Pcs)"
                                     className="w-full px-2.5 py-2 text-xs font-bold text-center border border-indigo-200 rounded-lg bg-white outline-none"
                                 />
                             </div>
-                            <div className={`sm:col-span-2 ${inlineItem.category === 'Raw Material' ? 'lg:col-span-1' : 'lg:col-span-1'}`}>
+                            <div className="sm:col-span-2 lg:col-span-2">
                                 <input
                                     type="number"
                                     step="0.01"
                                     min="0"
                                     value={inlineItem.unitCost || ''}
                                     onChange={(e) => setInlineItem(p => ({ ...p, unitCost: e.target.value }))}
-                                    placeholder="Rate (₹)"
+                                    placeholder="Unit Cost / Pc (₹)"
                                     className="w-full px-2 py-2 text-xs font-semibold text-right border border-indigo-200 rounded-lg bg-white outline-none"
                                 />
                             </div>
-                            {inlineItem.category === 'Raw Material' && (
-                                <div className="sm:col-span-2 lg:col-span-1">
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        value={inlineItem.weightPer1000 || ''}
-                                        onChange={(e) => setInlineItem(p => ({ ...p, weightPer1000: e.target.value }))}
-                                        placeholder="1k Wt (kg)"
-                                        className="w-full px-2 py-2 text-xs text-center border border-amber-300 rounded-lg bg-amber-50/50 outline-none font-bold text-amber-900"
-                                    />
-                                </div>
-                            )}
-                            <div className={`sm:col-span-6 ${inlineItem.category === 'Raw Material' ? 'lg:col-span-2' : 'lg:col-span-2'}`}>
+                            <div className="sm:col-span-2 lg:col-span-1">
+                                <input
+                                    type="number"
+                                    step="0.001"
+                                    min="0"
+                                    value={inlineItem.weightPer1000 || ''}
+                                    onChange={(e) => setInlineItem(p => ({ ...p, weightPer1000: e.target.value }))}
+                                    placeholder="Wt/Pc (KG)"
+                                    title="Per Piece Weight in KG (multiplied by Quantity)"
+                                    className="w-full px-2 py-2 text-xs text-center border border-amber-300 rounded-lg bg-amber-50/50 outline-none font-bold text-amber-900"
+                                />
+                            </div>
+                            <div className="sm:col-span-6 lg:col-span-2">
                                 <button
                                     type="button"
                                     disabled={quickAddMutation.isPending}
@@ -706,6 +710,22 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                 </button>
                             </div>
                         </div>
+                        {(Number(inlineItem.stock) > 0 && (Number(inlineItem.unitCost) > 0 || Number(inlineItem.weightPer1000) > 0)) && (
+                            <div className="mt-2.5 pt-2 border-t border-indigo-100 flex flex-wrap items-center gap-4 text-[11px] font-bold text-slate-600">
+                                {Number(inlineItem.unitCost) > 0 && (
+                                    <span className="text-indigo-700">
+                                        Total Cost: ₹{(Number(inlineItem.stock) * Number(inlineItem.unitCost)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                                        <span className="font-normal text-slate-400 ml-1">({inlineItem.stock} × ₹{inlineItem.unitCost})</span>
+                                    </span>
+                                )}
+                                {Number(inlineItem.weightPer1000) > 0 && (
+                                    <span className="text-amber-800">
+                                        Total Weight: {Number((Number(inlineItem.stock) * Number(inlineItem.weightPer1000)).toFixed(3))} KG
+                                        <span className="font-normal text-slate-400 ml-1">({inlineItem.stock} × {inlineItem.weightPer1000} kg/pc)</span>
+                                    </span>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     {/* Excel Table Filter Tabs */}
@@ -811,9 +831,11 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                             <div>
                                                 <span className="text-slate-400">Stock: </span>
                                                 <strong className="text-slate-800 font-bold">{stock} {item.uom || 'Pcs'}</strong>
-                                                {Number(item.weightKg || 0) > 0 && (
-                                                    <span className="text-slate-400 text-[11px]"> ({item.weightKg} Kg)</span>
-                                                )}
+                                                {Number(item.totalWeightKg || 0) > 0 ? (
+                                                    <span className="text-amber-700 font-semibold text-[11px]"> ({item.totalWeightKg} KG)</span>
+                                                ) : Number(item.weightPer1000 || 0) > 0 && stock > 0 ? (
+                                                    <span className="text-amber-700 font-semibold text-[11px]"> ({Number((stock * Number(item.weightPer1000)).toFixed(3))} KG)</span>
+                                                ) : null}
                                             </div>
                                             <div>
                                                 <span className="text-slate-400">Val: </span>
@@ -865,8 +887,8 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                     <th className="p-3 min-w-[200px]">Particulars (Item Name)</th>
                                     <th className="p-3 w-36">Category</th>
                                     <th className="p-3 w-28 text-center">QTY / Stock</th>
-                                    <th className="p-3 w-28 text-right">Rate (₹)</th>
-                                    <th className="p-3 w-32 text-right">Total (₹)</th>
+                                    <th className="p-3 w-28 text-right">Unit Cost (₹)</th>
+                                    <th className="p-3 w-32 text-right">Total Cost (₹)</th>
                                     <th className="p-3 w-28 text-center">Weight (KG)</th>
                                     <th className="p-3 w-24 text-center">Status</th>
                                     <th className="p-3 w-20 text-center">Act</th>
@@ -909,15 +931,26 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                 ₹{total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                             </td>
                                             <td className="p-3 text-center text-xs">
-                                                {item.category === 'Raw Material' ? (
-                                                    Number(item.totalWeightKg) > 0 ? (
-                                                        <span className="font-bold text-amber-800">{item.totalWeightKg} KG</span>
-                                                    ) : Number(item.weightPer1000) > 0 ? (
-                                                        <span className="text-slate-500 font-medium">{item.weightPer1000}kg/1k</span>
-                                                    ) : '-'
-                                                ) : (
-                                                    <span className="text-slate-300 font-mono">-</span>
-                                                )}
+                                                {(() => {
+                                                    const perPcWt = Number(item.weightPer1000 || 0);
+                                                    const totWt = Number(item.totalWeightKg) > 0
+                                                        ? Number(item.totalWeightKg)
+                                                        : (perPcWt > 0 && stock > 0 ? Number((stock * perPcWt).toFixed(3)) : 0);
+                                                    if (totWt > 0) {
+                                                        return (
+                                                            <div>
+                                                                <span className="font-bold text-amber-800">{totWt} KG</span>
+                                                                {perPcWt > 0 && (
+                                                                    <div className="text-[10px] text-slate-400 font-medium">{perPcWt} kg/pc</div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    }
+                                                    if (perPcWt > 0) {
+                                                        return <span className="text-slate-500 font-medium">{perPcWt} kg/pc</span>;
+                                                    }
+                                                    return <span className="text-slate-300 font-mono">-</span>;
+                                                })()}
                                             </td>
                                             <td className="p-3 text-center">
                                                 {isOutOfStock ? (
@@ -1136,12 +1169,23 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                         type="number"
                                         min="0"
                                         value={editingFlatItem.stock}
-                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, stock: e.target.value }))}
+                                        onChange={(e) => {
+                                            const newStock = e.target.value;
+                                            setEditingFlatItem(p => {
+                                                const wt = Number(p.weightPer1000) || 0;
+                                                const stk = Number(newStock) || 0;
+                                                return {
+                                                    ...p,
+                                                    stock: newStock,
+                                                    totalWeightKg: wt > 0 ? Number((stk * wt).toFixed(3)) : p.totalWeightKg
+                                                };
+                                            });
+                                        }}
                                         className="w-full px-3 py-2 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none"
                                     />
                                 </div>
                                 <div>
-                                    <label className="font-bold text-slate-700 block mb-1">Unit Rate (₹)</label>
+                                    <label className="font-bold text-slate-700 block mb-1">Unit Cost / Pc (₹)</label>
                                     <input
                                         type="number"
                                         step="0.01"
@@ -1153,35 +1197,66 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                 </div>
                             </div>
 
-                            {editingFlatItem.category === 'Raw Material' && (
-                                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
-                                    <span className="text-[11px] font-bold text-amber-900 block">
-                                        Raw Material Weight Config
-                                    </span>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <div>
-                                            <label className="text-[10px] text-amber-800 font-bold block mb-0.5">1k Wt (KG)</label>
-                                            <input
-                                                type="number"
-                                                step="0.001"
-                                                value={editingFlatItem.weightPer1000}
-                                                onChange={(e) => setEditingFlatItem(p => ({ ...p, weightPer1000: e.target.value }))}
-                                                className="w-full px-2 py-1.5 border rounded bg-white font-bold text-amber-950"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="text-[10px] text-amber-800 font-bold block mb-0.5">Total Wt (KG)</label>
-                                            <input
-                                                type="number"
-                                                step="0.01"
-                                                value={editingFlatItem.totalWeightKg}
-                                                onChange={(e) => setEditingFlatItem(p => ({ ...p, totalWeightKg: e.target.value }))}
-                                                className="w-full px-2 py-1.5 border rounded bg-white font-bold text-amber-950"
-                                            />
-                                        </div>
+                            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
+                                <span className="text-[11px] font-bold text-amber-900 block">
+                                    Weight & Cost Calculation (Per Piece × Stock)
+                                </span>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label className="text-[10px] text-amber-800 font-bold block mb-0.5">Weight / Pc (KG)</label>
+                                        <input
+                                            type="number"
+                                            step="0.001"
+                                            min="0"
+                                            value={editingFlatItem.weightPer1000}
+                                            onChange={(e) => {
+                                                const newWt = e.target.value;
+                                                setEditingFlatItem(p => {
+                                                    const wt = Number(newWt) || 0;
+                                                    const stk = Number(p.stock) || 0;
+                                                    return {
+                                                        ...p,
+                                                        weightPer1000: newWt,
+                                                        totalWeightKg: wt > 0 ? Number((stk * wt).toFixed(3)) : 0
+                                                    };
+                                                });
+                                            }}
+                                            placeholder="e.g. 0.25"
+                                            className="w-full px-2 py-1.5 border rounded bg-white font-bold text-amber-950"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="text-[10px] text-amber-800 font-bold block mb-0.5">Total Weight (KG)</label>
+                                        <input
+                                            type="number"
+                                            step="0.001"
+                                            min="0"
+                                            value={editingFlatItem.totalWeightKg}
+                                            onChange={(e) => {
+                                                const newTotKg = e.target.value;
+                                                setEditingFlatItem(p => {
+                                                    const tot = Number(newTotKg) || 0;
+                                                    const wt = Number(p.weightPer1000) || 0;
+                                                    return {
+                                                        ...p,
+                                                        totalWeightKg: newTotKg,
+                                                        ...(wt > 0 ? { stock: Math.round(tot / wt) } : {})
+                                                    };
+                                                });
+                                            }}
+                                            className="w-full px-2 py-1.5 border rounded bg-white font-bold text-amber-950"
+                                        />
                                     </div>
                                 </div>
-                            )}
+                                <div className="pt-1.5 border-t border-amber-200/70 flex justify-between text-[11px] font-bold">
+                                    <span className="text-indigo-700">
+                                        Total Cost: ₹{(Number(editingFlatItem.stock || 0) * Number(editingFlatItem.unitCost || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                                    </span>
+                                    <span className="text-amber-900">
+                                        Total Wt: {Number(editingFlatItem.totalWeightKg || 0)} KG
+                                    </span>
+                                </div>
+                            </div>
 
                             <div className="pt-2 flex justify-end gap-2 border-t border-slate-100">
                                 <button
@@ -1364,7 +1439,7 @@ function InventoryDetail({ group, onNavigate, onDelete, onOpenCalc }) {
                                                         {Number(item.totalWeightKg) > 0 && <span>⚖️ {item.totalWeightKg} KG </span>}
                                                         {Number(item.weightPer1000) > 0 && (
                                                             <span className="text-[10px] text-slate-400 font-normal">
-                                                                (1k: {item.weightPer1000}kg)
+                                                                ({item.weightPer1000} kg/pc)
                                                             </span>
                                                         )}
                                                     </div>
@@ -1463,19 +1538,19 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                         ? 'aftermarket'
                         : 'process';
                 }
-                // Automatic weight to pieces conversion
-                const wt1000 = Number(field === 'weightPer1000' ? value : (item.weightPer1000 || 0));
-                if (field === 'totalWeightKg' && wt1000 > 0) {
+                // Automatic per-piece weight (KG) to total weight & pieces conversion
+                const perPcWt = Number(field === 'weightPer1000' ? value : (item.weightPer1000 || 0));
+                if (field === 'totalWeightKg' && perPcWt > 0) {
                     const kg = Number(value);
-                    updated.stock = Math.round((kg / wt1000) * 1000);
-                } else if (field === 'stock' && wt1000 > 0) {
+                    updated.stock = Math.round(kg / perPcWt);
+                } else if (field === 'stock' && perPcWt > 0) {
                     const pcs = Number(value);
-                    updated.totalWeightKg = Number(((pcs * wt1000) / 1000).toFixed(2));
-                } else if (field === 'weightPer1000' && wt1000 > 0) {
-                    if (Number(item.totalWeightKg) > 0) {
-                        updated.stock = Math.round((Number(item.totalWeightKg) / wt1000) * 1000);
-                    } else if (Number(item.stock) > 0) {
-                        updated.totalWeightKg = Number(((Number(item.stock) * wt1000) / 1000).toFixed(2));
+                    updated.totalWeightKg = Number((pcs * perPcWt).toFixed(3));
+                } else if (field === 'weightPer1000' && perPcWt > 0) {
+                    if (Number(item.stock) > 0) {
+                        updated.totalWeightKg = Number((Number(item.stock) * perPcWt).toFixed(3));
+                    } else if (Number(item.totalWeightKg) > 0) {
+                        updated.stock = Math.round(Number(item.totalWeightKg) / perPcWt);
                     }
                 }
                 return updated;
@@ -1597,7 +1672,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                 <th className="p-3 w-32 bg-amber-50/70 text-amber-900 border-x border-amber-200/60">
                                     <div className="flex items-center gap-1">
                                         <Scale className="w-3.5 h-3.5 text-amber-600" />
-                                        <span>1000 Pcs Wt (KG)</span>
+                                        <span>Weight / Pc (KG)</span>
                                     </div>
                                 </th>
                                 <th className="p-3 w-36 bg-amber-50/70 text-amber-900 border-r border-amber-200/60">
@@ -1712,13 +1787,13 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                                 onChange={(e) =>
                                                     handleSubItemChange(rowId, 'weightPer1000', e.target.value ? Number(e.target.value) : '')
                                                 }
-                                                placeholder="e.g. 250"
-                                                title="Weight of 1000 Pieces in Kilograms"
+                                                placeholder="e.g. 0.25"
+                                                title="Weight of 1 Piece in Kilograms"
                                                 className="w-full px-2.5 py-2 text-xs border border-amber-200 rounded-lg outline-none focus:ring-1 focus:ring-amber-500 font-semibold bg-white"
                                             />
                                             {Number(item.weightPer1000) > 0 && (
                                                 <div className="text-[10px] text-amber-700 font-medium mt-0.5 text-center">
-                                                    ={Number(item.weightPer1000)}g / pc
+                                                    ={(Number(item.weightPer1000) * 1000).toFixed(1)}g / pc
                                                 </div>
                                             )}
                                         </td>
@@ -1726,7 +1801,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                             <div className="relative flex items-center">
                                                 <input
                                                     type="number"
-                                                    step="0.01"
+                                                    step="0.001"
                                                     min="0"
                                                     value={item.totalWeightKg ?? ''}
                                                     onChange={(e) =>
@@ -1755,7 +1830,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                             </div>
                                             {Number(item.weightPer1000) > 0 && Number(item.totalWeightKg) > 0 && (
                                                 <div className="text-[10px] text-amber-700 font-medium mt-0.5 text-center">
-                                                    ≈ {Math.round((Number(item.totalWeightKg) / Number(item.weightPer1000)) * 1000)} Pcs
+                                                    ≈ {Math.round(Number(item.totalWeightKg) / Number(item.weightPer1000))} Pcs
                                                 </div>
                                             )}
                                         </td>
@@ -1779,6 +1854,11 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                                 }
                                                 className="w-full px-3 py-2 text-sm border rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 font-bold text-slate-700"
                                             />
+                                            {Number(item.stock) > 0 && Number(item.unitCost) > 0 && (
+                                                <div className="text-[10px] text-indigo-600 font-bold mt-0.5 text-right">
+                                                    Total: ₹{(Number(item.stock) * Number(item.unitCost)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="p-3 text-center">
                                             <button
@@ -1829,12 +1909,12 @@ const FormInput = ({ label, name, type = 'text', value, onChange, placeholder, r
 // 4. ADVANCED WEIGHT ⇄ PIECES CONVERSION & BATCH ALLOCATOR (MODAL)
 // ==========================================
 const DEFAULT_HARDWARE_PRESETS = [
-    { id: '1', label: 'Brass Handle', wt1k: 250, desc: '250g / pc' },
-    { id: '2', label: 'Zinc Handle', wt1k: 120, desc: '120g / pc' },
-    { id: '3', label: 'Brass Stud / Bush', wt1k: 18, desc: '18g / pc' },
-    { id: '4', label: '4mm Machine Screw', wt1k: 2.5, desc: '2.5g / pc' },
-    { id: '5', label: 'Casting Blank', wt1k: 45, desc: '45g / pc' },
-    { id: '6', label: 'Scrap Runner / Ingot', wt1k: 60, desc: '60g / pc' },
+    { id: '1', label: 'Brass Handle', wt1k: 0.25, desc: '0.25 kg / pc' },
+    { id: '2', label: 'Zinc Handle', wt1k: 0.12, desc: '0.12 kg / pc' },
+    { id: '3', label: 'Brass Stud / Bush', wt1k: 0.018, desc: '0.018 kg / pc' },
+    { id: '4', label: '4mm Machine Screw', wt1k: 0.0025, desc: '0.0025 kg / pc' },
+    { id: '5', label: 'Casting Blank', wt1k: 0.045, desc: '0.045 kg / pc' },
+    { id: '6', label: 'Scrap Runner / Ingot', wt1k: 0.06, desc: '0.06 kg / pc' },
 ];
 
 function InventoryWeightCalculatorModal({
@@ -1925,13 +2005,13 @@ function InventoryWeightCalculatorModal({
     // --- 2. WEIGHT CONVERSION STATE ---
     const [weightPer1000, setWeightPer1000] = useState(() => {
         if (initialItem?.weightPer1000 > 0) return initialItem.weightPer1000;
-        return 250;
+        return 0.25;
     });
 
     const [totalWeightKg, setTotalWeightKg] = useState(() => {
         if (initialItem?.totalWeightKg > 0) return initialItem.totalWeightKg;
         if (initialItem?.stock > 0 && initialItem?.weightPer1000 > 0) {
-            return Number(((initialItem.stock * initialItem.weightPer1000) / 1000).toFixed(2));
+            return Number((initialItem.stock * initialItem.weightPer1000).toFixed(3));
         }
         return 100;
     });
@@ -1955,9 +2035,9 @@ function InventoryWeightCalculatorModal({
     const numTotalKg = Number(totalWeightKg) || 0;
     const numPcs = Number(pieces) || 0;
 
-    const calculatedPieces = numWt1k > 0 ? Math.round((numTotalKg / numWt1k) * 1000) : 0;
-    const calculatedTotalKg = numWt1k > 0 ? Number(((numPcs * numWt1k) / 1000).toFixed(2)) : 0;
-    const singlePieceGrams = numWt1k;
+    const calculatedPieces = numWt1k > 0 ? Math.round(numTotalKg / numWt1k) : 0;
+    const calculatedTotalKg = numWt1k > 0 ? Number((numPcs * numWt1k).toFixed(3)) : 0;
+    const singlePieceGrams = Number((numWt1k * 1000).toFixed(1));
 
     const finalPieces = mode === 'kg_to_pcs' ? calculatedPieces : numPcs;
     const finalKg = mode === 'kg_to_pcs' ? numTotalKg : calculatedTotalKg;
@@ -2001,10 +2081,10 @@ function InventoryWeightCalculatorModal({
                         </div>
                         <div>
                             <h2 className="text-base font-black tracking-wide flex items-center gap-2">
-                                Raw Material Weight ⇄ Pieces Calculator
+                                Weight ⇄ Pieces Calculator
                             </h2>
                             <p className="text-xs text-amber-100 font-medium">
-                                Fast hardware converter: (Total KG ÷ 1000 Pcs Wt) × 1000 = Total Pieces
+                                Fast hardware converter: Total KG = Quantity × Weight per Piece (KG)
                             </p>
                         </div>
                     </div>
@@ -2224,7 +2304,7 @@ function InventoryWeightCalculatorModal({
                         <div>
                             <div className="flex justify-between items-center mb-1">
                                 <label className="text-xs font-bold text-amber-900 uppercase tracking-wide">
-                                    1,000 Pieces Weight in KG *
+                                    Per Piece Weight in KG *
                                 </label>
                                 <span className="text-xs text-amber-700 font-semibold">
                                     Single Piece Weight: <strong>{singlePieceGrams} Grams</strong>
@@ -2237,11 +2317,11 @@ function InventoryWeightCalculatorModal({
                                     min="0.001"
                                     value={weightPer1000}
                                     onChange={(e) => setWeightPer1000(e.target.value)}
-                                    placeholder="e.g. 250"
+                                    placeholder="e.g. 0.25"
                                     className="w-full px-3.5 py-2.5 text-base font-black border-2 border-amber-300 rounded-xl outline-none focus:border-amber-500 bg-white"
                                 />
                                 <span className="absolute right-3 text-xs font-bold text-amber-800">
-                                    KG / 1000 Pcs
+                                    KG / Pc
                                 </span>
                             </div>
                         </div>
@@ -2283,7 +2363,7 @@ function InventoryWeightCalculatorModal({
                                             </span>
                                         </div>
                                         <span className="text-[10px] text-emerald-700 mt-0.5 block font-medium">
-                                            Formula: ({numTotalKg} ÷ {numWt1k}) × 1000
+                                            Formula: {numTotalKg} ÷ {numWt1k}
                                         </span>
                                     </div>
                                 </>
@@ -2318,7 +2398,7 @@ function InventoryWeightCalculatorModal({
                                             </span>
                                         </div>
                                         <span className="text-[10px] text-blue-700 mt-0.5 block font-medium">
-                                            Formula: ({numPcs} × {numWt1k}) ÷ 1000
+                                            Formula: {numPcs} × {numWt1k} KG/Pc
                                         </span>
                                     </div>
                                 </>
@@ -2343,7 +2423,7 @@ function InventoryWeightCalculatorModal({
                             </div>
                         </div>
                         <div className="text-right text-xs text-amber-800">
-                            <div>Standard Rate: <strong>{numWt1k} kg / 1k pcs</strong></div>
+                            <div>Weight / Pc: <strong>{numWt1k} kg/pc</strong></div>
                             <div>Piece Wt: <strong>{singlePieceGrams} g</strong></div>
                         </div>
                     </div>
