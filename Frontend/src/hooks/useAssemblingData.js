@@ -31,3 +31,18 @@ export const useConfirmAssembly = () => {
         }
     });
 };
+
+export const useDispatchAssembly = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (payload) => {
+            const res = await api.patch('/assembling', payload);
+            return res.data || res;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['assemblies'] });
+            queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
+        }
+    });
+};

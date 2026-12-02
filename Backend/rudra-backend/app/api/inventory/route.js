@@ -171,6 +171,8 @@ export async function PATCH(req) {
                 category: item.category || "After-Market",
                 inventoryType: item.inventoryType || (isAfterMarketOrPacking ? 'aftermarket' : 'process'),
                 uom: item.uom || "Pcs",
+                packType: item.packType || "",
+                fitCapacity: Number(item.fitCapacity) || 0,
                 unitCost: Number(item.unitCost) || 0,
                 stock: stockVal,
                 minStockQty: Number(item.minStockQty ?? 50),

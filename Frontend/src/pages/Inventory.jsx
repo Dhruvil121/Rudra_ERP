@@ -189,6 +189,8 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             row: item.row || '',
             mc: item.mc || '',
             unitCost: item.unitCost || 0,
+            packType: item.packType || '',
+            fitCapacity: item.fitCapacity || 0,
             weightPer1000: item.weightPer1000 || 0,
             totalWeightKg: item.totalWeightKg || 0,
             uom: item.uom || 'Pcs'
@@ -244,6 +246,8 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         row: editingFlatItem.row || '',
                         mc: editingFlatItem.mc || '',
                         unitCost: Number(editingFlatItem.unitCost) || 0,
+                        packType: editingFlatItem.packType || '',
+                        fitCapacity: Number(editingFlatItem.fitCapacity) || 0,
                         weightPer1000: perPcWt,
                         totalWeightKg: totKg,
                         uom: editingFlatItem.uom || 'Pcs'
@@ -292,6 +296,8 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
         stock: 0,
         unitCost: 0,
         weightPer1000: 0,
+        packType: '',
+        fitCapacity: 0,
         uom: 'Pcs'
     });
 
@@ -318,6 +324,8 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                     category: inlineItem.category,
                     stock: stockQty,
                     unitCost: Number(inlineItem.unitCost) || 0,
+                    packType: inlineItem.category === 'Packaging' ? (inlineItem.packType || '') : '',
+                    fitCapacity: inlineItem.category === 'Packaging' ? (Number(inlineItem.fitCapacity) || 0) : 0,
                     weightPer1000: perPcWt,
                     totalWeightKg: totalWtKg,
                     uom: inlineItem.uom || 'Pcs'
@@ -330,6 +338,8 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                 stock: 0,
                 unitCost: 0,
                 weightPer1000: 0,
+                packType: '',
+                fitCapacity: 0,
                 uom: 'Pcs'
             });
         } catch (err) {
@@ -742,6 +752,30 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                 </button>
                             </div>
                         </div>
+                        {inlineItem.category === 'Packaging' && (
+                            <div className="mt-2.5 pt-2 border-t border-indigo-100 grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                                <select
+                                    value={inlineItem.packType || ''}
+                                    onChange={(e) => setInlineItem(p => ({ ...p, packType: e.target.value }))}
+                                    className="px-2.5 py-1.5 text-xs font-bold border border-amber-300 rounded-lg bg-amber-50/70 text-amber-900 outline-none"
+                                >
+                                    <option value="">-- Packaging Type (Optional) --</option>
+                                    <option value="box">📦 Box Category (Sets/Pcs fit in Box)</option>
+                                    <option value="carton">🗃️ Carton Category (Boxes fit in Carton)</option>
+                                    <option value="other">🛍️ Other Packaging (Bag / Tape)</option>
+                                </select>
+                                {(inlineItem.packType === 'box' || inlineItem.packType === 'carton') && (
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={inlineItem.fitCapacity || ''}
+                                        onChange={(e) => setInlineItem(p => ({ ...p, fitCapacity: e.target.value }))}
+                                        placeholder={inlineItem.packType === 'box' ? 'Fits Sets/Pcs per Box (e.g. 20)' : 'Fits Boxes per Carton (e.g. 10)'}
+                                        className="px-2.5 py-1.5 text-xs font-bold border border-amber-300 rounded-lg bg-white text-amber-950 outline-none"
+                                    />
+                                )}
+                            </div>
+                        )}
                         {(Number(inlineItem.stock) > 0 && (Number(inlineItem.unitCost) > 0 || Number(inlineItem.weightPer1000) > 0)) && (
                             <div className="mt-2.5 pt-2 border-t border-indigo-100 flex flex-wrap items-center gap-4 text-[11px] font-bold text-slate-600">
                                 {Number(inlineItem.unitCost) > 0 && (
@@ -970,7 +1004,14 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                             </td>
                                             <td className="p-3">
                                                 <div className="text-sm font-bold text-slate-900">{item.name}</div>
-                                                <div className="text-[11px] text-slate-400 font-mono">{item.itemCode} • {item.groupName}</div>
+                                                <div className="text-[11px] text-slate-400 font-mono">
+                                                    {item.itemCode} • {item.groupName}
+                                                    {Number(item.fitCapacity) > 0 && (
+                                                        <span className="ml-1.5 px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded font-sans font-bold text-[10px]">
+                                                            {item.packType === 'carton' ? `Fits ${item.fitCapacity} Boxes/Carton` : `Fits ${item.fitCapacity} Sets/Box`}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className="p-3 text-xs">
                                                 {(item.wh || item.side || item.row || item.mc) ? (
@@ -1354,6 +1395,36 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                     </span>
                                 </div>
                             </div>
+
+                            {editingFlatItem.category === 'Packaging' && (
+                                <div className="grid grid-cols-2 gap-2 p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl">
+                                    <div>
+                                        <label className="font-bold text-amber-900 block mb-1 text-[10px]">Packaging Type</label>
+                                        <select
+                                            value={editingFlatItem.packType || ''}
+                                            onChange={(e) => setEditingFlatItem(p => ({ ...p, packType: e.target.value }))}
+                                            className="w-full px-2 py-1.5 border border-amber-200 rounded-lg bg-white font-bold text-xs outline-none"
+                                        >
+                                            <option value="">General</option>
+                                            <option value="box">📦 Box</option>
+                                            <option value="carton">🗃️ Carton</option>
+                                            <option value="other">Other</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="font-bold text-amber-900 block mb-1 text-[10px]">
+                                            {editingFlatItem.packType === 'carton' ? 'Boxes / Carton' : 'Sets / Box'}
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={editingFlatItem.fitCapacity || 0}
+                                            onChange={(e) => setEditingFlatItem(p => ({ ...p, fitCapacity: e.target.value }))}
+                                            className="w-full px-2 py-1.5 border border-amber-200 rounded-lg bg-white font-bold text-xs outline-none"
+                                        />
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="grid grid-cols-5 gap-2">
                                 <div>

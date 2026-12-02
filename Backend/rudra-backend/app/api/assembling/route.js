@@ -47,6 +47,16 @@ export async function POST(req) {
             rejectedQty = 0,
             assembledSets,
             piecesPerBox = 1,
+            boxTypeId = "",
+            boxTypeName = "",
+            cartonTypeId = "",
+            cartonTypeName = "",
+            boxesPerCarton = 0,
+            totalCartons: incomingTotalCartons,
+            dispatchNow = false,
+            dispatchCity = "",
+            transportName = "",
+            trackingNo = "",
             stockSource = "buffing",
             inHouseConsumed = [],
             afterMarketConsumed = [],
@@ -63,17 +73,37 @@ export async function POST(req) {
         const setsNum = Number(assembledSets);
         const ppbNum = Math.max(1, Number(piecesPerBox) || 1);
         const totalBoxes = Number((setsNum / ppbNum).toFixed(2));
+        const bpcNum = Number(boxesPerCarton) || 0;
+        const totalCartons = incomingTotalCartons !== undefined
+            ? Number(incomingTotalCartons)
+            : (bpcNum > 0 ? Number((Math.ceil(totalBoxes) / bpcNum).toFixed(2)) : 0);
         const cleanCode = finishedItemCode.trim().toUpperCase();
 
         // 1. Deduct After-Market Components from Master Inventory
+        const alreadyDeductedIds = new Set();
         for (const mat of afterMarketConsumed) {
             const qty = Number(mat.consumedQty || mat.requiredQuantity || 0);
             if (mat.inventorySubItemId && qty > 0) {
+                alreadyDeductedIds.add(String(mat.inventorySubItemId));
                 await InventoryGroup.updateOne(
                     { "subItems._id": mat.inventorySubItemId },
                     { $inc: { "subItems.$.stock": -Math.abs(qty) } }
                 );
             }
+        }
+
+        // 1b. Deduct selected Box Type & Carton Type from Inventory if not already deducted in BOM
+        if (boxTypeId && totalBoxes > 0 && !alreadyDeductedIds.has(String(boxTypeId))) {
+            await InventoryGroup.updateOne(
+                { "subItems._id": boxTypeId },
+                { $inc: { "subItems.$.stock": -Math.ceil(totalBoxes) } }
+            );
+        }
+        if (cartonTypeId && totalCartons > 0 && !alreadyDeductedIds.has(String(cartonTypeId))) {
+            await InventoryGroup.updateOne(
+                { "subItems._id": cartonTypeId },
+                { $inc: { "subItems.$.stock": -Math.ceil(totalCartons) } }
+            );
         }
 
         // 2. If Stock Source is 'inventory', also deduct In-House Semi-Finished parts from Inventory
@@ -189,7 +219,12 @@ export async function POST(req) {
             }
 
             await Order.findByIdAndUpdate(orderId, {
-                $set: { inventorySynced: true, inventorySyncedAt: new Date() }
+                $set: {
+                    inventorySynced: true,
+                    inventorySyncedAt: new Date(),
+                    ...(dispatchNow ? { status: "Dispatched" } : {}),
+                    ...(dispatchCity ? { city: dispatchCity } : {})
+                }
             });
         }
 
@@ -210,11 +245,21 @@ export async function POST(req) {
             assembledSets: setsNum,
             piecesPerBox: ppbNum,
             totalBoxes,
+            boxTypeId,
+            boxTypeName,
+            cartonTypeId,
+            cartonTypeName,
+            boxesPerCarton: bpcNum,
+            totalCartons,
+            dispatchCity,
+            transportName,
+            trackingNo,
+            dispatchedAt: dispatchNow ? new Date() : undefined,
             stockSource,
             inHouseConsumed,
             afterMarketConsumed,
             remarks,
-            status: "Completed"
+            status: dispatchNow ? "Dispatched" : "Completed"
         });
 
         return NextResponse.json(newAssembly, { status: 201 });
@@ -222,6 +267,59 @@ export async function POST(req) {
         console.error("POST Assembling error:", error);
         return NextResponse.json(
             { error: error.message || "Failed to confirm assembly" },
+            { status: 500 }
+        );
+    }
+}
+
+// PATCH: Dispatch an existing Completed Assembly batch with City & Transport
+export async function PATCH(req) {
+    try {
+        let auth = await checkPermission("assembling", ACTIONS.EDIT);
+        if (!auth.authorized) auth = await checkPermission("order", ACTIONS.EDIT);
+        if (!auth.authorized) {
+            return NextResponse.json({ error: auth.error }, { status: auth.status });
+        }
+
+        await dbConnect();
+        const { assemblyId, dispatchCity = "", transportName = "", trackingNo = "" } = await req.json();
+
+        if (!assemblyId) {
+            return NextResponse.json({ error: "Assembly ID is required" }, { status: 400 });
+        }
+
+        const updated = await Assembly.findByIdAndUpdate(
+            assemblyId,
+            {
+                $set: {
+                    status: "Dispatched",
+                    dispatchCity,
+                    transportName,
+                    trackingNo,
+                    dispatchedAt: new Date()
+                }
+            },
+            { new: true }
+        );
+
+        if (!updated) {
+            return NextResponse.json({ error: "Assembly record not found" }, { status: 404 });
+        }
+
+        if (updated.orderId) {
+            await Order.findByIdAndUpdate(updated.orderId, {
+                $set: {
+                    status: "Dispatched",
+                    ...(dispatchCity ? { city: dispatchCity } : {})
+                }
+            });
+        }
+
+        return NextResponse.json(updated, { status: 200 });
+    } catch (error) {
+        console.error("PATCH Assembling dispatch error:", error);
+        return NextResponse.json(
+            { error: error.message || "Failed to dispatch assembly batch" },
             { status: 500 }
         );
     }

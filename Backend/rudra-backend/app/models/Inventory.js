@@ -15,6 +15,8 @@ const SubItemSchema = new mongoose.Schema({
         default: 'process'
     },
     uom: { type: String, required: true, default: 'Pcs' },
+    packType: { type: String, enum: ['', 'box', 'carton', 'other'], default: '' }, // Packaging sub-type
+    fitCapacity: { type: Number, default: 0 }, // Box: sets/pcs per box | Carton: boxes per carton
     unitCost: { type: Number, default: 0 },
     details: { type: String },
     stock: { type: Number, default: 0 },
