@@ -406,8 +406,8 @@ export default function DispatchModule() {
 
             {/* Responsive Table & Mobile Cards */}
             <div className="no-print bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
-                {/* Mobile Cards */}
-                <div className="block lg:hidden divide-y divide-slate-100">
+                {/* Mobile & Tablet Cards */}
+                <div className="block xl:hidden divide-y divide-slate-100">
                     {filteredRecords.map((item) => (
                         <div key={item._id} className="p-3.5 space-y-2 hover:bg-slate-50/70">
                             <div className="flex items-center justify-between gap-2">
@@ -471,7 +471,7 @@ export default function DispatchModule() {
                 </div>
 
                 {/* Desktop Table */}
-                <div className="hidden lg:block overflow-x-auto">
+                <div className="hidden xl:block overflow-x-auto">
                     <table className="w-full text-left border-collapse min-w-[820px]">
                         <thead>
                             <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">

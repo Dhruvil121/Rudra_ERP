@@ -630,7 +630,7 @@ function ModuleAccessTab({ searchTerm }) {
 
                 return (
                     <div key={manager._id} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                        <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                        <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                             <div className="flex items-center gap-3">
                                 <div className="w-9 h-9 bg-indigo-600 text-white rounded-full flex items-center justify-center font-bold text-xs">
                                     {manager.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || <User className="w-4 h-4" />}
@@ -807,7 +807,7 @@ function ProcessAccessTab({ searchTerm }) {
 
                 return (
                     <div key={manager._id} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                        <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                        <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                             <div className="flex items-center gap-3">
                                 <div className="w-9 h-9 bg-indigo-600 text-white rounded-full flex items-center justify-center font-bold text-xs">
                                     {manager.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
@@ -866,7 +866,7 @@ function ProcessAccessTab({ searchTerm }) {
                                 </button>
                             </div>
 
-                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
                                 {activeProcessSteps.length === 0 && (
                                     <div className="col-span-full py-4 text-center text-sm text-slate-400">
                                         No process steps have been created yet.

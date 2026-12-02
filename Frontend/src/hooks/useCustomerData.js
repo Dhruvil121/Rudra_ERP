@@ -16,6 +16,7 @@ export const useCreateCustomer = () => {
         mutationFn: createCustomer,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['customers'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         },
     });
 };
@@ -27,6 +28,7 @@ export const useUpdateCustomer = () => {
         mutationFn: updateCustomer,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['customers'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         },
     });
 };
@@ -38,6 +40,7 @@ export const useDeleteCustomer = () => {
         mutationFn: deleteCustomer,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['customers'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         },
     });
 };

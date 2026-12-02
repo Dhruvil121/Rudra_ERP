@@ -23,6 +23,12 @@ export const useSaveOrder = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: saveOrder,
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['orders'] }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['assemblies'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
+        },
     });
 };

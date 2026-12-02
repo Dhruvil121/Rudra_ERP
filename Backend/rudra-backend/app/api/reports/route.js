@@ -3,6 +3,7 @@ import dbConnect from "../../../lib/mongodb";
 import Order from "../../models/Order";
 import ProcessSequence from "../../models/ProcessSequence";
 import InventoryGroup from "../../models/Inventory";
+import Assembly from "../../models/Assembly";
 import { checkPermission, requireAuth, ACTIONS } from "../../../lib/auth";
 
 export async function GET(req) {
@@ -23,11 +24,12 @@ export async function GET(req) {
         const type = searchParams.get("type") || "daily"; // 'daily' | 'monthly' | 'all'
         const dateParam = searchParams.get("date") || "";
 
-        // Fetch all Orders, ProcessSequences, and InventoryGroups in parallel
-        const [orders, sequences, inventoryGroups] = await Promise.all([
+        // Fetch all Orders, ProcessSequences, InventoryGroups, and Assembly logs in parallel
+        const [orders, sequences, inventoryGroups, assemblies] = await Promise.all([
             Order.find({}).sort({ createdAt: -1 }).lean(),
             ProcessSequence.find({}).sort({ updatedAt: -1 }).lean(),
-            InventoryGroup.find({}).sort({ createdAt: -1 }).lean()
+            InventoryGroup.find({}).sort({ createdAt: -1 }).lean(),
+            Assembly.find({}).sort({ createdAt: -1 }).lean()
         ]);
 
         // Map Orders by _id for instant lookup
@@ -73,18 +75,31 @@ export async function GET(req) {
         const logs = [];
         const stageMap = new Map();
 
-        // Map sequences by orderId
-        const seqByOrderId = new Map();
-        sequences.forEach((s) => seqByOrderId.set(String(s.orderId), s));
+        // Group ALL sequences by orderId (handles multi-size orders cleanly without overwriting variants)
+        const seqListByOrderId = new Map();
+        sequences.forEach((s) => {
+            const key = String(s.orderId || "");
+            if (!seqListByOrderId.has(key)) seqListByOrderId.set(key, []);
+            seqListByOrderId.get(key).push(s);
+        });
 
-        // Combine Orders & ProcessSequences so every active manufacturing order is reported
+        const asmByOrderId = new Map();
+        assemblies.forEach((a) => {
+            const key = String(a.orderId || "");
+            if (!asmByOrderId.has(key)) asmByOrderId.set(key, []);
+            asmByOrderId.get(key).push(a);
+        });
+
+        // Combine Orders, ProcessSequences & Assembly logs so every manufacturing order is reported accurately
         orders.forEach((order) => {
             const orderIdStr = order._id.toString();
-            const seq = seqByOrderId.get(orderIdStr);
+            const orderSeqs = seqListByOrderId.get(orderIdStr) || [];
+            const seq = orderSeqs[0] || null;
+            const orderAsms = asmByOrderId.get(orderIdStr) || [];
 
             if (!matchesTimeframe(seq, order)) return;
 
-            const steps = seq?.steps || [];
+            const steps = orderSeqs.flatMap((s) => s.steps || []);
             const orderSetQty = (order.items || []).reduce(
                 (acc, item) => acc + Number(item.qty || 0),
                 0
@@ -98,7 +113,7 @@ export async function GET(req) {
             let orderOutput = 0;
             let orderExtra = 0;
             let orderRejection = 0;
-            let orderBoxes = 0;
+            let orderBoxes = orderAsms.reduce((s, a) => s + Number(a.totalBoxes || 0), 0);
             let orderKg = 0;
             let orderCost = 0;
 
@@ -175,10 +190,14 @@ export async function GET(req) {
             const latestStep =
                 steps.length > 0 ? steps[steps.length - 1].processName : "Not Started";
 
+            const isDispatched =
+                order.status === "Dispatched" || orderAsms.some((a) => a.status === "Dispatched");
             const isCompleted =
-                order.status === "Approved" &&
-                steps.length > 0 &&
-                (orderBoxes > 0 || orderOutput > 0);
+                isDispatched ||
+                orderAsms.length > 0 ||
+                (order.status === "Approved" &&
+                    steps.length > 0 &&
+                    (orderBoxes > 0 || orderOutput > 0));
 
             logs.push({
                 id: seq?._id?.toString() || orderIdStr,
@@ -190,19 +209,21 @@ export async function GET(req) {
                 rudraCode: rudraCodes || "-",
                 orderSets: orderSetQty,
                 stepsCount: steps.length,
-                stage: latestStep,
+                stage: isDispatched ? "Dispatched" : orderAsms.length > 0 ? "Assembled / Packed" : latestStep,
                 inputQty: orderInput,
-                outputQty: orderOutput,
+                outputQty: orderOutput || orderAsms.reduce((s, a) => s + Number(a.assembledSets || 0), 0),
                 extraQty: orderExtra,
-                rejectionQty: orderRejection,
+                rejectionQty: orderRejection + orderAsms.reduce((s, a) => s + Number(a.rejectedQty || 0), 0),
                 rawKg: Number(orderKg.toFixed(2)),
                 boxes: Number(orderBoxes.toFixed(2)),
                 totalCost: Number(orderCost.toFixed(2)),
-                status: isCompleted
+                status: isDispatched
+                    ? "Dispatched"
+                    : isCompleted
                     ? "Completed"
                     : steps.length > 0
-                        ? "In Progress"
-                        : order.status || "Pending",
+                    ? "In Progress"
+                    : order.status || "Pending",
                 date:
                     seq?.updatedAt ||
                     order.date ||

@@ -22,6 +22,8 @@ export const useSaveBOM = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['boms'] });
+            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
     });
 };
@@ -32,6 +34,8 @@ export const useDeleteBOM = () => {
         mutationFn: async (id) => await api.delete(`/bom/${id}`),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['boms'] });
+            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
     });
 };

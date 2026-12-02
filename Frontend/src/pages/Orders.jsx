@@ -75,6 +75,8 @@ const PRIORITY_STYLES = {
 const STATUS_STYLES = {
     Pending: 'bg-yellow-100 text-yellow-700',
     Approved: 'bg-green-100 text-green-700',
+    'In Progress': 'bg-sky-100 text-sky-700',
+    'Ready for Assembly': 'bg-indigo-100 text-indigo-700',
     Dispatched: 'bg-blue-100 text-blue-700',
 };
 
@@ -212,6 +214,7 @@ function OrderList({ orders, onNavigate }) {
                             <option>All Status</option>
                             <option>Pending</option>
                             <option>Approved</option>
+                            <option>Ready for Assembly</option>
                             <option>Dispatched</option>
                         </select>
                         <select
@@ -230,8 +233,8 @@ function OrderList({ orders, onNavigate }) {
             </div>
 
             <div className="no-print bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-xs w-full">
-                {/* Mobile Cards View (lg:hidden) — No horizontal scrolling on mobile */}
-                <div className="block lg:hidden divide-y divide-slate-100">
+                {/* Mobile & Tablet Cards View (xl:hidden) — No horizontal scrolling with sidebar */}
+                <div className="block xl:hidden divide-y divide-slate-100">
                     {filteredOrders?.map((order) => {
                         const pStyle = PRIORITY_STYLES[order.orderPriority] || PRIORITY_STYLES.normal;
                         const urgentQty = (order.items || [])
@@ -308,8 +311,8 @@ function OrderList({ orders, onNavigate }) {
                     )}
                 </div>
 
-                {/* Desktop Table View (hidden lg:block) */}
-                <div className="hidden lg:block overflow-x-auto w-full">
+                {/* Desktop Table View (hidden xl:block) */}
+                <div className="hidden xl:block overflow-x-auto w-full">
                     <table className="w-full text-left border-collapse min-w-[780px]">
                     <thead>
                         <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -511,17 +514,17 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
                 </div>
             )}
 
-            <div className="flex justify-between items-center bg-white px-4 py-3 rounded-t-md border-b border-slate-200">
-                <div className="flex items-center gap-2 text-sm">
-                    <button onClick={() => onNavigate('list')} className="text-slate-400 hover:text-slate-600">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 py-3 rounded-t-md border-b border-slate-200">
+                <div className="flex items-center gap-2 text-sm min-w-0">
+                    <button onClick={() => onNavigate('list')} className="text-slate-400 hover:text-slate-600 shrink-0">
                         <ArrowLeft className="w-4 h-4" />
                     </button>
-                    <span className="text-slate-400 cursor-pointer" onClick={() => onNavigate('list')}>Orders</span>
+                    <span className="text-slate-400 cursor-pointer shrink-0" onClick={() => onNavigate('list')}>Orders</span>
                     <span className="text-slate-300">›</span>
-                    <span className="font-semibold text-slate-800">{order.piNo}</span>
+                    <span className="font-semibold text-slate-800 truncate">{order.piNo}</span>
                 </div>
 
-                <div className="no-print flex items-center gap-2">
+                <div className="no-print flex flex-wrap items-center gap-2">
                     <PermissionGuard module="order" action={ACTIONS.PRINT}>
                         <button
                             onClick={() => window.print()}
@@ -1137,18 +1140,18 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
     };
 
     return (
-        <div className="space-y-4 max-w-7xl mx-auto pb-12">
-            <div className="flex justify-between items-center bg-white px-4 py-3 rounded-t-md border-b border-slate-200 sticky top-0 z-10 shadow-sm">
-                <div className="flex items-center gap-2 text-sm">
-                    <button onClick={() => onNavigate(isEditing ? 'detail' : 'list', order)} className="text-slate-400 hover:text-slate-600">
+        <div className="space-y-4 max-w-7xl mx-auto pb-12 w-full min-w-0">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 py-3 rounded-t-md border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+                <div className="flex items-center gap-2 text-sm min-w-0">
+                    <button onClick={() => onNavigate(isEditing ? 'detail' : 'list', order)} className="text-slate-400 hover:text-slate-600 shrink-0">
                         <ArrowLeft className="w-4 h-4" />
                     </button>
-                    <span className="text-slate-400">Orders</span>
+                    <span className="text-slate-400 shrink-0">Orders</span>
                     <span className="text-slate-300">›</span>
-                    <span className="font-semibold text-slate-800">{isEditing ? order.piNo : 'New Order (PI)'}</span>
+                    <span className="font-semibold text-slate-800 truncate">{isEditing ? order.piNo : 'New Order (PI)'}</span>
                 </div>
 
-                <div className="no-print flex items-center gap-2">
+                <div className="no-print flex flex-wrap items-center gap-2">
                     <button
                         onClick={() => onNavigate(isEditing ? 'detail' : 'list', order)}
                         className="flex items-center gap-1.5 px-4 py-1.5 bg-white border border-slate-200 text-slate-600 text-sm font-medium rounded-sm hover:bg-slate-50"
@@ -1165,7 +1168,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             </div>
 
             <div className="bg-white rounded-sm border border-slate-200">
-                <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
+                <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/50 flex flex-wrap justify-between items-center gap-2">
                     <h2 className="text-xs font-bold text-slate-500 uppercase tracking-widest">
                         Order & Party Code Header
                     </h2>
@@ -1189,7 +1192,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     </button>
                 </div>
 
-                <div className="p-6 grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div className="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
                     <div>
                         <label className="text-sm font-medium text-slate-500 block mb-1.5">Party Code (Client Code)</label>
                         <div className="flex gap-1.5">
@@ -1275,7 +1278,137 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                         Line Items (Use "⚡ Split" for Urgent Partial Qty & "+ Size" for Multi-Size Variants)
                     </h2>
                 </div>
-                <div className="overflow-x-auto">
+                {/* Mobile / Tablet Line Items Cards View */}
+                <div className="block xl:hidden divide-y divide-slate-200">
+                    {formData.items.map((item, index) => {
+                        const rowId = item._id || item.id;
+                        return (
+                            <div key={rowId} className={`p-3.5 space-y-3 ${item.priority === 'urgent' ? 'bg-red-50/40 border-l-4 border-red-500' : ''}`}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-xs font-bold text-slate-500">#{index + 1}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleItemChange(rowId, 'priority', item.priority === 'urgent' ? 'normal' : 'urgent')}
+                                            className={`px-2 py-0.5 text-[10px] font-bold rounded-sm uppercase ${
+                                                item.priority === 'urgent' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
+                                            }`}
+                                        >
+                                            {item.priority === 'urgent' ? '🔴 Urgent' : 'Normal'}
+                                        </button>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const q = Number(item.qty || 0);
+                                                if (q <= 1) {
+                                                    showToast('Enter a quantity greater than 1 first to split urgent pieces.', 'warning');
+                                                    return;
+                                                }
+                                                setSplitModal({ open: true, rowId, totalQty: q, urgentQty: '' });
+                                            }}
+                                            className="px-2 py-1 bg-red-50 text-red-600 text-[10px] font-bold rounded flex items-center gap-0.5"
+                                        >
+                                            <Zap className="w-3 h-3" /> Split
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleAddSizeVariant(item)}
+                                            className="px-2 py-1 bg-blue-50 text-blue-600 text-[10px] font-bold rounded flex items-center gap-0.5"
+                                        >
+                                            <Copy className="w-3 h-3" /> +Size
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (formData.items.length === 1) return;
+                                                setFormData(p => ({ ...p, items: p.items.filter(i => (i._id || i.id) !== rowId) }));
+                                            }}
+                                            disabled={formData.items.length === 1}
+                                            className="p-1 text-slate-400 hover:text-red-500 disabled:opacity-40"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                                    <div>
+                                        <label className="font-bold text-slate-500 block mb-1">Rudra Code *</label>
+                                        <div className="flex gap-1">
+                                            <input
+                                                list="rudra-code-list"
+                                                type="text"
+                                                value={item.rudraCode}
+                                                onChange={(e) => handleItemChange(rowId, 'rudraCode', e.target.value)}
+                                                placeholder="e.g. R-001"
+                                                className="w-full px-2.5 py-1.5 text-xs font-bold text-indigo-700 bg-white border border-slate-200 rounded-sm uppercase"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setProductModal({
+                                                        open: true,
+                                                        rowId,
+                                                        rudraCode: item.rudraCode || '',
+                                                        name: '',
+                                                        size: item.size || '',
+                                                        finishing: item.finishing || ''
+                                                    })
+                                                }
+                                                className="px-2 py-1.5 bg-indigo-50 text-indigo-600 rounded-sm shrink-0"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label className="font-bold text-slate-500 block mb-1">Size</label>
+                                            <input
+                                                type="text"
+                                                placeholder='e.g. 6"'
+                                                value={item.size || ''}
+                                                onChange={(e) => handleItemChange(rowId, 'size', e.target.value)}
+                                                className="w-full px-2.5 py-1.5 text-xs font-bold text-blue-700 border border-slate-200 rounded-sm"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="font-bold text-slate-500 block mb-1">Set (Qty)</label>
+                                            <input
+                                                type="number"
+                                                value={item.qty || ''}
+                                                onChange={(e) => handleItemChange(rowId, 'qty', e.target.value)}
+                                                className="w-full px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200 rounded-sm"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2 sm:col-span-2">
+                                        <div>
+                                            <label className="font-bold text-slate-500 block mb-1">Party Code</label>
+                                            <input
+                                                type="text"
+                                                value={item.partyCode || ''}
+                                                onChange={(e) => handleItemChange(rowId, 'partyCode', e.target.value)}
+                                                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-sm"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="font-bold text-slate-500 block mb-1">Finishing</label>
+                                            <input
+                                                type="text"
+                                                value={item.finishing || ''}
+                                                onChange={(e) => handleItemChange(rowId, 'finishing', e.target.value)}
+                                                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-sm"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+                <div className="hidden xl:block overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-white border-b border-slate-200 text-xs font-semibold text-slate-500">

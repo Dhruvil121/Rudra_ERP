@@ -153,8 +153,8 @@ function BOMList({ boms, onNavigate, onDelete }) {
             </div>
 
             <div className="no-print bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs w-full">
-                {/* Mobile Cards View (lg:hidden) */}
-                <div className="block lg:hidden divide-y divide-slate-100">
+                {/* Mobile & Tablet Cards View (xl:hidden) */}
+                <div className="block xl:hidden divide-y divide-slate-100">
                     {filteredBOMs.map((bom) => {
                         const fittingCost = (bom.components || []).reduce((sum, c) => sum + (Number(c.total) || (Number(c.quantity || 1) * Number(c.rate || 0))), 0);
                         const packingCost = (bom.packaging || []).reduce((sum, p) => sum + (Number(p.total) || (Number(p.quantity || 1) * Number(p.rate || 0))), 0);
@@ -236,7 +236,7 @@ function BOMList({ boms, onNavigate, onDelete }) {
                 </div>
 
                 {/* Desktop Table View (hidden lg:block) */}
-                <div className="hidden lg:block overflow-x-auto w-full">
+                <div className="hidden xl:block overflow-x-auto w-full">
                     <table className="w-full text-left border-collapse min-w-[750px]">
                     <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -822,20 +822,20 @@ function BOMForm({ initialData, onNavigate, onSave }) {
     const grandRecipeCost = totalFittingCost + totalPackagingCost;
 
     return (
-        <div className="space-y-6 max-w-[1550px] mx-auto pb-20">
+        <div className="space-y-6 max-w-[1550px] mx-auto pb-20 w-full min-w-0">
             {/* Top Bar */}
-            <div className="flex justify-between items-center bg-white px-6 py-4 rounded-xl border border-slate-200 sticky top-0 z-20 shadow-sm">
-                <div className="flex items-center gap-2 text-sm">
-                    <button onClick={() => onNavigate('list')} className="text-slate-400 hover:text-slate-600">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 sm:px-6 py-3.5 sm:py-4 rounded-xl border border-slate-200 sticky top-0 z-20 shadow-sm">
+                <div className="flex items-center gap-2 text-sm min-w-0">
+                    <button onClick={() => onNavigate('list')} className="text-slate-400 hover:text-slate-600 shrink-0">
                         <ArrowLeft className="w-5 h-5" />
                     </button>
-                    <span className="text-slate-400">Master BOM</span>
-                    <span className="text-slate-300">»</span>
-                    <span className="font-bold text-slate-800 text-base">
+                    <span className="text-slate-400 hidden sm:inline shrink-0">Master BOM</span>
+                    <span className="text-slate-300 hidden sm:inline">»</span>
+                    <span className="font-bold text-slate-800 text-base truncate">
                         {isEditing ? `Edit Recipe: ${formData.finishedItemCode}` : 'New Split-BOM Recipe'}
                     </span>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <button
                         onClick={() => onNavigate('list')}
                         className="flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 text-slate-600 text-sm font-semibold rounded-lg hover:bg-slate-50"
@@ -964,7 +964,7 @@ function BOMForm({ initialData, onNavigate, onSave }) {
 
                 {/* Live Recipe Cost Strip */}
                 <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs">
-                    <div className="flex items-center gap-6">
+                    <div className="flex flex-wrap items-center gap-4 sm:gap-6">
                         <div>
                             <span className="text-slate-400 font-bold block">1. IN-HOUSE PARTS:</span>
                             <span className="font-extrabold text-blue-700 text-sm">{formData.inHouseParts.length} Parts</span>
@@ -991,7 +991,7 @@ function BOMForm({ initialData, onNavigate, onSave }) {
 
                 {/* 1. IN-HOUSE FACTORY PARTS -> PROCESS MODULE */}
                 <div className="bg-white rounded-xl border-2 border-blue-200 overflow-hidden shadow-sm flex flex-col">
-                    <div className="px-5 py-4 border-b border-blue-100 bg-blue-50/70 flex justify-between items-center">
+                    <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-blue-100 bg-blue-50/70 flex flex-wrap justify-between items-center gap-2">
                         <div className="flex items-center gap-2.5">
                             <div className="p-2 bg-blue-600 text-white rounded-lg">
                                 <Factory className="w-4 h-4" />
@@ -1098,7 +1098,7 @@ function BOMForm({ initialData, onNavigate, onSave }) {
 
                 {/* 2. BOLT & FITTING KIT (AFTER-MARKET REQUIREMENTS - Image 2 Style) */}
                 <div className="bg-white rounded-xl border-2 border-emerald-200 overflow-hidden shadow-sm flex flex-col">
-                    <div className="px-5 py-4 border-b border-emerald-100 bg-emerald-50/70 flex justify-between items-center">
+                    <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-emerald-100 bg-emerald-50/70 flex flex-wrap justify-between items-center gap-2">
                         <div className="flex items-center gap-2.5">
                             <div className="p-2 bg-emerald-600 text-white rounded-lg">
                                 <Package className="w-4 h-4" />
@@ -1222,7 +1222,7 @@ function BOMForm({ initialData, onNavigate, onSave }) {
 
                 {/* 3. PACKAGING REQUIREMENTS (PAKING - Image 4 Style) */}
                 <div className="bg-white rounded-xl border-2 border-amber-200 overflow-hidden shadow-sm flex flex-col">
-                    <div className="px-5 py-4 border-b border-amber-100 bg-amber-50/70 flex justify-between items-center">
+                    <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-amber-100 bg-amber-50/70 flex flex-wrap justify-between items-center gap-2">
                         <div className="flex items-center gap-2.5">
                             <div className="p-2 bg-amber-600 text-white rounded-lg">
                                 <Boxes className="w-4 h-4" />
@@ -1451,7 +1451,7 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                                 />
                             </div>
 
-                            <div className="grid grid-cols-3 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
                                     <label className="text-xs font-bold text-slate-500 uppercase block mb-1">UOM</label>
                                     <select

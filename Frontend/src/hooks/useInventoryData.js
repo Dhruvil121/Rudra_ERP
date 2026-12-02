@@ -33,6 +33,8 @@ export const useSaveInventory = () => {
         mutationFn: saveInventoryGroup,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         },
     });
@@ -44,6 +46,8 @@ export const useDeleteInventory = () => {
         mutationFn: deleteInventoryGroup,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         },
     });
@@ -64,6 +68,8 @@ export const useQuickAddInventoryItem = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
     });
@@ -84,6 +90,7 @@ export const useDeductOrderBOM = () => {
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
             queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
             queryClient.invalidateQueries({ queryKey: ['order-bom', variables.orderId] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
@@ -105,6 +112,8 @@ export const useSyncProcessExtra = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
     });
@@ -124,6 +133,7 @@ export const useReserveRejected = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
     });
@@ -143,6 +153,7 @@ export const useConfirmDispatchInventory = () => {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
             queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
     });
@@ -161,11 +172,11 @@ export const useReleaseRejected = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
     });
 };
-
 
 // 7. Immediately deduct inventory item for a process step (real-time)
 export const useDeductProcessItem = () => {
@@ -181,6 +192,8 @@ export const useDeductProcessItem = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
     });
@@ -200,6 +213,8 @@ export const useReleaseProcessItem = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
     });

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
     ClipboardList, Factory, Package, Trash2, Archive, Settings,
     X, GripVertical, Loader2, Plus, Pencil, Lock, ShieldAlert, Check, Sparkles,
@@ -406,8 +407,8 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                 </div>
             ) : (
                 <div className="no-print bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-xs">
-                    {/* Mobile Cards View (lg:hidden) */}
-                    <div className="block lg:hidden divide-y divide-slate-100">
+                    {/* Mobile & Tablet Cards View (xl:hidden) */}
+                    <div className="block xl:hidden divide-y divide-slate-100">
                         {filteredOrders.map((order) => {
                             const isUrgent = order.orderPriority === 'urgent';
                             const isMixed = order.orderPriority === 'mixed';
@@ -484,8 +485,8 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                         )}
                     </div>
 
-                    {/* Desktop Table View (hidden lg:block) */}
-                    <div className="hidden lg:block overflow-x-auto">
+                    {/* Desktop Table View (hidden xl:block) */}
+                    <div className="hidden xl:block overflow-x-auto">
                         <table className="w-full text-left border-collapse min-w-[780px]">
                             <thead>
                                 <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -632,6 +633,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
 // ==========================================
 function ProcessDetail({ order, onBack }) {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { hasPermission, hasProcessStepPermission, isAdmin } = useAuth();
     const [showProcessModal, setShowProcessModal] = useState(false);
 
@@ -1044,6 +1046,9 @@ function ProcessDetail({ order, onBack }) {
                         action: 'sync_process_store',
                         items: itemsToStore
                     });
+                    queryClient.invalidateQueries({ queryKey: ['inventory'] });
+                    queryClient.invalidateQueries({ queryKey: ['reports'] });
+                    queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
                 } catch (syncErr) {
                     console.error("Auto inventory sync error:", syncErr);
                 }
@@ -1434,7 +1439,7 @@ function ProcessDetail({ order, onBack }) {
                         </p>
                     </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <button
                         type="button"
                         onClick={() => window.print()}
@@ -1830,7 +1835,7 @@ function ProcessDetail({ order, onBack }) {
                     ← Back to Orders
                 </button>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <button
                         type="button"
                         onClick={() => window.print()}
@@ -2070,7 +2075,7 @@ function DynamicProcessStep({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-0.5">
                 {/* A. Assigned Vendor / Party (Popup-based) */}
                 <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-3 flex flex-col justify-between shadow-xs">
-                    <div className="flex items-center justify-between pb-2 border-b border-amber-200/60">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200/60">
                         <div className="flex items-center gap-1.5">
                             <UserCheck className="w-4 h-4 text-amber-700" />
                             <span className="text-xs font-bold text-amber-900 uppercase tracking-wider">
@@ -2161,7 +2166,7 @@ function DynamicProcessStep({
 
                 {/* B. Inventory Consumed in Step (Popup & Real-time Auto-Synced to Process pieces) */}
                 <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 flex flex-col justify-between shadow-xs">
-                    <div className="flex items-center justify-between pb-2 border-b border-emerald-200/60">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-200/60">
                         <div className="flex items-center gap-1.5">
                             <Package className="w-4 h-4 text-emerald-700" />
                             <span className="text-xs font-bold text-emerald-900 uppercase tracking-wider">

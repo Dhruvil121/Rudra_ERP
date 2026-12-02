@@ -48,6 +48,9 @@ export const useSaveProcessSequence = () => {
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ['process-sequence', variables.orderId] });
             queryClient.invalidateQueries({ queryKey: ['process-sequences-all', variables.orderId] });
+            queryClient.invalidateQueries({ queryKey: ['process-step-names'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
             if (variables.orderItemId) {
                 queryClient.invalidateQueries({ queryKey: ['process-sequence', variables.orderId, variables.orderItemId] });
             }
@@ -67,7 +70,9 @@ export const useDispatchOrder = () => {
             queryClient.invalidateQueries({ queryKey: ['process-sequence', variables.orderId] });
             queryClient.invalidateQueries({ queryKey: ['process-sequences-all', variables.orderId] });
             queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['assemblies'] });
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         },
     });

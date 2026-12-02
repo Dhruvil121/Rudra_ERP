@@ -316,7 +316,7 @@ function LeadDetail({ lead, onNavigate }) {
                         <h3 className="font-semibold text-slate-800 mb-4 flex items-center gap-2">
                             <User className="w-4 h-4" /> Customer Information
                         </h3>
-                        <div className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6 text-sm">
                             <div>
                                 <label className="text-slate-500 block mb-1">Name</label>
                                 <div className="font-medium text-slate-800">{lead.customerName}</div>

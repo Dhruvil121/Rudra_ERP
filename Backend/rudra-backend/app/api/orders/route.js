@@ -18,10 +18,10 @@ export async function GET(req) {
         // Orders are viewed from both the Order module AND the Process module.
         // Allow access if user has EITHER order.view OR process.view permission.
         let auth = await checkPermission('order', ACTIONS.VIEW);
-        if (!auth.authorized) {
-            // Fallback: check if the user has process.view (needed for Process module)
-            auth = await checkPermission('process', ACTIONS.VIEW);
-        }
+        if (!auth.authorized) auth = await checkPermission('process', ACTIONS.VIEW);
+        if (!auth.authorized) auth = await checkPermission('assembling', ACTIONS.VIEW);
+        if (!auth.authorized) auth = await checkPermission('dispatch', ACTIONS.VIEW);
+        if (!auth.authorized) auth = await checkPermission('reports', ACTIONS.VIEW);
         if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
         await dbConnect();

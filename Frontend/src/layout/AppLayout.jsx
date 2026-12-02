@@ -84,10 +84,10 @@ export function AppLayout() {
     return (
         <div className="min-h-screen bg-[#f3f4f6] w-full max-w-full overflow-x-hidden relative">
 
-            {/* Mobile Overlay Background */}
+            {/* Mobile/Tablet Overlay Background */}
             {isMobileOpen && (
                 <div
-                    className="fixed inset-0 bg-slate-900/50 z-40 md:hidden"
+                    className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden"
                     onClick={() => setIsMobileOpen(false)}
                 />
             )}
@@ -96,7 +96,7 @@ export function AppLayout() {
             <aside className={`
         fixed inset-y-0 left-0 z-50 w-64 bg-slate-900 text-slate-300
         transition-transform duration-300 ease-in-out
-        md:translate-x-0 flex flex-col
+        lg:translate-x-0 flex flex-col
         ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
                 <div className="h-16 flex items-center justify-between px-6 bg-slate-950 text-white font-bold text-xl tracking-wide">
@@ -106,7 +106,7 @@ export function AppLayout() {
                     </div>
                     <button
                         onClick={() => setIsMobileOpen(false)}
-                        className="md:hidden text-slate-400 hover:text-white p-1 rounded-lg"
+                        className="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg"
                         aria-label="Close Navigation Menu"
                     >
                         <X className="w-5 h-5" />
@@ -149,14 +149,14 @@ export function AppLayout() {
             </aside>
 
             {/* Main Content Wrapper */}
-            <div className="min-h-screen flex flex-col w-full md:ml-64 md:w-[calc(100%-16rem)] max-w-full transition-all">
+            <div className="min-h-screen flex flex-col w-full lg:ml-64 lg:w-[calc(100%-16rem)] max-w-full transition-all">
 
                 {/* Global Top Header */}
-                <header className="h-16 bg-white shadow-sm px-3 sm:px-4 md:px-8 flex items-center justify-between sticky top-0 z-30 w-full max-w-full">
+                <header className="h-16 bg-white shadow-sm px-3 sm:px-4 lg:px-8 flex items-center justify-between sticky top-0 z-30 w-full max-w-full">
                     <div className="flex items-center gap-1.5 sm:gap-4 min-w-0 flex-1 mr-2">
                         <button
                             onClick={() => setIsMobileOpen(true)}
-                            className="p-1.5 -ml-1 sm:p-2 sm:-ml-2 text-slate-600 hover:bg-slate-100 rounded-lg md:hidden shrink-0"
+                            className="p-1.5 -ml-1 sm:p-2 sm:-ml-2 text-slate-600 hover:bg-slate-100 rounded-lg lg:hidden shrink-0"
                             aria-label="Open Navigation Menu"
                         >
                             <Menu className="w-5 h-5 sm:w-6 sm:h-6" />

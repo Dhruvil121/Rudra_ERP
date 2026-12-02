@@ -24,6 +24,8 @@ export async function GET() {
         if (!auth.authorized) auth = await checkPermission("bom", ACTIONS.VIEW);
         if (!auth.authorized) auth = await checkPermission("order", ACTIONS.VIEW);
         if (!auth.authorized) auth = await checkPermission("process", ACTIONS.VIEW);
+        if (!auth.authorized) auth = await checkPermission("assembling", ACTIONS.VIEW);
+        if (!auth.authorized) auth = await checkPermission("dispatch", ACTIONS.VIEW);
         if (!auth.authorized) auth = await checkPermission("reports", ACTIONS.VIEW);
         if (!auth.authorized) {
             return NextResponse.json({ error: auth.error }, { status: auth.status });

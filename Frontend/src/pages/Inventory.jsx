@@ -621,12 +621,48 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             {/* Dedicated Table View when on Rejected / Rework Pool Tab */}
             {inventoryTab === 'rejected' && (
                 <div className="bg-white rounded-xl border border-amber-200 overflow-hidden shadow-sm">
-                    <div className="px-6 py-4 bg-amber-50/70 border-b border-amber-100 flex justify-between items-center">
-                        <h2 className="text-sm font-bold text-amber-900 uppercase tracking-wider">
+                    <div className="px-4 sm:px-6 py-3 sm:py-4 bg-amber-50/70 border-b border-amber-100 flex justify-between items-center">
+                        <h2 className="text-xs sm:text-sm font-bold text-amber-900 uppercase tracking-wider">
                             Rejected & Rework Stock Register (Provisional Soft-Hold Tracking)
                         </h2>
                     </div>
-                    <div className="overflow-x-auto">
+                    {/* Mobile Cards View */}
+                    <div className="block md:hidden divide-y divide-amber-100">
+                        {rejectedPoolItems.map(item => {
+                            const total = Number(item.stock || 0);
+                            const reserved = Number(item.reservedInProcess || 0);
+                            const available = Math.max(0, total - reserved);
+                            return (
+                                <div key={item._id || item.itemCode} className="p-3.5 space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-bold text-red-600 text-xs">{item.itemCode}</span>
+                                        <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${available > 0 ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
+                                            {available} {item.uom} Available
+                                        </span>
+                                    </div>
+                                    <div className="text-sm font-bold text-slate-800">{item.name}</div>
+                                    <div className="flex items-center justify-between text-xs text-slate-500">
+                                        <span>Group: <strong className="text-slate-700">{item.groupName}</strong></span>
+                                        <span>Total: <strong>{total}</strong> | Hold: <strong>{reserved}</strong></span>
+                                    </div>
+                                    <div className="pt-1 text-right">
+                                        <button
+                                            onClick={() => onNavigate('detail', item.groupObj)}
+                                            className="text-xs font-bold text-indigo-600 hover:underline"
+                                        >
+                                            Open Group →
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                        {rejectedPoolItems.length === 0 && (
+                            <div className="p-8 text-center text-xs text-slate-400">
+                                No rejected items currently in inventory.
+                            </div>
+                        )}
+                    </div>
+                    <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase">
@@ -879,9 +915,9 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         </div>
                     </div>
 
-                    {/* Mobile Flat Inventory Cards (lg:hidden) */}
+                    {/* Mobile & Tablet Flat Inventory Cards (xl:hidden) */}
                     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                        <div className="block lg:hidden divide-y divide-slate-100">
+                        <div className="block xl:hidden divide-y divide-slate-100">
                             {filteredFlatItems.map((item, idx) => {
                                 const stock = Number(item.stock || 0);
                                 const rate = Number(item.unitCost || 0);
@@ -992,7 +1028,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         </div>
 
                         {/* Spreadsheet Table (Matches Image 2 & 4) — Desktop View */}
-                        <div className="hidden lg:block overflow-x-auto">
+                        <div className="hidden xl:block overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-slate-100 border-b border-slate-300 text-xs font-black text-slate-700 uppercase tracking-wider">
@@ -1586,24 +1622,24 @@ function InventoryDetail({ group, onNavigate, onDelete, onOpenCalc }) {
 
     return (
         <div className="space-y-6 pb-16">
-            <div className="flex justify-between items-center bg-white px-6 py-4 rounded-xl border border-slate-200 shadow-sm">
-                <div className="flex items-center gap-3 text-sm">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 sm:px-6 py-3 sm:py-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="flex items-center gap-2 sm:gap-3 text-sm min-w-0">
                     <button
                         onClick={() => onNavigate('list')}
-                        className="text-slate-400 hover:text-slate-600"
+                        className="text-slate-400 hover:text-slate-600 shrink-0"
                     >
                         <ArrowLeft className="w-5 h-5" />
                     </button>
                     <span
-                        className="text-slate-400 cursor-pointer hover:text-slate-600"
+                        className="text-slate-400 cursor-pointer hover:text-slate-600 hidden sm:inline shrink-0"
                         onClick={() => onNavigate('list')}
                     >
                         Master Inventory
                     </span>
-                    <span className="text-slate-300">›</span>
-                    <span className="font-bold text-slate-800 text-lg">{group.groupName}</span>
+                    <span className="text-slate-300 hidden sm:inline">›</span>
+                    <span className="font-bold text-slate-800 text-base sm:text-lg truncate">{group.groupName}</span>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
                         onClick={() => onOpenCalc && onOpenCalc(null, group)}
@@ -1647,12 +1683,36 @@ function InventoryDetail({ group, onNavigate, onDelete, onOpenCalc }) {
                 </div>
 
                 <div className="col-span-1 lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
+                    <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 bg-slate-50 flex flex-wrap justify-between items-center gap-2">
                         <h2 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
                             Inventory Items ({group.subItems?.length || 0})
                         </h2>
                     </div>
-                    <div className="overflow-x-auto">
+                    {/* Mobile Cards View */}
+                    <div className="block md:hidden divide-y divide-slate-100">
+                        {group.subItems?.map((item) => {
+                            const stock = Number(item.stock || 0);
+                            const reserved = Number(item.reservedInProcess || 0);
+                            const netAvailable = Math.max(0, stock - reserved);
+                            const value = stock * Number(item.unitCost || 0);
+                            return (
+                                <div key={item._id || item.itemCode} className="p-3.5 space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-bold text-indigo-600 text-xs">{item.itemCode || '-'}</span>
+                                        <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-bold rounded-full uppercase">
+                                            {item.category || 'Raw Material'}
+                                        </span>
+                                    </div>
+                                    <div className="text-sm font-bold text-slate-800">{item.name}</div>
+                                    <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-50">
+                                        <span>Stock: <strong>{stock}</strong> | Net: <strong className="text-emerald-700">{netAvailable}</strong> {item.uom}</span>
+                                        <span className="font-bold text-indigo-600">₹{value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-white border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -1932,7 +1992,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
             </div>
 
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
+                <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 bg-slate-50 flex flex-wrap justify-between items-center gap-2">
                     <h2 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
                         Item Master Data
                     </h2>
@@ -1992,8 +2052,8 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                 </div>
 
                                 {/* Row 1: Identity & Classification */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
-                                    <div className="lg:col-span-2">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-12 gap-3">
+                                    <div className="xl:col-span-2">
                                         <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
                                             Item Code (SKU) *
                                         </label>
@@ -2008,7 +2068,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         />
                                     </div>
 
-                                    <div className="lg:col-span-3">
+                                    <div className="xl:col-span-3">
                                         <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
                                             Item Name *
                                         </label>
@@ -2023,7 +2083,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         />
                                     </div>
 
-                                    <div className="lg:col-span-2">
+                                    <div className="xl:col-span-2">
                                         <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
                                             Specs / Dimensions
                                         </label>
@@ -2038,7 +2098,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         />
                                     </div>
 
-                                    <div className="lg:col-span-2">
+                                    <div className="xl:col-span-2">
                                         <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
                                             Category
                                         </label>
@@ -2064,7 +2124,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         </select>
                                     </div>
 
-                                    <div className="lg:col-span-2">
+                                    <div className="xl:col-span-2">
                                         <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
                                             Store
                                         </label>
@@ -2083,7 +2143,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         </select>
                                     </div>
 
-                                    <div className="lg:col-span-1">
+                                    <div className="xl:col-span-1">
                                         <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
                                             UOM
                                         </label>
@@ -2105,8 +2165,8 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                 </div>
 
                                 {/* Row 2: Weight, Stock, Cost & Warehouse Location */}
-                                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-12 gap-3 pt-2 border-t border-slate-100">
-                                    <div className="lg:col-span-2 bg-amber-50/40 p-2.5 rounded-lg border border-amber-200/70">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-12 gap-3 pt-2 border-t border-slate-100">
+                                    <div className="xl:col-span-2 bg-amber-50/40 p-2.5 rounded-lg border border-amber-200/70">
                                         <label className="text-[10px] font-bold text-amber-900 uppercase flex items-center gap-1 mb-1">
                                             <Scale className="w-3 h-3 text-amber-600" />
                                             Weight / Pc (KG)
@@ -2129,7 +2189,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         )}
                                     </div>
 
-                                    <div className="lg:col-span-2 bg-amber-50/40 p-2.5 rounded-lg border border-amber-200/70">
+                                    <div className="xl:col-span-2 bg-amber-50/40 p-2.5 rounded-lg border border-amber-200/70">
                                         <div className="flex items-center justify-between mb-1">
                                             <label className="text-[10px] font-bold text-amber-900 uppercase">
                                                 Total Wt (KG)
@@ -2167,7 +2227,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         </div>
                                     </div>
 
-                                    <div className="lg:col-span-2 p-2.5 rounded-lg border border-indigo-100 bg-indigo-50/30">
+                                    <div className="xl:col-span-2 p-2.5 rounded-lg border border-indigo-100 bg-indigo-50/30">
                                         <label className="text-[10px] font-bold text-indigo-800 uppercase block mb-1">
                                             Stock ({item.uom || 'Pcs'})
                                         </label>
@@ -2181,7 +2241,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         />
                                     </div>
 
-                                    <div className="lg:col-span-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50/50">
+                                    <div className="xl:col-span-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50/50">
                                         <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">
                                             Unit Cost (₹)
                                         </label>
@@ -2201,7 +2261,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         )}
                                     </div>
 
-                                    <div className="col-span-2 sm:col-span-4 lg:col-span-4 grid grid-cols-4 gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50/50">
+                                    <div className="col-span-2 sm:col-span-4 xl:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50/50">
                                         <div>
                                             <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">WH</label>
                                             <input
@@ -2439,7 +2499,7 @@ function InventoryWeightCalculatorModal({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
             <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[92vh]">
                 {/* Header */}
-                <div className="px-6 py-4 bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 text-white flex items-center justify-between shadow-xs">
+                <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 text-white flex items-center justify-between gap-2 shadow-xs">
                     <div className="flex items-center gap-3">
                         <div className="p-2.5 bg-white/20 rounded-xl backdrop-blur-md">
                             <Scale className="w-6 h-6 text-white" />
@@ -2510,7 +2570,7 @@ function InventoryWeightCalculatorModal({
                     )}
 
                     {/* Mode Toggle Tabs (Clean 2-Way) */}
-                    <div className="flex border border-slate-200 rounded-xl p-1 bg-slate-100 gap-1">
+                    <div className="flex flex-col sm:flex-row border border-slate-200 rounded-xl p-1 bg-slate-100 gap-1">
                         <button
                             type="button"
                             onClick={() => setMode('kg_to_pcs')}

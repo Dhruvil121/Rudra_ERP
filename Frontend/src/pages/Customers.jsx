@@ -232,23 +232,23 @@ function CustomerDetail({ customer, onNavigate }) {
     };
 
     return (
-        <div className="space-y-4 max-w-5xl mx-auto">
-            <div className="flex justify-between items-center bg-white px-4 py-3 rounded-t-md border-b border-slate-200">
-                <div className="flex items-center gap-2 text-sm">
-                    <button onClick={() => onNavigate('list')} className="text-slate-400 hover:text-slate-600 transition-colors">
+        <div className="space-y-4 max-w-5xl mx-auto w-full min-w-0">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 py-3 rounded-t-md border-b border-slate-200">
+                <div className="flex items-center gap-2 text-sm min-w-0 flex-wrap">
+                    <button onClick={() => onNavigate('list')} className="text-slate-400 hover:text-slate-600 transition-colors shrink-0">
                         <ArrowLeft className="w-4 h-4" />
                     </button>
-                    <span className="text-slate-400 cursor-pointer" onClick={() => onNavigate('list')}>Customers</span>
+                    <span className="text-slate-400 cursor-pointer shrink-0" onClick={() => onNavigate('list')}>Customers</span>
                     <span className="text-slate-300">›</span>
-                    <span className="font-semibold text-slate-800">{customer.firmName}</span>
+                    <span className="font-semibold text-slate-800 truncate">{customer.firmName}</span>
                     {customer.partyCode && (
-                        <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 text-xs font-bold rounded uppercase">
+                        <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 text-xs font-bold rounded uppercase shrink-0">
                             {customer.partyCode}
                         </span>
                     )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <span className="px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded-sm uppercase tracking-wide">
                         {customer.status || 'Active'}
                     </span>
@@ -293,11 +293,11 @@ function CustomerDetail({ customer, onNavigate }) {
 }
 
 const InfoRow = ({ label, value, icon }) => (
-    <div className="flex py-2.5 border-b border-slate-50 last:border-0 hover:bg-slate-50">
-        <div className="w-1/3 text-right pr-6 text-sm font-medium text-slate-400 flex justify-end items-center gap-1.5">
+    <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0 py-2.5 border-b border-slate-50 last:border-0 hover:bg-slate-50">
+        <div className="w-full sm:w-1/3 sm:text-right sm:pr-6 text-xs sm:text-sm font-medium text-slate-400 flex sm:justify-end items-center gap-1.5">
             {icon && <span>{icon}</span>} {label}
         </div>
-        <div className="w-2/3 text-sm font-semibold text-slate-800">
+        <div className="w-full sm:w-2/3 text-sm font-semibold text-slate-800 break-words">
             {value || '-'}
         </div>
     </div>
@@ -380,18 +380,18 @@ function CustomerForm({ customer, onNavigate }) {
     const isPending = createCustomer.isPending || updateCustomer.isPending;
 
     return (
-        <div className="space-y-4 max-w-5xl mx-auto">
-            <div className="flex justify-between items-center bg-white px-4 py-3 rounded-t-md border-b border-slate-200 sticky top-0 z-10 shadow-sm">
-                <div className="flex items-center gap-2 text-sm">
-                    <button onClick={() => onNavigate(isEditing ? 'detail' : 'list', customer)} className="text-slate-400 hover:text-slate-600">
+        <div className="space-y-4 max-w-5xl mx-auto w-full min-w-0">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 py-3 rounded-t-md border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+                <div className="flex items-center gap-2 text-sm min-w-0">
+                    <button onClick={() => onNavigate(isEditing ? 'detail' : 'list', customer)} className="text-slate-400 hover:text-slate-600 shrink-0">
                         <ArrowLeft className="w-4 h-4" />
                     </button>
-                    <span className="text-slate-400">Customers</span>
+                    <span className="text-slate-400 shrink-0">Customers</span>
                     <span className="text-slate-300">›</span>
-                    <span className="font-semibold text-slate-800">{isEditing ? customer.firmName : 'New Customer'}</span>
+                    <span className="font-semibold text-slate-800 truncate">{isEditing ? customer.firmName : 'New Customer'}</span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <button onClick={() => onNavigate(isEditing ? 'detail' : 'list', customer)} className="flex items-center gap-1.5 px-4 py-1.5 bg-white border border-slate-200 text-slate-600 text-sm font-medium rounded-sm hover:bg-slate-50">
                         <X className="w-4 h-4" /> Cancel
                     </button>
@@ -499,10 +499,10 @@ function CustomerForm({ customer, onNavigate }) {
 }
 
 const FormRow = ({ label, required, children }) => (
-    <div className="flex items-start py-3">
-        <div className="w-1/3 text-right pr-6 pt-1.5 text-sm font-medium text-slate-500">
+    <div className="flex flex-col sm:flex-row sm:items-start gap-1.5 sm:gap-0 py-2.5 sm:py-3">
+        <div className="w-full sm:w-1/3 sm:text-right sm:pr-6 sm:pt-1.5 text-xs sm:text-sm font-medium text-slate-500">
             {label} {required && <span className="text-red-500">*</span>}
         </div>
-        <div className="w-2/3">{children}</div>
+        <div className="w-full sm:w-2/3">{children}</div>
     </div>
 );

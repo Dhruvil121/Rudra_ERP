@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
     Layers, Search, Plus, ArrowLeft, Check, X, Package,
     Factory, Archive, Loader2, ArrowRight, CheckCircle2, ClipboardList, Truck, MapPin,
@@ -49,6 +49,7 @@ const saveTransportSuggestion = (name) => {
 
 export default function AssemblingModule() {
     const location = useLocation();
+    const navigate = useNavigate();
     const [view, setView] = useState('list'); // 'list' | 'form'
     const [preselectedOrder, setPreselectedOrder] = useState(null);
     const [initialReceivedOverride, setInitialReceivedOverride] = useState(null);
@@ -67,12 +68,14 @@ export default function AssemblingModule() {
                 setPreselectedOrder(found);
                 setInitialReceivedOverride(location.state.receivedQty || null);
                 setView('form');
+                navigate('/assembling', { replace: true, state: null });
             }
         }
-    }, [location.state, orders]);
+    }, [location.state, orders, navigate]);
 
     const handleOpenForm = (order = null) => {
         setPreselectedOrder(order);
+        setInitialReceivedOverride(null);
         setView('form');
     };
 
@@ -315,8 +318,8 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
             {/* Full-Width Table — Matches BOM Layout */}
             {activeTab === 'orders' ? (
                 <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
-                    {/* Mobile Cards View (lg:hidden) */}
-                    <div className="block lg:hidden divide-y divide-slate-100">
+                    {/* Mobile & Tablet Cards View (xl:hidden) */}
+                    <div className="block xl:hidden divide-y divide-slate-100">
                         {filteredOrders.map((order) => {
                             const totalQty = (order.items || []).reduce(
                                 (acc, item) => acc + Number(item.qty || 0),
@@ -378,8 +381,8 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                         )}
                     </div>
 
-                    {/* Desktop Table View (hidden lg:block) */}
-                    <div className="hidden lg:block overflow-x-auto">
+                    {/* Desktop Table View (hidden xl:block) */}
+                    <div className="hidden xl:block overflow-x-auto">
                         <table className="w-full text-left border-collapse min-w-[700px]">
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -456,8 +459,8 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                 </div>
             ) : (
                 <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                    {/* Mobile History Cards View (lg:hidden) */}
-                    <div className="block lg:hidden divide-y divide-slate-100">
+                    {/* Mobile & Tablet History Cards View (xl:hidden) */}
+                    <div className="block xl:hidden divide-y divide-slate-100">
                         {filteredHistory.map((asm) => (
                             <div key={asm._id} className="p-3.5 space-y-1.5 hover:bg-slate-50/70 transition-colors">
                                 <div className="flex items-center justify-between">
@@ -503,8 +506,8 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                         )}
                     </div>
 
-                    {/* Desktop History Table View (hidden lg:block) */}
-                    <div className="hidden lg:block overflow-x-auto">
+                    {/* Desktop History Table View (hidden xl:block) */}
+                    <div className="hidden xl:block overflow-x-auto">
                         <table className="w-full text-left border-collapse min-w-[700px]">
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -964,20 +967,20 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
     };
 
     return (
-        <div className="space-y-6 max-w-7xl mx-auto pb-16">
+        <div className="space-y-6 max-w-7xl mx-auto pb-16 w-full min-w-0">
             {/* Top Bar — Matches BOM Form Layout */}
-            <div className="flex justify-between items-center bg-white px-6 py-4 rounded-xl border border-slate-200 sticky top-0 z-20 shadow-sm">
-                <div className="flex items-center gap-2 text-sm">
-                    <button onClick={onBack} className="text-slate-400 hover:text-slate-600">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 sm:px-6 py-3.5 sm:py-4 rounded-xl border border-slate-200 sticky top-0 z-20 shadow-sm">
+                <div className="flex items-center gap-2 text-sm min-w-0">
+                    <button onClick={onBack} className="text-slate-400 hover:text-slate-600 shrink-0">
                         <ArrowLeft className="w-5 h-5" />
                     </button>
-                    <span className="text-slate-400">Assembling</span>
-                    <span className="text-slate-300">›</span>
-                    <span className="font-bold text-slate-800 text-base">
+                    <span className="text-slate-400 hidden sm:inline shrink-0">Assembling</span>
+                    <span className="text-slate-300 hidden sm:inline">›</span>
+                    <span className="font-bold text-slate-800 text-base truncate">
                         {formData.piNo ? `Assemble Order: ${formData.piNo}` : 'New Assembly & Packaging Batch'}
                     </span>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-2 sm:gap-3">
                     <button
                         type="button"
                         onClick={onBack}

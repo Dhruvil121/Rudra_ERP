@@ -26,6 +26,8 @@ export const useConfirmAssembly = () => {
             queryClient.invalidateQueries({ queryKey: ['assemblies'] });
             queryClient.invalidateQueries({ queryKey: ['inventory'] });
             queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['process-sequence'] });
+            queryClient.invalidateQueries({ queryKey: ['process-sequences-all'] });
             queryClient.invalidateQueries({ queryKey: ['reports'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
@@ -42,6 +44,7 @@ export const useDispatchAssembly = () => {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['assemblies'] });
             queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
         }
     });

@@ -485,8 +485,8 @@ export default function ReportsModule() {
                     </div>
                 ) : activeTab === 'logs' ? (
                     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                        {/* Mobile Logs Cards (lg:hidden) */}
-                        <div className="no-print block lg:hidden divide-y divide-slate-100">
+                        {/* Mobile & Tablet Logs Cards (xl:hidden) */}
+                        <div className="no-print block xl:hidden divide-y divide-slate-100">
                             {filteredLogs.map((log) => {
                                 const isUrg = log.orderPriority === 'urgent';
                                 const isMix = log.orderPriority === 'mixed';
@@ -565,8 +565,8 @@ export default function ReportsModule() {
                             )}
                         </div>
 
-                        {/* Desktop Logs Table (hidden lg:block) */}
-                        <div className="hidden lg:block print:block overflow-x-auto">
+                        {/* Desktop Logs Table (hidden xl:block) */}
+                        <div className="hidden xl:block print:block overflow-x-auto">
                             <table className="w-full text-left border-collapse min-w-[950px]">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -666,8 +666,8 @@ export default function ReportsModule() {
                     </div>
                 ) : activeTab === 'stages' ? (
                     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                        {/* Mobile Stages Cards (lg:hidden) */}
-                        <div className="no-print block lg:hidden divide-y divide-slate-100">
+                        {/* Mobile & Tablet Stages Cards (xl:hidden) */}
+                        <div className="no-print block xl:hidden divide-y divide-slate-100">
                             {filteredStages.map((st) => (
                                 <div key={st.stageName} className="p-3.5 space-y-2 hover:bg-slate-50 transition-colors">
                                     <div className="flex items-center justify-between">
@@ -705,8 +705,8 @@ export default function ReportsModule() {
                             )}
                         </div>
 
-                        {/* Desktop Stages Table (hidden lg:block) */}
-                        <div className="hidden lg:block print:block overflow-x-auto">
+                        {/* Desktop Stages Table (hidden xl:block) */}
+                        <div className="hidden xl:block print:block overflow-x-auto">
                             <table className="w-full text-left border-collapse min-w-[800px]">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -755,8 +755,8 @@ export default function ReportsModule() {
                     </div>
                 ) : (
                     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                        {/* Mobile Inventory Valuation Cards (lg:hidden) */}
-                        <div className="no-print block lg:hidden divide-y divide-slate-100">
+                        {/* Mobile & Tablet Inventory Valuation Cards (xl:hidden) */}
+                        <div className="no-print block xl:hidden divide-y divide-slate-100">
                             {filteredInventory.map((item) => (
                                 <div key={item.id} className="p-3.5 space-y-2 hover:bg-slate-50 transition-colors">
                                     <div className="flex items-center justify-between">
@@ -791,8 +791,8 @@ export default function ReportsModule() {
                             )}
                         </div>
 
-                        {/* Desktop Inventory Table (hidden lg:block) */}
-                        <div className="hidden lg:block print:block overflow-x-auto">
+                        {/* Desktop Inventory Table (hidden xl:block) */}
+                        <div className="hidden xl:block print:block overflow-x-auto">
                             <table className="w-full text-left border-collapse min-w-[750px]">
                                 <thead>
                                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
