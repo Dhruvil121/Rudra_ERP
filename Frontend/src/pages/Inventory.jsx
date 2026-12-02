@@ -1731,25 +1731,25 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
 
     return (
         <div className="space-y-6 pb-24">
-            <div className="flex justify-between items-center bg-white px-6 py-4 rounded-xl border border-slate-200 shadow-sm sticky top-4 z-10">
-                <div className="flex items-center gap-3 text-sm">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 sm:px-6 py-4 rounded-xl border border-slate-200 shadow-sm sticky top-2 z-10">
+                <div className="flex items-center gap-2 sm:gap-3 text-sm min-w-0">
                     <button
                         onClick={() => onNavigate(isEditing ? 'detail' : 'list', group)}
-                        className="text-slate-400 hover:text-slate-600"
+                        className="text-slate-400 hover:text-slate-600 shrink-0"
                     >
                         <ArrowLeft className="w-5 h-5" />
                     </button>
-                    <span className="text-slate-400">Inventory</span>
-                    <span className="text-slate-300">›</span>
-                    <span className="font-bold text-slate-800 text-lg">
+                    <span className="text-slate-400 hidden sm:inline">Inventory</span>
+                    <span className="text-slate-300 hidden sm:inline">›</span>
+                    <span className="font-bold text-slate-800 text-base sm:text-lg truncate">
                         {isEditing ? group.groupName : 'New Master Group'}
                     </span>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex gap-2 sm:gap-3 w-full sm:w-auto">
                     <button
                         type="button"
                         onClick={() => onNavigate(isEditing ? 'detail' : 'list', group)}
-                        className="px-6 py-2 bg-white border border-slate-200 text-slate-600 font-semibold rounded-lg hover:bg-slate-50"
+                        className="flex-1 sm:flex-initial px-4 sm:px-6 py-2 bg-white border border-slate-200 text-slate-600 text-sm font-semibold rounded-lg hover:bg-slate-50"
                     >
                         Cancel
                     </button>
@@ -1757,7 +1757,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                         type="button"
                         disabled={isSaving}
                         onClick={handleSubmit}
-                        className="px-6 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 shadow-sm flex items-center gap-2 disabled:opacity-50"
+                        className="flex-1 sm:flex-initial px-4 sm:px-6 py-2 bg-indigo-600 text-white text-sm font-bold rounded-lg hover:bg-indigo-700 shadow-sm flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                         {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
                         Save Group
@@ -1765,7 +1765,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 <FormInput
                     label="Group Name (e.g., Brass Sub-Parts, Fasteners, Rejected Rework)"
                     name="groupName"
@@ -1810,228 +1810,304 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                         <Plus className="w-4 h-4" /> Add Item
                     </button>
                 </div>
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                        <thead>
-                            <tr className="bg-white border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                <th className="p-3 w-32">Item Code (SKU)</th>
-                                <th className="p-3 min-w-[180px]">Item Name & Specs</th>
-                                <th className="p-3 w-40">Category</th>
-                                <th className="p-3 w-36">Store</th>
-                                <th className="p-3 w-24">UOM</th>
-                                <th className="p-3 w-32 bg-amber-50/70 text-amber-900 border-x border-amber-200/60">
-                                    <div className="flex items-center gap-1">
-                                        <Scale className="w-3.5 h-3.5 text-amber-600" />
-                                        <span>Weight / Pc (KG)</span>
-                                    </div>
-                                </th>
-                                <th className="p-3 w-36 bg-amber-50/70 text-amber-900 border-r border-amber-200/60">
-                                    <div className="flex items-center justify-between">
-                                        <span>Total Wt (KG)</span>
-                                        <span className="text-[10px] text-amber-600 font-normal">Auto ⇄</span>
-                                    </div>
-                                </th>
-                                <th className="p-3 w-28">Stock (Pcs)</th>
-                                <th className="p-3 w-24">Unit Cost (₹)</th>
-                                <th className="p-3 w-10 text-center">Act</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {formData.subItems.map((item) => {
-                                const rowId = item._id || item.id;
-                                const invType =
-                                    item.inventoryType ||
-                                    (AFTERMARKET_CATEGORIES.includes(item.category) ? 'aftermarket' : 'process');
+                <div className="p-4 sm:p-5 space-y-4 bg-slate-50/40">
+                    {formData.subItems.map((item, idx) => {
+                        const rowId = item._id || item.id;
+                        const invType =
+                            item.inventoryType ||
+                            (AFTERMARKET_CATEGORIES.includes(item.category) ? 'aftermarket' : 'process');
+                        const itemTotalCost = Number(item.stock || 0) * Number(item.unitCost || 0);
 
-                                return (
-                                    <tr key={rowId} className="hover:bg-slate-50">
-                                        <td className="p-2">
-                                            <input
-                                                type="text"
-                                                value={item.itemCode || ''}
-                                                onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'itemCode', e.target.value)
-                                                }
-                                                placeholder="e.g. R-001"
-                                                className="w-full px-3 py-2 text-sm border rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 uppercase font-bold text-indigo-700"
-                                            />
-                                        </td>
-                                        <td className="p-2">
-                                            <input
-                                                type="text"
-                                                value={item.name || ''}
-                                                onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'name', e.target.value)
-                                                }
-                                                placeholder="e.g. Round Dabi / Grub Screw"
-                                                className="w-full px-3 py-2 text-sm border rounded-t-lg outline-none focus:ring-1 focus:ring-indigo-500 font-semibold mb-1"
-                                            />
-                                            <input
-                                                type="text"
-                                                value={item.details || ''}
-                                                onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'details', e.target.value)
-                                                }
-                                                placeholder="Specs/Dimensions"
-                                                className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-b-lg outline-none focus:ring-1 focus:ring-indigo-500"
-                                            />
-                                        </td>
-                                        <td className="p-2">
-                                            <select
-                                                value={item.category || 'Raw Material'}
-                                                onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'category', e.target.value)
-                                                }
-                                                className="w-full px-3 py-2.5 text-sm border rounded-lg outline-none bg-white font-medium"
-                                            >
-                                                <optgroup label="Process Inventory (Factory)">
-                                                    <option value="Raw Material">Raw Material</option>
-                                                    <option value="Semi-Finished">Semi-Finished (In-House)</option>
-                                                    <option value="Component">Component</option>
-                                                    <option value="Consumable">Consumable</option>
-                                                    <option value="Rejected">Rejected / Rework Stock</option>
-                                                </optgroup>
-                                                <optgroup label="After-Market Inventory">
-                                                    <option value="After-Market">After-Market (Bought-Out)</option>
-                                                    <option value="Finished Good">Finished Good</option>
-                                                </optgroup>
-                                            </select>
-                                        </td>
-                                        <td className="p-2">
-                                            <select
-                                                value={invType}
-                                                onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'inventoryType', e.target.value)
-                                                }
-                                                className={`w-full px-3 py-2.5 text-xs border rounded-lg outline-none font-bold uppercase ${invType === 'aftermarket'
-                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                        : 'bg-blue-50 text-blue-700 border-blue-200'
-                                                    }`}
-                                            >
-                                                <option value="process">🏭 Process Store</option>
-                                                <option value="aftermarket">🛒 After-Market</option>
-                                            </select>
-                                        </td>
-                                        <td className="p-2">
-                                            <select
-                                                value={item.uom || 'Pcs'}
-                                                onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'uom', e.target.value)
-                                                }
-                                                className="w-full px-3 py-2.5 text-sm border rounded-lg outline-none bg-white font-medium"
-                                            >
-                                                <option value="Pcs">Pcs</option>
-                                                <option value="Kg">Kg</option>
-                                                <option value="Set">Set</option>
-                                                <option value="Box">Box</option>
-                                                <option value="Mtrs">Mtrs</option>
-                                                <option value="Ltrs">Ltrs</option>
-                                            </select>
-                                        </td>
-                                        <td className="p-2 bg-amber-50/20 border-x border-amber-100">
+                        return (
+                            <div
+                                key={rowId}
+                                className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 space-y-4"
+                            >
+                                {/* Item Card Header */}
+                                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                                    <div className="flex items-center gap-2">
+                                        <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-black rounded-md">
+                                            Item #{idx + 1}
+                                        </span>
+                                        {item.itemCode && (
+                                            <span className="text-xs font-mono font-bold text-slate-500">
+                                                {item.itemCode}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setFormData(p => ({
+                                                ...p,
+                                                subItems: p.subItems.filter(
+                                                    i => i._id !== rowId && i.id !== rowId
+                                                )
+                                            }))
+                                        }
+                                        disabled={formData.subItems.length === 1}
+                                        className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg disabled:opacity-40 transition-colors"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" /> Remove
+                                    </button>
+                                </div>
+
+                                {/* Row 1: Identity & Classification */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                                    <div className="lg:col-span-2">
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
+                                            Item Code (SKU) *
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={item.itemCode || ''}
+                                            onChange={(e) =>
+                                                handleSubItemChange(rowId, 'itemCode', e.target.value)
+                                            }
+                                            placeholder="e.g. R-001"
+                                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 uppercase font-bold text-indigo-700"
+                                        />
+                                    </div>
+
+                                    <div className="lg:col-span-3">
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
+                                            Item Name *
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={item.name || ''}
+                                            onChange={(e) =>
+                                                handleSubItemChange(rowId, 'name', e.target.value)
+                                            }
+                                            placeholder="e.g. Round Dabi / Grub Screw"
+                                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 font-semibold"
+                                        />
+                                    </div>
+
+                                    <div className="lg:col-span-2">
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
+                                            Specs / Dimensions
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={item.details || ''}
+                                            onChange={(e) =>
+                                                handleSubItemChange(rowId, 'details', e.target.value)
+                                            }
+                                            placeholder="Specs/Dimensions"
+                                            className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
+                                        />
+                                    </div>
+
+                                    <div className="lg:col-span-2">
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
+                                            Category
+                                        </label>
+                                        <select
+                                            value={item.category || 'Raw Material'}
+                                            onChange={(e) =>
+                                                handleSubItemChange(rowId, 'category', e.target.value)
+                                            }
+                                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none bg-white font-medium"
+                                        >
+                                            <optgroup label="Process Inventory (Factory)">
+                                                <option value="Raw Material">Raw Material</option>
+                                                <option value="Semi-Finished">Semi-Finished (In-House)</option>
+                                                <option value="Component">Component</option>
+                                                <option value="Consumable">Consumable</option>
+                                                <option value="Rejected">Rejected / Rework Stock</option>
+                                            </optgroup>
+                                            <optgroup label="After-Market Inventory">
+                                                <option value="After-Market">After-Market (Bought-Out)</option>
+                                                <option value="Packaging">Packaging (Paking)</option>
+                                                <option value="Finished Good">Finished Good</option>
+                                            </optgroup>
+                                        </select>
+                                    </div>
+
+                                    <div className="lg:col-span-2">
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
+                                            Store
+                                        </label>
+                                        <select
+                                            value={invType}
+                                            onChange={(e) =>
+                                                handleSubItemChange(rowId, 'inventoryType', e.target.value)
+                                            }
+                                            className={`w-full px-3 py-2 text-xs border rounded-lg outline-none font-bold uppercase ${invType === 'aftermarket'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                                                }`}
+                                        >
+                                            <option value="process">🏭 Process Store</option>
+                                            <option value="aftermarket">🛒 After-Market</option>
+                                        </select>
+                                    </div>
+
+                                    <div className="lg:col-span-1">
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
+                                            UOM
+                                        </label>
+                                        <select
+                                            value={item.uom || 'Pcs'}
+                                            onChange={(e) =>
+                                                handleSubItemChange(rowId, 'uom', e.target.value)
+                                            }
+                                            className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg outline-none bg-white font-medium"
+                                        >
+                                            <option value="Pcs">Pcs</option>
+                                            <option value="Kg">Kg</option>
+                                            <option value="Set">Set</option>
+                                            <option value="Box">Box</option>
+                                            <option value="Mtrs">Mtrs</option>
+                                            <option value="Ltrs">Ltrs</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                {/* Row 2: Weight, Stock, Cost & Warehouse Location */}
+                                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-12 gap-3 pt-2 border-t border-slate-100">
+                                    <div className="lg:col-span-2 bg-amber-50/40 p-2.5 rounded-lg border border-amber-200/70">
+                                        <label className="text-[10px] font-bold text-amber-900 uppercase flex items-center gap-1 mb-1">
+                                            <Scale className="w-3 h-3 text-amber-600" />
+                                            Weight / Pc (KG)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            step="0.001"
+                                            min="0"
+                                            value={item.weightPer1000 ?? ''}
+                                            onChange={(e) =>
+                                                handleSubItemChange(rowId, 'weightPer1000', e.target.value ? Number(e.target.value) : '')
+                                            }
+                                            placeholder="e.g. 0.25"
+                                            className="w-full px-2.5 py-1.5 text-sm border border-amber-200 rounded-md outline-none focus:ring-1 focus:ring-amber-500 font-semibold bg-white"
+                                        />
+                                        {Number(item.weightPer1000) > 0 && (
+                                            <div className="text-[10px] text-amber-700 font-medium mt-1">
+                                                = {(Number(item.weightPer1000) * 1000).toFixed(1)} g / pc
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="lg:col-span-2 bg-amber-50/40 p-2.5 rounded-lg border border-amber-200/70">
+                                        <div className="flex items-center justify-between mb-1">
+                                            <label className="text-[10px] font-bold text-amber-900 uppercase">
+                                                Total Wt (KG)
+                                            </label>
+                                            <span className="text-[10px] text-amber-600 font-semibold">Auto ⇄</span>
+                                        </div>
+                                        <div className="relative flex items-center">
                                             <input
                                                 type="number"
                                                 step="0.001"
                                                 min="0"
-                                                value={item.weightPer1000 ?? ''}
+                                                value={item.totalWeightKg ?? ''}
                                                 onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'weightPer1000', e.target.value ? Number(e.target.value) : '')
+                                                    handleSubItemChange(rowId, 'totalWeightKg', e.target.value ? Number(e.target.value) : '')
                                                 }
-                                                placeholder="e.g. 0.25"
-                                                title="Weight of 1 Piece in Kilograms"
-                                                className="w-full px-2.5 py-2 text-xs border border-amber-200 rounded-lg outline-none focus:ring-1 focus:ring-amber-500 font-semibold bg-white"
+                                                placeholder="Total KG"
+                                                className="w-full pl-2.5 pr-8 py-1.5 text-sm border border-amber-200 rounded-md outline-none focus:ring-1 focus:ring-amber-500 font-bold text-amber-900 bg-white"
                                             />
-                                            {Number(item.weightPer1000) > 0 && (
-                                                <div className="text-[10px] text-amber-700 font-medium mt-0.5 text-center">
-                                                    ={(Number(item.weightPer1000) * 1000).toFixed(1)}g / pc
-                                                </div>
-                                            )}
-                                        </td>
-                                        <td className="p-2 bg-amber-50/20 border-r border-amber-100">
-                                            <div className="relative flex items-center">
-                                                <input
-                                                    type="number"
-                                                    step="0.001"
-                                                    min="0"
-                                                    value={item.totalWeightKg ?? ''}
-                                                    onChange={(e) =>
-                                                        handleSubItemChange(rowId, 'totalWeightKg', e.target.value ? Number(e.target.value) : '')
+                                            {onOpenCalc && (
+                                                <button
+                                                    type="button"
+                                                    title="Open Weight ⇄ Pieces Calculator"
+                                                    onClick={() =>
+                                                        onOpenCalc(item, formData, (calcStock, wt1k, totKg) => {
+                                                            handleSubItemChange(rowId, 'weightPer1000', wt1k);
+                                                            handleSubItemChange(rowId, 'totalWeightKg', totKg);
+                                                            handleSubItemChange(rowId, 'stock', calcStock);
+                                                        })
                                                     }
-                                                    placeholder="Total KG"
-                                                    title="Total Weight in Kilograms"
-                                                    className="w-full pl-2.5 pr-7 py-2 text-xs border border-amber-200 rounded-lg outline-none focus:ring-1 focus:ring-amber-500 font-bold text-amber-900 bg-white"
-                                                />
-                                                {onOpenCalc && (
-                                                    <button
-                                                        type="button"
-                                                        title="Open Weight ⇄ Pieces Calculator"
-                                                        onClick={() =>
-                                                            onOpenCalc(item, formData, (calcStock, wt1k, totKg) => {
-                                                                handleSubItemChange(rowId, 'weightPer1000', wt1k);
-                                                                handleSubItemChange(rowId, 'totalWeightKg', totKg);
-                                                                handleSubItemChange(rowId, 'stock', calcStock);
-                                                            })
-                                                        }
-                                                        className="absolute right-1 p-1 text-amber-600 hover:text-amber-800 hover:bg-amber-100 rounded transition-colors"
-                                                    >
-                                                        <Calculator className="w-3.5 h-3.5" />
-                                                    </button>
-                                                )}
+                                                    className="absolute right-1 p-1 text-amber-600 hover:text-amber-800 hover:bg-amber-100 rounded transition-colors"
+                                                >
+                                                    <Calculator className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="lg:col-span-2 p-2.5 rounded-lg border border-indigo-100 bg-indigo-50/30">
+                                        <label className="text-[10px] font-bold text-indigo-800 uppercase block mb-1">
+                                            Stock ({item.uom || 'Pcs'})
+                                        </label>
+                                        <input
+                                            type="number"
+                                            value={item.stock}
+                                            onChange={(e) =>
+                                                handleSubItemChange(rowId, 'stock', Number(e.target.value))
+                                            }
+                                            className="w-full px-2.5 py-1.5 text-sm border border-indigo-200 rounded-md outline-none focus:ring-1 focus:ring-indigo-500 font-black text-indigo-700 bg-white"
+                                        />
+                                    </div>
+
+                                    <div className="lg:col-span-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50/50">
+                                        <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">
+                                            Unit Cost (₹)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            value={item.unitCost}
+                                            onChange={(e) =>
+                                                handleSubItemChange(rowId, 'unitCost', Number(e.target.value))
+                                            }
+                                            className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-md outline-none focus:ring-1 focus:ring-indigo-500 font-bold text-slate-700 bg-white"
+                                        />
+                                        {itemTotalCost > 0 && (
+                                            <div className="text-[10px] text-indigo-600 font-bold mt-1">
+                                                Total: ₹{itemTotalCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                                             </div>
-                                            {Number(item.weightPer1000) > 0 && Number(item.totalWeightKg) > 0 && (
-                                                <div className="text-[10px] text-amber-700 font-medium mt-0.5 text-center">
-                                                    ≈ {Math.round(Number(item.totalWeightKg) / Number(item.weightPer1000))} Pcs
-                                                </div>
-                                            )}
-                                        </td>
-                                        <td className="p-2">
+                                        )}
+                                    </div>
+
+                                    <div className="col-span-2 sm:col-span-4 lg:col-span-4 grid grid-cols-4 gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50/50">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">WH</label>
+                                            <input
+                                                type="text"
+                                                value={item.wh || ''}
+                                                onChange={(e) => handleSubItemChange(rowId, 'wh', e.target.value)}
+                                                placeholder="302"
+                                                className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-md bg-white font-semibold"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Side</label>
+                                            <input
+                                                type="text"
+                                                value={item.side || ''}
+                                                onChange={(e) => handleSubItemChange(rowId, 'side', e.target.value.toUpperCase())}
+                                                placeholder="A"
+                                                className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-md bg-white font-semibold uppercase"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Row</label>
+                                            <input
+                                                type="text"
+                                                value={item.row || ''}
+                                                onChange={(e) => handleSubItemChange(rowId, 'row', e.target.value)}
+                                                placeholder="1"
+                                                className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-md bg-white font-semibold"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Min Qty</label>
                                             <input
                                                 type="number"
-                                                value={item.stock}
-                                                onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'stock', Number(e.target.value))
-                                                }
-                                                className="w-full px-3 py-2 text-sm border rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 font-black text-indigo-700 bg-white"
+                                                min="0"
+                                                value={item.minStockQty ?? 50}
+                                                onChange={(e) => handleSubItemChange(rowId, 'minStockQty', Number(e.target.value))}
+                                                className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-md bg-white font-bold"
                                             />
-                                        </td>
-                                        <td className="p-2">
-                                            <input
-                                                type="number"
-                                                step="0.01"
-                                                value={item.unitCost}
-                                                onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'unitCost', Number(e.target.value))
-                                                }
-                                                className="w-full px-3 py-2 text-sm border rounded-lg outline-none focus:ring-1 focus:ring-indigo-500 font-bold text-slate-700"
-                                            />
-                                            {Number(item.stock) > 0 && Number(item.unitCost) > 0 && (
-                                                <div className="text-[10px] text-indigo-600 font-bold mt-0.5 text-right">
-                                                    Total: ₹{(Number(item.stock) * Number(item.unitCost)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                                                </div>
-                                            )}
-                                        </td>
-                                        <td className="p-3 text-center">
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setFormData(p => ({
-                                                        ...p,
-                                                        subItems: p.subItems.filter(
-                                                            i => i._id !== rowId && i.id !== rowId
-                                                        )
-                                                    }))
-                                                }
-                                                disabled={formData.subItems.length === 1}
-                                                className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg disabled:opacity-50 transition-colors"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
                 </div>
             </div>
         </div>
