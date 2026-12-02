@@ -9,7 +9,13 @@ export default function Login() {
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [installPrompt, setInstallPrompt] = useState(null);
-    const [isInstalled, setIsInstalled] = useState(false);
+    const [isInstalled, setIsInstalled] = useState(() => {
+        if (typeof window === 'undefined') return false;
+        return (
+            window.matchMedia('(display-mode: standalone)').matches ||
+            Boolean(window.navigator.standalone)
+        );
+    });
     const { login } = useAuth();
     const navigate = useNavigate();
 
@@ -18,9 +24,6 @@ export default function Login() {
             e.preventDefault();
             setInstallPrompt(e);
         };
-        if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
-            setIsInstalled(true);
-        }
         window.addEventListener('beforeinstallprompt', handleBeforeInstall);
         return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
     }, []);
@@ -51,11 +54,14 @@ export default function Login() {
     };
 
     return (
-        <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
-            <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8">
+        <div className="min-h-screen bg-[#0b1120] flex items-center justify-center p-4">
+            <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl border border-slate-100 p-7 sm:p-8">
                 <div className="text-center mb-6">
-                    <h1 className="text-3xl font-bold text-slate-800 tracking-tight">Rudra ERP</h1>
-                    <p className="text-slate-500 mt-2">Sign in to your account</p>
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 text-white font-extrabold text-xl flex items-center justify-center mx-auto mb-3 shadow-md shadow-indigo-500/30">
+                        R
+                    </div>
+                    <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Rudra ERP</h1>
+                    <p className="text-slate-500 text-sm font-medium mt-1">Sign in to your manufacturing workspace</p>
                 </div>
 
                 {!isInstalled && (
@@ -81,12 +87,12 @@ export default function Login() {
                     <div>
                         <label className="text-sm font-semibold text-slate-700 block mb-2">Email Address</label>
                         <div className="relative">
-                            <Mail className="w-5 h-5 absolute left-3 top-2.5 text-slate-400" />
+                            <Mail className="w-5 h-5 absolute left-3 top-3 text-slate-400" />
                             <input
                                 type="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
                                 required
                             />
                         </div>
@@ -95,12 +101,12 @@ export default function Login() {
                     <div>
                         <label className="text-sm font-semibold text-slate-700 block mb-2">Password</label>
                         <div className="relative">
-                            <Lock className="w-5 h-5 absolute left-3 top-2.5 text-slate-400" />
+                            <Lock className="w-5 h-5 absolute left-3 top-3 text-slate-400" />
                             <input
                                 type="password"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
-                                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
                                 required
                             />
                         </div>
@@ -109,7 +115,7 @@ export default function Login() {
                     <button
                         type="submit"
                         disabled={isLoading}
-                        className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg transition-colors disabled:opacity-70 cursor-pointer"
+                        className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold rounded-xl shadow-md shadow-indigo-500/25 transition-all disabled:opacity-70 cursor-pointer"
                     >
                         {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Sign In'}
                     </button>
