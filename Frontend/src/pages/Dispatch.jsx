@@ -70,7 +70,7 @@ export default function DispatchModule() {
     const [modalAsm, setModalAsm] = useState(null);
     const [modalForm, setModalForm] = useState({ dispatchCity: '', transportName: '', dispatchedAt: '' });
 
-    const transportSuggestions = useMemo(() => loadTransportSuggestions(), [modalAsm]);
+    const transportSuggestions = useMemo(() => loadTransportSuggestions(), []);
 
     const canEdit =
         hasPermission('dispatch', ACTIONS.EDIT) ||

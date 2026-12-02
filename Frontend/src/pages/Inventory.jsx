@@ -2349,12 +2349,9 @@ function InventoryWeightCalculatorModal({
     initialGroup = null,
     onRowApply = null,
     groups = [],
-    boms = [],
     onSaveItemWeight = null,
     showToast = () => {}
 }) {
-    if (!isOpen) return null;
-
     // 2 Clean Modes: 'kg_to_pcs' (Total KG -> Pieces) and 'pcs_to_kg' (Pieces -> Total KG)
     const [mode, setMode] = useState('kg_to_pcs');
     const [selectedGroupId, setSelectedGroupId] = useState(initialGroup?._id || initialGroup?.groupId || '');
@@ -2494,6 +2491,8 @@ function InventoryWeightCalculatorModal({
         showToast(`Calculated: ${finalPieces} Pcs (${finalKg} KG)`, 'info');
         onClose();
     };
+
+    if (!isOpen) return null;
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">

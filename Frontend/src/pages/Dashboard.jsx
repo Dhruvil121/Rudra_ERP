@@ -29,7 +29,7 @@ const CATEGORY_COLORS = {
     'Other': { bar: 'bg-slate-400', stroke: '#94a3b8' }
 };
 
-function KpiCard({ title, value, subtitle, icon: Icon, gradient, onClick }) {
+function KpiCard({ title, value, subtitle, gradient, onClick, children }) {
     return (
         <div
             onClick={onClick}
@@ -44,7 +44,7 @@ function KpiCard({ title, value, subtitle, icon: Icon, gradient, onClick }) {
                     )}
                 </div>
                 <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${gradient} text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform`}>
-                    <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+                    {children}
                 </div>
             </div>
         </div>
@@ -268,23 +268,22 @@ export default function Dashboard() {
         const useVal = metrics.categoryBreakdown.some((c) => c.value > 0);
         const radius = 42;
         const circumference = 2 * Math.PI * radius;
-        let offset = 0;
-
-        const segments = metrics.categoryBreakdown.slice(0, 6).map((cat) => {
+        const segments = metrics.categoryBreakdown.slice(0, 6).reduce((acc, cat) => {
             const metric = useVal ? cat.value : cat.count;
             const ratio = total > 0 ? metric / total : 0;
             const dash = ratio * circumference;
-            const seg = {
+            const prevOffset = acc.length > 0 ? acc[acc.length - 1]._nextOffset : 0;
+            acc.push({
                 ...cat,
                 pct: Math.round(ratio * 100),
                 stroke: (CATEGORY_COLORS[cat.name] || CATEGORY_COLORS.Other).stroke,
                 bar: (CATEGORY_COLORS[cat.name] || CATEGORY_COLORS.Other).bar,
                 dashArray: `${dash} ${circumference}`,
-                dashOffset: -offset
-            };
-            offset += dash;
-            return seg;
-        });
+                dashOffset: -prevOffset,
+                _nextOffset: prevOffset + dash
+            });
+            return acc;
+        }, []);
 
         return { segments, radius, circumference, useVal };
     }, [metrics.categoryBreakdown]);
@@ -331,50 +330,56 @@ export default function Dashboard() {
                     title="Customers"
                     value={metrics.customerCount}
                     subtitle="Active Parties"
-                    icon={Users}
                     gradient="bg-gradient-to-br from-purple-500 to-indigo-600"
                     onClick={() => navigate('/customers')}
-                />
+                >
+                    <Users className="w-4 h-4 sm:w-5 sm:h-5" />
+                </KpiCard>
                 <KpiCard
                     title="Pending Orders"
                     value={metrics.pendingOrders}
                     subtitle={`${orders.length} Total PIs`}
-                    icon={ShoppingCart}
                     gradient="bg-gradient-to-br from-amber-500 to-orange-600"
                     onClick={() => navigate('/orders')}
-                />
+                >
+                    <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
+                </KpiCard>
                 <KpiCard
                     title="In Production"
                     value={metrics.activeMfg}
                     subtitle="Active Sequences"
-                    icon={Factory}
                     gradient="bg-gradient-to-br from-blue-500 to-cyan-600"
                     onClick={() => navigate('/process')}
-                />
+                >
+                    <Factory className="w-4 h-4 sm:w-5 sm:h-5" />
+                </KpiCard>
                 <KpiCard
                     title="Stock Value"
                     value={formatINR(metrics.valuation)}
                     subtitle={`${inventory.length} Groups`}
-                    icon={IndianRupee}
                     gradient="bg-gradient-to-br from-emerald-500 to-teal-600"
                     onClick={() => navigate('/inventory')}
-                />
+                >
+                    <IndianRupee className="w-4 h-4 sm:w-5 sm:h-5" />
+                </KpiCard>
                 <KpiCard
                     title="Master BOMs"
                     value={metrics.bomCount}
                     subtitle="Product Recipes"
-                    icon={Boxes}
                     gradient="bg-gradient-to-br from-indigo-500 to-blue-700"
                     onClick={() => navigate('/bom')}
-                />
+                >
+                    <Boxes className="w-4 h-4 sm:w-5 sm:h-5" />
+                </KpiCard>
                 <KpiCard
                     title="Low Stock"
                     value={metrics.lowStockCount}
                     subtitle="SKUs ≤ 10 Qty"
-                    icon={AlertTriangle}
                     gradient="bg-gradient-to-br from-rose-500 to-red-600"
                     onClick={() => setActiveTab('lowstock')}
-                />
+                >
+                    <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />
+                </KpiCard>
             </div>
 
             {/* Interactive Graphs Section — Stacks cleanly on <1280px so sidebar never cramps charts */}

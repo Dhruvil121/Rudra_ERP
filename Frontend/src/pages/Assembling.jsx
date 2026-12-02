@@ -129,7 +129,8 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
     const { showToast } = useFeedback();
     const [dispatchModalAsm, setDispatchModalAsm] = useState(null);
     const [dispatchForm, setDispatchForm] = useState({ dispatchCity: '', transportName: '', dispatchedAt: '' });
-    const transportSuggestions = useMemo(() => loadTransportSuggestions(), [dispatchModalAsm]);
+    const [fallbackIso] = useState(() => new Date().toISOString());
+    const transportSuggestions = useMemo(() => loadTransportSuggestions(), []);
 
     const openDispatchModal = (asm) => {
         const linkedOrder = orders.find(o => o._id === asm.orderId);
@@ -645,7 +646,7 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                                 <div>
                                     <span className="font-bold text-indigo-900 block">Dispatch Date & Time (Auto)</span>
                                     <span className="text-[11px] font-bold text-indigo-700">
-                                        {new Date(dispatchForm.dispatchedAt || Date.now()).toLocaleString('en-IN', {
+                                        {new Date(dispatchForm.dispatchedAt || fallbackIso).toLocaleString('en-IN', {
                                             day: '2-digit', month: 'short', year: 'numeric',
                                             hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
                                         })}
@@ -788,6 +789,7 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
         remarks: ''
     });
 
+    const [fallbackIso] = useState(() => new Date().toISOString());
     const transportSuggestions = useMemo(() => loadTransportSuggestions(), []);
 
     // Flatten inventory subItems for live stock lookup
@@ -1273,7 +1275,7 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
                             </label>
                             <div className="w-full px-3 py-2 text-xs font-bold border border-indigo-200 rounded-lg bg-white text-indigo-800 flex items-center justify-between gap-2">
                                 <span>
-                                    {new Date(formData.dispatchedAt || Date.now()).toLocaleString('en-IN', {
+                                    {new Date(formData.dispatchedAt || fallbackIso).toLocaleString('en-IN', {
                                         day: '2-digit', month: 'short', year: 'numeric',
                                         hour: '2-digit', minute: '2-digit', hour12: true
                                     })}
