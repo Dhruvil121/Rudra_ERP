@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import {
     ClipboardList, Factory, Package, Trash2, Archive, Settings,
     X, GripVertical, Loader2, Plus, Pencil, Lock, ShieldAlert, Check, Sparkles,
@@ -253,6 +254,7 @@ const PROCESS_STATUS_STYLES = {
     Pending: 'bg-orange-100 text-orange-700 border-orange-200',
     Approved: 'bg-emerald-100 text-emerald-700 border-emerald-200',
     'In Progress': 'bg-indigo-100 text-indigo-700 border-indigo-200',
+    'Ready for Assembly': 'bg-purple-100 text-purple-700 border-purple-200',
     Dispatched: 'bg-blue-100 text-blue-700 border-blue-200',
 };
 
@@ -577,6 +579,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
 // 2. PROCESS DETAIL (Variant Tabs, BOM Sync, Stock & Party Management)
 // ==========================================
 function ProcessDetail({ order, onBack }) {
+    const navigate = useNavigate();
     const { hasPermission, hasProcessStepPermission, isAdmin } = useAuth();
     const [showProcessModal, setShowProcessModal] = useState(false);
 
@@ -1172,17 +1175,13 @@ function ProcessDetail({ order, onBack }) {
         );
     };
 
-    // Dispatch Order
-    const handleDispatch = async () => {
-        const unconfirmedCount = rejectedUsage
-            .filter((r) => !r.confirmed)
-            .reduce((sum, r) => sum + Number(r.quantity || 0), 0);
-
+    // Send to Assembly
+    const handleSendToAssembly = async () => {
         const isConfirmed = await showConfirm({
-            title: 'Confirm Order Dispatch',
-            message: `Confirm dispatch for Order ${order.piNo}? This will mark the order as Dispatched and permanently deduct ${unconfirmedCount} soft-reserved rejected piece(s) from Inventory.`,
+            title: 'Send Order to Assembly',
+            message: `Send Order ${order.piNo} to Assembling? This will mark the process as Ready for Assembly and open it in the Assembling module.`,
             type: 'info',
-            confirmText: 'Confirm Dispatch'
+            confirmText: 'Send to Assembly'
         });
         if (!isConfirmed) return;
 
@@ -1190,11 +1189,16 @@ function ProcessDetail({ order, onBack }) {
             if (sequence.length > 0) {
                 await persistCurrentSequence(sequence, rejectedUsage);
             }
-            await dispatchMutation.mutateAsync({ orderId: order._id });
-            showToast('Order Dispatched! Soft-reserved rejected pieces permanently deducted from Inventory.', 'success');
-            onBack();
+            await dispatchMutation.mutateAsync({ orderId: order._id, action: 'send_to_assembly' });
+            showToast('Order moved to Assembling!', 'success');
+            navigate('/assembling', {
+                state: {
+                    orderId: order._id,
+                    receivedQty: finalStepOutput > 0 ? finalStepOutput : defaultOrderQty
+                }
+            });
         } catch (e) {
-            showToast(e.message || 'Failed to dispatch', 'error');
+            showToast(e.message || 'Failed to send to assembly', 'error');
         }
     };
 
@@ -1795,12 +1799,12 @@ function ProcessDetail({ order, onBack }) {
                     )}
                     {!isDispatched && canSave && (
                         <button
-                            onClick={handleDispatch}
+                            onClick={handleSendToAssembly}
                             disabled={dispatchMutation.isPending}
-                            className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl shadow-sm flex items-center gap-2 disabled:opacity-50 transition-colors"
+                            className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-sm flex items-center gap-2 disabled:opacity-50 transition-colors"
                         >
-                            {dispatchMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Truck className="w-4 h-4" />}
-                            Confirm Dispatch
+                            {dispatchMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4" />}
+                            Send to Assembly
                         </button>
                     )}
                 </div>

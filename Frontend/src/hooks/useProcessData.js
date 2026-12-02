@@ -55,13 +55,13 @@ export const useSaveProcessSequence = () => {
     });
 };
 
-// Dispatch an order — confirms rejected piece deductions and marks as Dispatched
+// Send an order to Assembling — confirms rejected piece deductions and marks Ready for Assembly
 export const useDispatchOrder = () => {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ orderId }) => {
-            return api.post(`/process-sequence/${orderId}`, { action: 'dispatch' });
+        mutationFn: async ({ orderId, action = 'send_to_assembly' }) => {
+            return api.post(`/process-sequence/${orderId}`, { action });
         },
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ['process-sequence', variables.orderId] });

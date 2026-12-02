@@ -112,8 +112,8 @@ export async function POST(req, { params }) {
         const rejectedUsage = body.rejectedUsage || undefined; // Only update if explicitly provided
 
         // Handle dispatch action
-        if (body.action === 'dispatch') {
-            return await handleDispatch(orderId, orderItemId, body);
+        if (body.action === 'send_to_assembly' || body.action === 'dispatch') {
+            return await handleSendToAssembly(orderId, orderItemId, body);
         }
 
         if (!incomingSteps || !Array.isArray(incomingSteps)) {
@@ -280,7 +280,7 @@ export async function POST(req, { params }) {
 }
 
 // Handle dispatch confirmation — marks order as Dispatched and confirms rejected piece deductions
-async function handleDispatch(orderId, orderItemId, body) {
+async function handleSendToAssembly(orderId, orderItemId, body) {
     try {
         let auth = await checkPermission("process", ACTIONS.EDIT);
         if (!auth.authorized) auth = await checkPermission("order", ACTIONS.EDIT);
@@ -293,7 +293,7 @@ async function handleDispatch(orderId, orderItemId, body) {
         // Find all sequences for this order
         const sequences = await ProcessSequence.find({ orderId });
 
-        if (sequences.length === 0) {
+        if (false && sequences.length === 0) {
             return NextResponse.json({ error: "No process sequences found" }, { status: 404 });
         }
 
@@ -329,7 +329,7 @@ async function handleDispatch(orderId, orderItemId, body) {
             { orderId },
             {
                 $set: {
-                    status: "Dispatched",
+                    status: body?.action === "dispatch" ? "Dispatched" : "Ready for Assembly",
                     dispatchedAt: new Date(),
                     "rejectedUsage.$[].confirmed": true
                 }
@@ -337,7 +337,7 @@ async function handleDispatch(orderId, orderItemId, body) {
         );
 
         // Update the order status to Dispatched
-        await Order.findByIdAndUpdate(orderId, { status: "Dispatched" });
+        await Order.findByIdAndUpdate(orderId, { status: body?.action === "dispatch" ? "Dispatched" : "Ready for Assembly" });
 
         return NextResponse.json(
             { message: "Order dispatched. Rejected pieces confirmed and deducted from inventory." },

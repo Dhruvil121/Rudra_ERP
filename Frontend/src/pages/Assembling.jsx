@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
     Layers, Search, Plus, ArrowLeft, Check, X, Package,
     Factory, Archive, Loader2, ArrowRight, CheckCircle2, ClipboardList
@@ -12,14 +13,27 @@ import { useInventory } from '../hooks/useInventoryData';
 import { useFeedback } from '../context/FeedbackContext';
 
 export default function AssemblingModule() {
+    const location = useLocation();
     const [view, setView] = useState('list'); // 'list' | 'form'
     const [preselectedOrder, setPreselectedOrder] = useState(null);
+    const [initialReceivedOverride, setInitialReceivedOverride] = useState(null);
 
     const { data: assemblies = [], isLoading: asmLoading } = useAssemblies();
     const { data: orders = [], isLoading: ordLoading } = useOrders();
     const { data: boms = [] } = useBOMs();
     const { data: inventory = [] } = useInventory();
     const confirmMutation = useConfirmAssembly();
+
+    useEffect(() => {
+        if (location.state?.orderId && orders.length > 0) {
+            const found = orders.find(o => o._id === location.state.orderId);
+            if (found) {
+                setPreselectedOrder(found);
+                setInitialReceivedOverride(location.state.receivedQty || null);
+                setView('form');
+            }
+        }
+    }, [location.state, orders]);
 
     const handleOpenForm = (order = null) => {
         setPreselectedOrder(order);
@@ -47,11 +61,13 @@ export default function AssemblingModule() {
             ) : (
                 <AssemblingForm
                     initialOrder={preselectedOrder}
+                    initialReceivedOverride={initialReceivedOverride}
                     orders={orders}
                     boms={boms}
                     inventory={inventory}
                     onBack={() => {
                         setPreselectedOrder(null);
+                        setInitialReceivedOverride(null);
                         setView('list');
                     }}
                     onSubmit={confirmMutation.mutateAsync}
@@ -463,11 +479,13 @@ function AssemblingList({ assemblies, orders, onOpenForm }) {
 // ==========================================
 // 2. ASSEMBLY EXECUTION FORM (Synced with Split-BOM & Inventory)
 // ==========================================
-function AssemblingForm({ initialOrder, orders, boms, inventory, onBack, onSubmit, isSubmitting }) {
+function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, inventory, onBack, onSubmit, isSubmitting }) {
     const { showToast } = useFeedback();
 
     const initialCode = initialOrder?.items?.[0]?.rudraCode || '';
-    const initialQty = initialOrder
+    const initialQty = initialReceivedOverride
+        ? Number(initialReceivedOverride)
+        : initialOrder
         ? (initialOrder.items || []).reduce((acc, i) => acc + Number(i.qty || 0), 0)
         : 10;
 
