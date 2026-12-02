@@ -292,8 +292,8 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                                 : 'text-slate-500 hover:text-slate-700'
                             }`}
                     >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        History ({filteredHistory.length})
+                        <Truck className="w-3.5 h-3.5" />
+                        Assembly & Dispatch ({filteredHistory.length})
                     </button>
                 </div>
             </div>
@@ -814,8 +814,8 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
         }));
     };
 
-    const handleConfirm = async (e) => {
-        e.preventDefault();
+    const handleConfirm = async (e, forceDispatch = false) => {
+        e?.preventDefault();
         if (!formData.finishedItemCode.trim()) {
             showToast('Please select or enter a Final Product Code (Rudra Code)', 'warning');
             return;
@@ -825,13 +825,15 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
             return;
         }
 
-        if (formData.dispatchNow && formData.transportName) {
+        const shouldDispatch = forceDispatch || formData.dispatchNow;
+        if (shouldDispatch && formData.transportName) {
             saveTransportSuggestion(formData.transportName);
         }
 
         try {
             await onSubmit({
                 ...formData,
+                dispatchNow: shouldDispatch,
                 receivedQty: Number(formData.receivedQty) || Number(formData.assembledSets) || 0,
                 rejectedQty: Number(formData.rejectedQty) || 0,
                 productName: matchedBOM?.productName || formData.finishedItemCode,
@@ -844,7 +846,7 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
                 ]
             });
             showToast(
-                formData.dispatchNow
+                shouldDispatch
                     ? `Assembled & Dispatched ${formData.assembledSets} Sets (${totalBoxes} Boxes, ${totalCartons} Cartons) to ${formData.dispatchCity || 'destination'}!`
                     : `Assembly confirmed! Added ${formData.assembledSets} Sets (${totalBoxes} Boxes) of ${formData.finishedItemCode} and synced Inventory.`,
                 'success'
@@ -880,11 +882,20 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
                     <button
                         type="button"
                         disabled={isSubmitting}
-                        onClick={handleConfirm}
-                        className="flex items-center gap-1.5 px-5 py-2 bg-indigo-600 text-white text-sm font-bold rounded-lg hover:bg-indigo-700 shadow-sm disabled:opacity-50"
+                        onClick={(e) => handleConfirm(e, false)}
+                        className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white text-sm font-bold rounded-lg hover:bg-indigo-700 shadow-sm disabled:opacity-50"
                     >
                         {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                        Confirm Assembly & Sync Stock
+                        Confirm Assembly
+                    </button>
+                    <button
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={(e) => handleConfirm(e, true)}
+                        className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-sm font-bold rounded-lg hover:bg-emerald-700 shadow-sm disabled:opacity-50"
+                    >
+                        {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Truck className="w-4 h-4" />}
+                        Confirm & Dispatch
                     </button>
                 </div>
             </div>
@@ -1155,62 +1166,6 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
                                 className="w-full px-3 py-2 text-xs font-semibold border border-indigo-200 rounded-lg bg-white outline-none"
                             />
                         </div>
-                    </div>
-                </div>
-
-                {/* Component Stock Source Radio Selector */}
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                    <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
-                        Select In-House Component Stock Source
-                    </h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <label
-                            className={`flex items-center gap-3 p-3.5 bg-white border-2 rounded-xl cursor-pointer transition-all ${formData.stockSource === 'buffing'
-                                    ? 'border-blue-500 bg-blue-50/30 shadow-sm'
-                                    : 'border-slate-200 hover:border-slate-300'
-                                }`}
-                        >
-                            <input
-                                type="radio"
-                                name="stockSource"
-                                value="buffing"
-                                checked={formData.stockSource === 'buffing'}
-                                onChange={(e) => setFormData(p => ({ ...p, stockSource: e.target.value }))}
-                                className="w-4 h-4 text-blue-600 focus:ring-blue-500"
-                            />
-                            <div>
-                                <span className="font-bold text-sm text-slate-800 block">
-                                    Old Stock As Through Buffing (Process WIP)
-                                </span>
-                                <span className="text-xs text-slate-500">
-                                    Uses semi-finished parts coming directly from the Process Flow (Turning / Buffing / Plating)
-                                </span>
-                            </div>
-                        </label>
-
-                        <label
-                            className={`flex items-center gap-3 p-3.5 bg-white border-2 rounded-xl cursor-pointer transition-all ${formData.stockSource === 'inventory'
-                                    ? 'border-indigo-500 bg-indigo-50/30 shadow-sm'
-                                    : 'border-slate-200 hover:border-slate-300'
-                                }`}
-                        >
-                            <input
-                                type="radio"
-                                name="stockSource"
-                                value="inventory"
-                                checked={formData.stockSource === 'inventory'}
-                                onChange={(e) => setFormData(p => ({ ...p, stockSource: e.target.value }))}
-                                className="w-4 h-4 text-indigo-600 focus:ring-indigo-500"
-                            />
-                            <div>
-                                <span className="font-bold text-sm text-slate-800 block">
-                                    Old Stock As Inventory (Semi-Finished / Finished Goods)
-                                </span>
-                                <span className="text-xs text-slate-500">
-                                    Deducts both In-House Sub-Parts and After-Market items directly from Master Inventory
-                                </span>
-                            </div>
-                        </label>
                     </div>
                 </div>
             </div>
