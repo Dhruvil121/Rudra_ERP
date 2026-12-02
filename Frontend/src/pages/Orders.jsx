@@ -423,63 +423,11 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
     const shortageItems = bomData?.shortageItems || [];
     const hasShortage = bomData?.hasShortage || false;
 
-    // Live stock audit for active order form
-    const liveStockAudit = useMemo(() => {
-        const materialReqs = {};
-
-        (formData.items || []).forEach(item => {
-            if (!item.rudraCode || !item.qty) return;
-            const bom = boms.find(b => b.finishedItemCode?.toUpperCase() === item.rudraCode?.toUpperCase());
-            if (!bom) return;
-            const orderQty = Number(item.qty) || 0;
-
-            (bom.components || []).forEach(comp => {
-                const name = comp.fieldName || 'Fitting Item';
-                if (!materialReqs[name]) {
-                    materialReqs[name] = { name, reqQty: 0, type: 'Fitting Kit', unit: comp.unit || 'Pcs' };
-                }
-                materialReqs[name].reqQty += (Number(comp.quantity) || 1) * orderQty;
-            });
-
-            (bom.packaging || []).forEach(pack => {
-                const name = pack.fieldName || 'Packaging Item';
-                if (!materialReqs[name]) {
-                    materialReqs[name] = { name, reqQty: 0, type: 'Packaging', unit: pack.unit || 'Pcs' };
-                }
-                materialReqs[name].reqQty += (Number(pack.quantity) || 1) * orderQty;
-            });
-        });
-
-        const shortages = [];
-        Object.values(materialReqs).forEach(mat => {
-            let stock = 0;
-            inventory.forEach(g => {
-                (g.subItems || []).forEach(sub => {
-                    if (sub.name?.toLowerCase() === mat.name?.toLowerCase() || sub.itemCode?.toLowerCase() === mat.name?.toLowerCase()) {
-                        stock += Number(sub.stock || 0);
-                    }
-                });
-            });
-            if (stock < mat.reqQty) {
-                shortages.push({
-                    name: mat.name,
-                    type: mat.type,
-                    unit: mat.unit,
-                    reqQty: mat.reqQty,
-                    stock,
-                    shortfall: mat.reqQty - stock
-                });
-            }
-        });
-
-        return { shortages, hasShortage: shortages.length > 0 };
-    }, [formData.items, boms, inventory]);
-
     return (
         <div className="space-y-4 max-w-6xl mx-auto pb-12">
-            {/* Live BOM Stock Warning in Order Form */}
-            {liveStockAudit.hasShortage && (
-                <div className="bg-red-50 border-2 border-red-300 rounded-xl p-4 shadow-sm animate-fade-in">
+            {/* Live BOM Stock Warning in Order Detail */}
+            {hasShortage && shortageItems.length > 0 && (
+                <div className="no-print bg-red-50 border-2 border-red-300 rounded-xl p-4 shadow-sm animate-fade-in">
                     <div className="flex items-start gap-3">
                         <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                         <div className="flex-1">
@@ -488,19 +436,18 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
                                     ⚠️ LIVE INVENTORY SHORTAGE WARNING FOR THIS ORDER
                                 </span>
                                 <span className="px-2 py-0.5 bg-red-200 text-red-900 rounded font-black text-[10px]">
-                                    {liveStockAudit.shortages.length} Shortages
+                                    {shortageItems.length} Shortages
                                 </span>
                             </div>
                             <p className="text-xs text-red-700 font-medium mt-0.5">
                                 Ordered quantities require materials that exceed current inventory stock:
                             </p>
                             <div className="mt-2.5 flex flex-wrap gap-2">
-                                {liveStockAudit.shortages.map((sh, idx) => (
+                                {shortageItems.map((sh, idx) => (
                                     <div key={idx} className="bg-white border border-red-200 px-3 py-1.5 rounded-lg text-xs shadow-xs">
-                                        <span className="font-bold text-slate-800">{sh.name}</span>
-                                        <span className="text-slate-400 text-[10px] ml-1">({sh.type})</span>
+                                        <span className="font-bold text-slate-800">{sh.materialName || sh.name}</span>
                                         <div className="text-[11px] text-red-700 font-extrabold mt-0.5">
-                                            Short: -{sh.shortfall} {sh.unit} (Stock: {sh.stock} / Req: {sh.reqQty})
+                                            Short: -{sh.shortfall} {sh.unit || 'Pcs'} (Stock: {sh.availableStock ?? sh.stock ?? 0} / Req: {sh.requiredQuantity ?? sh.reqQty ?? 0})
                                         </div>
                                     </div>
                                 ))}
