@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
     ClipboardList, Factory, Package, Trash2, Archive, Settings,
-    X, GripVertical, Loader2, Plus, Pencil, Lock, ShieldAlert, Check, Sparkles,
+    X, GripVertical, Loader2, Plus, Pencil, Lock, ShieldAlert, Check,
     AlertTriangle, Truck, RotateCcw, Search, UserCheck, UserPlus, Building2,
     Phone, MapPin, Boxes, BookmarkPlus, Layers, ArrowRight, CheckCircle2,
     ChevronDown, RefreshCw, Hash, Tag, PlusCircle, Scale, Printer
@@ -1543,7 +1543,7 @@ function ProcessDetail({ order, onBack }) {
                             onClick={handleSyncFromBOM}
                             className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 shadow-sm transition-colors"
                         >
-                            <Sparkles className="w-3.5 h-3.5" /> Auto-Create Steps for This {activeVariant ? 'Size / Batch' : 'Order'}
+                            <Layers className="w-3.5 h-3.5" /> Auto-Create Steps for This {activeVariant ? 'Size / Batch' : 'Order'}
                         </button>
                     )}
                 </div>

@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import {
     Search, Plus, Edit2, Trash2, ArrowLeft, Package,
     Loader2, IndianRupee, Factory, ShoppingBag, RotateCcw, Layers,
-    Scale, Calculator, ArrowRight, Check, X, Sparkles, RefreshCw, FileSpreadsheet, AlertTriangle, Boxes, Printer
+    Scale, Calculator, ArrowRight, Check, X, RefreshCw, FileSpreadsheet, AlertTriangle, Boxes, Printer
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS } from '../context/AuthContext';
@@ -731,13 +731,13 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             {viewMode === 'excel' && (
                 <div className="space-y-4">
                     {/* Fast Inline Add Item (No Group Required!) */}
-                    <div className="bg-gradient-to-r from-indigo-50/80 via-blue-50/60 to-slate-50 p-4 rounded-xl border border-indigo-200 shadow-xs">
+                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 shadow-xs">
                         <div className="flex items-center justify-between mb-2">
-                            <span className="text-xs font-black text-indigo-900 uppercase tracking-wide flex items-center gap-1.5">
-                                <Sparkles className="w-4 h-4 text-amber-500" />
+                            <span className="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+                                <Plus className="w-4 h-4 text-slate-700" />
                                 Direct Item Quick-Add
                             </span>
-                            <span className="text-[11px] text-indigo-700 font-semibold">
+                            <span className="text-[11px] text-slate-500 font-medium">
                                 Automatically assigns to Common Inventory Store
                             </span>
                         </div>
@@ -2600,7 +2600,7 @@ function InventoryWeightCalculatorModal({
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
                         <div className="flex items-center justify-between mb-2">
                             <span className="text-[11px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                                <Scale className="w-3.5 h-3.5 text-slate-600" />
                                 Quick Hardware Standard Presets (1k Pcs Weight)
                             </span>
                             <button

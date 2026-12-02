@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import {
     Search, Plus, Edit2, Trash2, ArrowLeft, Check, X, FileJson,
-    Loader2, Factory, Package, ArrowRight, Boxes, Sparkles, Layers,
+    Loader2, Factory, Package, ArrowRight, Boxes, Layers,
     DollarSign, AlertCircle, Printer
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
@@ -1353,7 +1353,7 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                         <div className="px-6 py-4 bg-slate-900 text-white flex justify-between items-center">
                             <div>
                                 <h3 className="font-bold text-base flex items-center gap-2">
-                                    <Sparkles className="w-4 h-4 text-amber-400" />
+                                    <Package className="w-4 h-4 text-slate-300" />
                                     {quickModal.targetType === 'finishedCode'
                                         ? 'Register Finished Product'
                                         : quickModal.targetType === 'packaging'

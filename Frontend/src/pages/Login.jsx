@@ -54,13 +54,19 @@ export default function Login() {
     };
 
     return (
-        <div className="min-h-screen bg-[#0b1120] flex items-center justify-center p-4">
-            <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl border border-slate-100 p-7 sm:p-8">
+        <div
+            className="min-h-screen bg-[#edf1f7] flex items-center justify-center p-4"
+            style={{
+                backgroundImage:
+                    'radial-gradient(circle at 20% 20%, rgba(148, 163, 184, 0.25), transparent 45%), radial-gradient(circle at 80% 80%, rgba(191, 219, 254, 0.30), transparent 45%)'
+            }}
+        >
+            <div className="max-w-md w-full bg-white/80 backdrop-blur-2xl rounded-3xl shadow-xl border border-white ring-1 ring-slate-900/[0.06] p-7 sm:p-8">
                 <div className="text-center mb-6">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 text-white font-extrabold text-xl flex items-center justify-center mx-auto mb-3 shadow-md shadow-indigo-500/30">
+                    <div className="w-11 h-11 rounded-2xl bg-slate-900 text-white font-bold text-lg flex items-center justify-center mx-auto mb-3 shadow-sm">
                         R
                     </div>
-                    <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Rudra ERP</h1>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Rudra ERP</h1>
                     <p className="text-slate-500 text-sm font-medium mt-1">Sign in to your manufacturing workspace</p>
                 </div>
 
@@ -69,10 +75,10 @@ export default function Login() {
                         <button
                             type="button"
                             onClick={handleInstall}
-                            className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold transition-all shadow-xs"
+                            className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-slate-100 hover:bg-slate-200/70 text-slate-800 border border-slate-200 rounded-xl text-xs font-semibold transition-all"
                         >
-                            <Download className="w-4 h-4 text-indigo-600" />
-                            📲 Install Rudra ERP App on this Device
+                            <Download className="w-3.5 h-3.5 text-slate-700" strokeWidth={1.75} />
+                            Install Rudra ERP App on this Device
                         </button>
                     </div>
                 )}
@@ -87,12 +93,12 @@ export default function Login() {
                     <div>
                         <label className="text-sm font-semibold text-slate-700 block mb-2">Email Address</label>
                         <div className="relative">
-                            <Mail className="w-5 h-5 absolute left-3 top-3 text-slate-400" />
+                            <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" strokeWidth={1.75} />
                             <input
                                 type="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+                                className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 transition-all"
                                 required
                             />
                         </div>
@@ -101,12 +107,12 @@ export default function Login() {
                     <div>
                         <label className="text-sm font-semibold text-slate-700 block mb-2">Password</label>
                         <div className="relative">
-                            <Lock className="w-5 h-5 absolute left-3 top-3 text-slate-400" />
+                            <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" strokeWidth={1.75} />
                             <input
                                 type="password"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
-                                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+                                className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 transition-all"
                                 required
                             />
                         </div>
@@ -115,7 +121,7 @@ export default function Login() {
                     <button
                         type="submit"
                         disabled={isLoading}
-                        className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold rounded-xl shadow-md shadow-indigo-500/25 transition-all disabled:opacity-70 cursor-pointer"
+                        className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-sm transition-all disabled:opacity-70 cursor-pointer"
                     >
                         {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Sign In'}
                     </button>

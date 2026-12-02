@@ -23,7 +23,6 @@ import {
     Search,
     ShieldAlert,
     SlidersHorizontal,
-    Sparkles,
     Trash2,
     Truck,
     Users,
@@ -991,8 +990,8 @@ export default function ReportsModule() {
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div>
                         <div className="flex items-center gap-2.5 flex-wrap">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-xs font-bold">
-                                <Sparkles size={13} />
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">
+                                <SlidersHorizontal size={13} />
                                 Generic Report Studio
                             </span>
                             <span className="text-xs font-medium text-slate-400">
@@ -1034,7 +1033,7 @@ export default function ReportsModule() {
                                 type="button"
                                 onClick={handleExportCSV}
                                 disabled={processedRows.length === 0}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-50"
                             >
                                 <Download size={15} />
                                 Export Excel (CSV)
@@ -1244,14 +1243,14 @@ export default function ReportsModule() {
                                 onClick={() => switchReportDataset(schema.key)}
                                 className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                                     isActive
-                                        ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
-                                        : 'bg-slate-50/70 border-slate-200/80 text-slate-700 hover:bg-white hover:border-indigo-300'
+                                        ? 'bg-slate-900 border-slate-900 text-white shadow-sm'
+                                        : 'bg-slate-50/70 border-slate-200/80 text-slate-700 hover:bg-white hover:border-slate-300'
                                 }`}
                             >
                                 <div className="flex items-center gap-2 min-w-0">
                                     <Icon
                                         size={15}
-                                        className={isActive ? 'text-indigo-100 shrink-0' : 'text-indigo-600 shrink-0'}
+                                        className={isActive ? 'text-slate-200 shrink-0' : 'text-slate-600 shrink-0'}
                                     />
                                     <span className="text-xs font-bold truncate">{schema.label}</span>
                                 </div>
@@ -1281,9 +1280,9 @@ export default function ReportsModule() {
                                 type="button"
                                 title={bp.subtitle}
                                 onClick={() => applyBlueprint(bp)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-xs font-semibold text-slate-700 hover:text-indigo-700 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 hover:border-slate-300 text-xs font-semibold text-slate-700 hover:text-slate-950 transition-colors cursor-pointer"
                             >
-                                <Sparkles size={12} className="text-indigo-500" />
+                                <FileSpreadsheet size={12} className="text-slate-500" />
                                 {bp.title}
                             </button>
                         ))}
@@ -1396,7 +1395,7 @@ export default function ReportsModule() {
                             onClick={() => setShowAdvancedBuilder((v) => !v)}
                             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
                                 customRule.enabled || showAdvancedBuilder
-                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    ? 'bg-slate-900 text-white border-slate-900'
                                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                             }`}
                         >
