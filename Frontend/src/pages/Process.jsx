@@ -308,7 +308,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
     return (
         <div className="space-y-4 max-w-7xl mx-auto pb-12">
             {/* Page Header */}
-            <div className="flex flex-wrap justify-between items-center gap-4 pb-4 border-b border-slate-200">
+            <div className="no-print flex flex-wrap justify-between items-center gap-4 pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-3">
                     <div className="p-3 bg-blue-100 text-blue-600 rounded-xl">
                         <ClipboardList className="w-6 h-6" />
@@ -320,10 +320,17 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                         </p>
                     </div>
                 </div>
+                <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-lg hover:bg-slate-50 shadow-xs"
+                >
+                    <Printer className="w-4 h-4 text-slate-500" /> Print List
+                </button>
             </div>
 
             {/* Feature A: Status Filter Tabs */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <div className="no-print flex items-center gap-2 overflow-x-auto pb-1">
                 <button
                     type="button"
                     onClick={() => setStatusTab("all")}
@@ -398,7 +405,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                     <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
                 </div>
             ) : (
-                <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-xs">
+                <div className="no-print bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-xs">
                     {/* Mobile Cards View (lg:hidden) */}
                     <div className="block lg:hidden divide-y divide-slate-100">
                         {filteredOrders.map((order) => {
@@ -571,6 +578,51 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                     </div>
                 </div>
             )}
+
+            {/* Print-Only Process Orders Register */}
+            <div className="print-only p-4">
+                <div className="flex justify-between items-start border-b-2 border-slate-800 pb-3 mb-4">
+                    <div>
+                        <h1 className="text-xl font-black text-slate-900">Rudra Enterprise — Process Orders List</h1>
+                        <p className="text-xs text-slate-600">
+                            Tab: {statusTab.toUpperCase()} • Printed on {new Date().toLocaleString('en-IN')}
+                        </p>
+                    </div>
+                    <div className="text-xs font-bold text-slate-800">Orders: {filteredOrders.length}</div>
+                </div>
+                <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                        <tr className="bg-slate-100 font-bold uppercase text-slate-700">
+                            <th className="p-2 border border-slate-300">#</th>
+                            <th className="p-2 border border-slate-300">PI No.</th>
+                            <th className="p-2 border border-slate-300">Client & Brand</th>
+                            <th className="p-2 border border-slate-300">Products & Size Variants</th>
+                            <th className="p-2 border border-slate-300 text-center">Urgent / Normal</th>
+                            <th className="p-2 border border-slate-300">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {filteredOrders.map((order, idx) => {
+                            const urgentQty = (order.items || []).filter(i => i.priority === 'urgent').reduce((a, i) => a + Number(i.qty || 0), 0);
+                            const normalQty = (order.items || []).filter(i => i.priority !== 'urgent').reduce((a, i) => a + Number(i.qty || 0), 0);
+                            return (
+                                <tr key={order._id || idx}>
+                                    <td className="p-2 border border-slate-300">{idx + 1}</td>
+                                    <td className="p-2 border border-slate-300 font-bold">{order.piNo}</td>
+                                    <td className="p-2 border border-slate-300">{order.name}{order.brandName ? ` (${order.brandName})` : ''}</td>
+                                    <td className="p-2 border border-slate-300">
+                                        {(order.items || []).map(i => `${i.rudraCode}${i.size ? ` (${i.size}: ${i.qty})` : ` (${i.qty})`}`).join(', ') || '-'}
+                                    </td>
+                                    <td className="p-2 border border-slate-300 text-center">
+                                        {urgentQty > 0 ? `${urgentQty} Urgent` : ''}{urgentQty > 0 && normalQty > 0 ? ' / ' : ''}{normalQty > 0 ? `${normalQty} Normal` : ''}
+                                    </td>
+                                    <td className="p-2 border border-slate-300">{order.status || 'Pending'}</td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
         </div>
     );
 }

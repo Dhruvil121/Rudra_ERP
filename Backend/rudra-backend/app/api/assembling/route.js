@@ -9,6 +9,8 @@ import { checkPermission, ACTIONS } from "../../../lib/auth";
 export async function GET() {
     try {
         let auth = await checkPermission("assembling", ACTIONS.VIEW);
+        if (!auth.authorized) auth = await checkPermission("dispatch", ACTIONS.VIEW);
+        if (!auth.authorized) auth = await checkPermission("order", ACTIONS.VIEW);
         if (!auth.authorized) auth = await checkPermission("process", ACTIONS.VIEW);
         if (!auth.authorized) auth = await checkPermission("inventory", ACTIONS.VIEW);
         if (!auth.authorized) {
@@ -57,6 +59,7 @@ export async function POST(req) {
             dispatchCity = "",
             transportName = "",
             trackingNo = "",
+            dispatchedAt,
             stockSource = "buffing",
             inHouseConsumed = [],
             afterMarketConsumed = [],
@@ -254,7 +257,7 @@ export async function POST(req) {
             dispatchCity,
             transportName,
             trackingNo,
-            dispatchedAt: dispatchNow ? new Date() : undefined,
+            dispatchedAt: dispatchNow ? (dispatchedAt ? new Date(dispatchedAt) : new Date()) : undefined,
             stockSource,
             inHouseConsumed,
             afterMarketConsumed,
@@ -272,21 +275,31 @@ export async function POST(req) {
     }
 }
 
-// PATCH: Dispatch an existing Completed Assembly batch with City & Transport
+// PATCH: Dispatch an existing Completed Assembly batch or update Dispatch City & Transport
 export async function PATCH(req) {
     try {
-        let auth = await checkPermission("assembling", ACTIONS.EDIT);
+        let auth = await checkPermission("dispatch", ACTIONS.EDIT);
+        if (!auth.authorized) auth = await checkPermission("assembling", ACTIONS.EDIT);
         if (!auth.authorized) auth = await checkPermission("order", ACTIONS.EDIT);
         if (!auth.authorized) {
             return NextResponse.json({ error: auth.error }, { status: auth.status });
         }
 
         await dbConnect();
-        const { assemblyId, dispatchCity = "", transportName = "", trackingNo = "" } = await req.json();
+        const { assemblyId, dispatchCity = "", transportName = "", trackingNo = "", dispatchedAt } = await req.json();
 
         if (!assemblyId) {
             return NextResponse.json({ error: "Assembly ID is required" }, { status: 400 });
         }
+
+        const existing = await Assembly.findById(assemblyId);
+        if (!existing) {
+            return NextResponse.json({ error: "Assembly record not found" }, { status: 404 });
+        }
+
+        const resolvedDispatchedAt = existing.dispatchedAt
+            ? existing.dispatchedAt
+            : (dispatchedAt ? new Date(dispatchedAt) : new Date());
 
         const updated = await Assembly.findByIdAndUpdate(
             assemblyId,
@@ -296,15 +309,11 @@ export async function PATCH(req) {
                     dispatchCity,
                     transportName,
                     trackingNo,
-                    dispatchedAt: new Date()
+                    dispatchedAt: resolvedDispatchedAt
                 }
             },
             { new: true }
         );
-
-        if (!updated) {
-            return NextResponse.json({ error: "Assembly record not found" }, { status: 404 });
-        }
 
         if (updated.orderId) {
             await Order.findByIdAndUpdate(updated.orderId, {

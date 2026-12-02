@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Search, Plus, Edit2, Trash2, ArrowLeft, Building2, Check, X, Loader2 } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, ArrowLeft, Building2, Check, X, Loader2, Printer } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS } from '../context/AuthContext';
 import { useCustomerList, useCreateCustomer, useUpdateCustomer, useDeleteCustomer } from '../hooks/useCustomerData';
@@ -47,24 +47,33 @@ function CustomerList({ onNavigate }) {
 
     return (
         <div className="space-y-4 w-full max-w-full min-w-0">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
+            <div className="no-print flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
                 <div>
                     <h1 className="text-xl font-bold text-slate-800">Customers (Party Master)</h1>
                     <p className="text-sm text-slate-500">
                         Code-Based Customer Master <span className="text-slate-400 ml-1">{filteredCustomers.length} active</span>
                     </p>
                 </div>
-                <PermissionGuard module="customer" action={ACTIONS.ADD}>
+                <div className="no-print flex items-center gap-2 self-start sm:self-auto">
                     <button
-                        onClick={() => onNavigate('form')}
-                        className="flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 text-white text-sm font-semibold rounded-md hover:bg-slate-700 transition-colors self-start sm:self-auto"
+                        type="button"
+                        onClick={() => window.print()}
+                        className="flex items-center justify-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-md hover:bg-slate-50 transition-colors"
                     >
-                        <Plus className="w-4 h-4" /> New Customer
+                        <Printer className="w-4 h-4 text-slate-500" /> Print List
                     </button>
-                </PermissionGuard>
+                    <PermissionGuard module="customer" action={ACTIONS.ADD}>
+                        <button
+                            onClick={() => onNavigate('form')}
+                            className="flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 text-white text-sm font-semibold rounded-md hover:bg-slate-700 transition-colors"
+                        >
+                            <Plus className="w-4 h-4" /> New Customer
+                        </button>
+                    </PermissionGuard>
+                </div>
             </div>
 
-            <div className="flex justify-between items-center bg-white p-3 rounded-md shadow-sm border border-slate-100 w-full">
+            <div className="no-print flex justify-between items-center bg-white p-3 rounded-md shadow-sm border border-slate-100 w-full">
                 <div className="flex items-center gap-4 flex-1 w-full">
                     <div className="relative w-full sm:w-80">
                         <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
@@ -92,7 +101,7 @@ function CustomerList({ onNavigate }) {
             )}
 
             {!isLoading && !isError && (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
+                <div className="no-print grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
                     {filteredCustomers.map(customer => (
                         <div
                             key={customer._id}
@@ -154,6 +163,43 @@ function CustomerList({ onNavigate }) {
                     )}
                 </div>
             )}
+
+            {/* Print-Only Customer Directory */}
+            <div className="print-only p-4">
+                <div className="flex justify-between items-start border-b-2 border-slate-800 pb-3 mb-4">
+                    <div>
+                        <h1 className="text-xl font-black text-slate-900">Rudra Enterprise — Customer Directory</h1>
+                        <p className="text-xs text-slate-600">Printed on {new Date().toLocaleString('en-IN')}</p>
+                    </div>
+                    <div className="text-xs font-bold text-slate-800">Total Customers: {filteredCustomers.length}</div>
+                </div>
+                <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr className="bg-slate-100 font-bold uppercase text-slate-700">
+                            <th className="p-2 border border-slate-300">#</th>
+                            <th className="p-2 border border-slate-300">Party Code</th>
+                            <th className="p-2 border border-slate-300">Firm / Customer Name</th>
+                            <th className="p-2 border border-slate-300">Brand</th>
+                            <th className="p-2 border border-slate-300">Mobile No.</th>
+                            <th className="p-2 border border-slate-300">City / State</th>
+                            <th className="p-2 border border-slate-300">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {filteredCustomers.map((c, idx) => (
+                            <tr key={c._id || idx}>
+                                <td className="p-2 border border-slate-300">{idx + 1}</td>
+                                <td className="p-2 border border-slate-300 font-bold">{c.partyCode || '-'}</td>
+                                <td className="p-2 border border-slate-300 font-semibold">{c.firmName || c.personalName || '-'}</td>
+                                <td className="p-2 border border-slate-300">{c.brandName || '-'}</td>
+                                <td className="p-2 border border-slate-300">{c.mobileNo || '-'}</td>
+                                <td className="p-2 border border-slate-300">{c.city || c.state || '-'}</td>
+                                <td className="p-2 border border-slate-300">{c.status || 'Active'}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
         </div>
     );
 }

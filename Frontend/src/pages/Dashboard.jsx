@@ -1,455 +1,823 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-    Users, ShoppingCart, Package, Activity, Loader2, ArrowRight,
-    LayoutDashboard, FileJson, AlertTriangle, IndianRupee, RefreshCw, Search
+    Users, ShoppingCart, Factory, IndianRupee, Boxes, AlertTriangle,
+    Search, ArrowUpRight, Package, Truck, Printer, Layers, TrendingUp,
+    PieChart, CheckCircle2, Clock, Plus
 } from 'lucide-react';
 import { useDashboard } from '../hooks/useDashboardData';
 import { useOrders } from '../hooks/useOrderData';
 import { useCustomerList } from '../hooks/useCustomerData';
 import { useInventory } from '../hooks/useInventoryData';
 import { useBOMs } from '../hooks/useBOMMasterData';
+import { useAssemblies } from '../hooks/useAssemblingData';
 
-export default function DashboardModule({ onNavigate }) {
-    const [activeTab, setActiveTab] = useState('orders');
-    const [searchTerm, setSearchTerm] = useState('');
+const formatINR = (num) => {
+    const val = Number(num || 0);
+    if (val >= 10000000) return `₹${(val / 10000000).toFixed(2)} Cr`;
+    if (val >= 100000) return `₹${(val / 100000).toFixed(2)} L`;
+    return `₹${Math.round(val).toLocaleString('en-IN')}`;
+};
 
-    const { data, isLoading, isError, refetch, isFetching } = useDashboard();
-    const { data: liveOrders } = useOrders();
-    const { data: liveCustomers } = useCustomerList();
-    const { data: liveInventory } = useInventory();
-    const { data: liveBOMs } = useBOMs();
+const CATEGORY_COLORS = {
+    'Raw Material': { bar: 'bg-orange-500', stroke: '#f97316', badge: 'bg-orange-50 text-orange-700' },
+    'Semi-Finished': { bar: 'bg-blue-500', stroke: '#3b82f6', badge: 'bg-blue-50 text-blue-700' },
+    'After-Market': { bar: 'bg-emerald-500', stroke: '#10b981', badge: 'bg-emerald-50 text-emerald-700' },
+    'Packaging': { bar: 'bg-amber-500', stroke: '#f59e0b', badge: 'bg-amber-50 text-amber-800' },
+    'Finished Good': { bar: 'bg-indigo-600', stroke: '#4f46e5', badge: 'bg-indigo-50 text-indigo-700' },
+    'Rejected': { bar: 'bg-rose-500', stroke: '#f43f5e', badge: 'bg-rose-50 text-rose-700' },
+    'Other': { bar: 'bg-slate-400', stroke: '#94a3b8', badge: 'bg-slate-100 text-slate-700' }
+};
 
-    if (isLoading) {
-        return (
-            <div className="w-full">
-                <div className="flex justify-center p-12 max-w-7xl mx-auto">
-                    <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-                </div>
-            </div>
-        );
-    }
-
-    if (isError) {
-        return (
-            <div className="w-full">
-                <div className="max-w-7xl mx-auto p-6 text-red-500 bg-red-50 rounded-xl border border-red-200">
-                    Failed to load dashboard metrics.
-                </div>
-            </div>
-        );
-    }
-
-    const apiMetrics = data?.metrics || {};
-
-    const actualCustomers = liveCustomers
-        ? liveCustomers.filter(c => !c.group || c.group.toLowerCase() === 'sundry_debtors')
-        : null;
-    const totalCustomers = actualCustomers?.length ?? apiMetrics.customers ?? 0;
-    const totalOrders = liveOrders?.length ?? apiMetrics.totalOrders ?? 0;
-    const pendingOrders = liveOrders
-        ? liveOrders.filter(o => o.status === 'Pending').length
-        : (apiMetrics.pendingOrders ?? 0);
-    const activeProcesses = apiMetrics.activeProcesses ?? 0;
-    const totalBOMs = liveBOMs?.length ?? apiMetrics.bomCount ?? 0;
-    const inventoryGroupsCount = liveInventory?.length ?? apiMetrics.inventoryGroups ?? 0;
-
-    let liveValuation = apiMetrics.totalInventoryValuation ?? 0;
-    let lowStockList = data?.lowStockItems || [];
-
-    if (liveInventory && liveInventory.length > 0) {
-        liveValuation = 0;
-        const computedLow = [];
-        liveInventory.forEach(group => {
-            (group.subItems || []).forEach(sub => {
-                const stock = Number(sub.stock || 0);
-                const cost = Number(sub.unitCost || 0);
-                liveValuation += stock * cost;
-                if (stock <= 10) {
-                    computedLow.push({
-                        _id: sub._id || sub.itemCode,
-                        itemCode: sub.itemCode,
-                        name: sub.name,
-                        category: sub.category,
-                        stock,
-                        uom: sub.uom,
-                        groupName: group.groupName
-                    });
-                }
-            });
-        });
-        lowStockList = computedLow;
-    }
-
-    const recentOrders = ((liveOrders ? liveOrders.slice(0, 8) : data?.recentOrders) || []).filter(
-        o =>
-            !searchTerm ||
-            o.piNo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            o.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            o.partyCode?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-    const filteredLowStock = lowStockList.filter(
-        item =>
-            !searchTerm ||
-            item.itemCode?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            item.name?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
+function KpiCard({ title, value, subtitle, icon: Icon, gradient, onClick }) {
     return (
-        <div className="w-full max-w-full min-w-0">
-            <div className="space-y-4 max-w-7xl mx-auto w-full max-w-full min-w-0">
-                {/* Top Header — Matches BOM Layout */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 w-full max-w-full">
-                    <div className="flex items-center gap-3 min-w-0 max-w-full">
-                        <div className="p-2.5 sm:p-3 bg-indigo-100 text-indigo-600 rounded-xl shrink-0">
-                            <LayoutDashboard className="w-5 h-5 sm:w-6 sm:h-6" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <h1 className="text-lg sm:text-xl font-bold text-slate-800 break-words">Overview & Factory Metrics</h1>
-                            <p className="text-xs sm:text-sm text-slate-500 break-words">
-                                Live Orders, BOM Recipes, Active Manufacturing & Inventory Valuation
-                            </p>
-                        </div>
-                    </div>
-
-                    <button
-                        onClick={() => refetch()}
-                        disabled={isFetching}
-                        className="flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 bg-indigo-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm transition-colors shrink-0 self-start sm:self-auto"
-                    >
-                        <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isFetching ? 'animate-spin' : ''}`} />
-                        Refresh Metrics
-                    </button>
+        <div
+            onClick={onClick}
+            className={`group bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs hover:shadow-md hover:border-slate-300 transition-all ${onClick ? 'cursor-pointer' : ''}`}
+        >
+            <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">{title}</p>
+                    <h3 className="text-lg sm:text-2xl font-black text-slate-800 mt-1 truncate">{value}</h3>
+                    {subtitle && (
+                        <p className="text-[11px] font-medium text-slate-500 mt-0.5 truncate">{subtitle}</p>
+                    )}
                 </div>
-
-                {/* KPI Cards Grid - Compact 2 columns on mobile */}
-                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 w-full max-w-full">
-                    <KpiCard
-                        title="Total Customers"
-                        value={totalCustomers}
-                        subtitle="Registered Clients"
-                        icon={<Users className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />}
-                        bgColor="bg-blue-50"
-                        onClick={() => onNavigate && onNavigate('customer')}
-                    />
-                    <KpiCard
-                        title="Pending Orders (PI)"
-                        value={pendingOrders}
-                        subtitle={`${totalOrders} Total Orders`}
-                        icon={<ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5 text-orange-600" />}
-                        bgColor="bg-orange-50"
-                        onClick={() => onNavigate && onNavigate('order')}
-                    />
-                    <KpiCard
-                        title="Active Manufacturing"
-                        value={activeProcesses}
-                        subtitle="In Process Flow"
-                        icon={<Activity className="w-4 h-4 sm:w-5 sm:h-5 text-green-600" />}
-                        bgColor="bg-green-50"
-                        onClick={() => onNavigate && onNavigate('process')}
-                    />
-                    <KpiCard
-                        title="Inventory Valuation"
-                        value={`₹${liveValuation.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
-                        subtitle={`${inventoryGroupsCount} Groups`}
-                        icon={<IndianRupee className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600" />}
-                        bgColor="bg-indigo-50"
-                        onClick={() => onNavigate && onNavigate('inventory')}
-                    />
-                    <KpiCard
-                        title="Master BOM Recipes"
-                        value={totalBOMs}
-                        subtitle="Active Recipes"
-                        icon={<FileJson className="w-4 h-4 sm:w-5 sm:h-5 text-purple-600" />}
-                        bgColor="bg-purple-50"
-                        onClick={() => onNavigate && onNavigate('bom')}
-                    />
-                    <KpiCard
-                        title="Low Stock Alerts"
-                        value={lowStockList.length}
-                        subtitle="Items ≤ 10 Stock"
-                        icon={<AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-red-600" />}
-                        bgColor="bg-red-50"
-                        onClick={() => setActiveTab('stock')}
-                    />
+                <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${gradient} text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform`}>
+                    <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-
-                {/* Full-Width White Search & Tabs Bar — Matches BOM Layout */}
-                <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 w-full max-w-full">
-                    <div className="relative w-full sm:w-80">
-                        <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-                        <input
-                            type="text"
-                            placeholder={
-                                activeTab === 'orders'
-                                    ? 'Search PI No, Party Code, or Customer...'
-                                    : 'Search Low Stock SKU or Material Name...'
-                            }
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
-                        />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2 w-full sm:w-auto min-w-0">
-                        <div className="flex gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full min-w-0">
-                            <button
-                                onClick={() => setActiveTab('orders')}
-                                className={`px-2.5 sm:px-4 py-1.5 rounded-md font-semibold text-xs transition-all shrink-0 ${activeTab === 'orders'
-                                    ? 'bg-white text-indigo-600 shadow-sm'
-                                    : 'text-slate-500 hover:text-slate-700'
-                                    }`}
-                            >
-                                Recent Orders ({recentOrders.length})
-                            </button>
-                            <button
-                                onClick={() => setActiveTab('stock')}
-                                className={`px-2.5 sm:px-4 py-1.5 rounded-md font-semibold text-xs transition-all shrink-0 ${activeTab === 'stock'
-                                    ? 'bg-white text-indigo-600 shadow-sm'
-                                    : 'text-slate-500 hover:text-slate-700'
-                                    }`}
-                            >
-                                Low Stock Alerts ({filteredLowStock.length})
-                            </button>
-                        </div>
-
-                        {onNavigate && (
-                            <button
-                                onClick={() => onNavigate(activeTab === 'orders' ? 'order' : 'inventory')}
-                                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 px-2.5 py-1.5 shrink-0 ml-auto sm:ml-0"
-                            >
-                                View All <ArrowRight className="w-3.5 h-3.5" />
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                {/* Responsive View: Desktop Table + Mobile Cards (No wide scroll on mobile) */}
-                {activeTab === 'orders' ? (
-                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs w-full max-w-full">
-                        {/* Mobile Cards View (sm:hidden) */}
-                        <div className="block sm:hidden divide-y divide-slate-100">
-                            {recentOrders.map((order) => {
-                                const totalQty = (order.items || []).reduce(
-                                    (sum, item) => sum + Number(item.qty || 0),
-                                    0
-                                );
-                                const codes = (order.items || [])
-                                    .map(i => i.rudraCode)
-                                    .filter(Boolean)
-                                    .join(', ');
-
-                                return (
-                                    <div key={order._id} className="p-3.5 space-y-2 hover:bg-slate-50/60 transition-colors">
-                                        <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-1.5">
-                                                <span className="font-bold text-indigo-600 text-sm">{order.piNo || 'N/A'}</span>
-                                                {order.partyCode && (
-                                                    <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded">
-                                                        {order.partyCode}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <span
-                                                className={`px-2 py-0.5 text-[10px] font-bold rounded-full uppercase ${
-                                                    order.status === 'Approved'
-                                                        ? 'bg-green-100 text-green-700'
-                                                        : 'bg-orange-100 text-orange-700'
-                                                }`}
-                                            >
-                                                {order.status || 'Pending'}
-                                            </span>
-                                        </div>
-
-                                        <div className="text-xs font-semibold text-slate-800">
-                                            {order.name}
-                                        </div>
-
-                                        <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-50">
-                                            <span className="text-slate-500 truncate max-w-[60%] font-medium">
-                                                Code: <strong className="text-blue-600 font-bold">{codes || '-'}</strong>
-                                            </span>
-                                            <div className="flex items-center gap-2 shrink-0">
-                                                <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[11px] font-bold rounded-full">
-                                                    {totalQty} Sets
-                                                </span>
-                                                {order.date && (
-                                                    <span className="text-[10px] text-slate-400">
-                                                        {new Date(order.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                            {recentOrders.length === 0 && (
-                                <div className="p-8 text-center text-xs text-slate-400">
-                                    No recent orders found.
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Desktop Table View (hidden sm:block) */}
-                        <div className="hidden sm:block overflow-x-auto w-full max-w-full">
-                            <table className="w-full text-left border-collapse min-w-[700px]">
-                                <thead>
-                                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                                        <th className="p-3.5">PI No.</th>
-                                        <th className="p-3.5">Party Code</th>
-                                        <th className="p-3.5">Customer Name</th>
-                                        <th className="p-3.5">Rudra Code(s)</th>
-                                        <th className="p-3.5 text-center">Total Qty</th>
-                                        <th className="p-3.5">Date</th>
-                                        <th className="p-3.5">Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100 text-xs">
-                                    {recentOrders.map((order) => {
-                                        const totalQty = (order.items || []).reduce(
-                                            (sum, item) => sum + Number(item.qty || 0),
-                                            0
-                                        );
-                                        const codes = (order.items || [])
-                                            .map(i => i.rudraCode)
-                                            .filter(Boolean)
-                                            .join(', ');
-
-                                        return (
-                                            <tr key={order._id} className="hover:bg-slate-50">
-                                                <td className="p-3.5 font-bold text-indigo-600">{order.piNo || 'N/A'}</td>
-                                                <td className="p-3.5 font-bold text-slate-600">{order.partyCode || '-'}</td>
-                                                <td className="p-3.5 font-semibold text-slate-800">{order.name}</td>
-                                                <td className="p-3.5 font-bold text-blue-600">{codes || '-'}</td>
-                                                <td className="p-3.5 text-center">
-                                                    <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-xs font-bold rounded-full">
-                                                        {totalQty} Sets
-                                                    </span>
-                                                </td>
-                                                <td className="p-3.5 text-slate-500">
-                                                    {order.date
-                                                        ? new Date(order.date).toLocaleDateString('en-IN', {
-                                                            day: '2-digit',
-                                                            month: 'short',
-                                                            year: 'numeric'
-                                                        })
-                                                        : '-'}
-                                                </td>
-                                                <td className="p-3.5">
-                                                    <span
-                                                        className={`px-2 py-0.5 text-[11px] font-bold rounded-full uppercase ${order.status === 'Approved'
-                                                            ? 'bg-green-100 text-green-700'
-                                                            : 'bg-orange-100 text-orange-700'
-                                                            }`}
-                                                    >
-                                                        {order.status || 'Pending'}
-                                                    </span>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                    {recentOrders.length === 0 && (
-                                        <tr>
-                                            <td colSpan={7} className="p-12 text-center text-slate-400">
-                                                No recent orders found.
-                                            </td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs w-full max-w-full">
-                        {/* Mobile Low Stock Cards (sm:hidden) */}
-                        <div className="block sm:hidden divide-y divide-slate-100">
-                            {filteredLowStock.map((item) => (
-                                <div key={item._id} className="p-3.5 space-y-1.5 hover:bg-slate-50/60 transition-colors">
-                                    <div className="flex items-center justify-between">
-                                        <span className="font-bold text-indigo-600 text-xs">{item.itemCode}</span>
-                                        <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[11px] font-bold rounded-full">
-                                            {item.stock} {item.uom}
-                                        </span>
-                                    </div>
-                                    <div className="text-xs font-semibold text-slate-800">{item.name}</div>
-                                    <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-50">
-                                        <span>{item.groupName}</span>
-                                        <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
-                                            {item.category}
-                                        </span>
-                                    </div>
-                                </div>
-                            ))}
-                            {filteredLowStock.length === 0 && (
-                                <div className="p-8 text-center text-xs text-slate-400">
-                                    All inventory items well stocked.
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Desktop Table View (hidden sm:block) */}
-                        <div className="hidden sm:block overflow-x-auto w-full max-w-full">
-                            <table className="w-full text-left border-collapse min-w-[600px]">
-                                <thead>
-                                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                                        <th className="p-3.5">SKU / Code</th>
-                                        <th className="p-3.5">Material Name</th>
-                                        <th className="p-3.5">Inventory Group</th>
-                                        <th className="p-3.5 text-center">Category</th>
-                                        <th className="p-3.5 text-right">Available Stock</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100 text-xs">
-                                    {filteredLowStock.map((item) => (
-                                        <tr key={item._id} className="hover:bg-slate-50">
-                                            <td className="p-3.5 font-bold text-indigo-600">{item.itemCode}</td>
-                                            <td className="p-3.5 font-semibold text-slate-800">{item.name}</td>
-                                            <td className="p-3.5 text-slate-600">{item.groupName}</td>
-                                            <td className="p-3.5 text-center">
-                                                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-xs font-bold rounded-full">
-                                                    {item.category}
-                                                </span>
-                                            </td>
-                                            <td className="p-3.5 text-right">
-                                                <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-bold rounded-full">
-                                                    {item.stock} {item.uom}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                    {filteredLowStock.length === 0 && (
-                                        <tr>
-                                            <td colSpan={5} className="p-12 text-center text-slate-400">
-                                                All inventory items are well stocked (above 10 units).
-                                            </td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                )}
             </div>
         </div>
     );
 }
 
-const KpiCard = ({ title, value, subtitle, icon, bgColor, onClick }) => (
-    <div
-        onClick={onClick}
-        className={`bg-white p-3 sm:p-4 rounded-xl border border-slate-200/90 shadow-xs flex items-center gap-2.5 sm:gap-3.5 transition-all w-full max-w-full min-w-0 ${
-            onClick ? 'cursor-pointer hover:border-indigo-300 hover:shadow-sm' : ''
-        }`}
-    >
-        <div className={`w-9 h-9 sm:w-11 sm:h-11 rounded-lg ${bgColor} flex items-center justify-center shrink-0`}>
-            {icon}
-        </div>
-        <div className="min-w-0 flex-1">
-            <h3 className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider truncate leading-tight">{title}</h3>
-            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0 mt-0.5">
-                <span className="text-base sm:text-xl font-bold text-slate-800 tracking-tight">{value}</span>
-                {subtitle && <span className="text-[10px] sm:text-xs text-slate-500 font-medium truncate hidden xs:inline">{subtitle}</span>}
+export default function Dashboard() {
+    const navigate = useNavigate();
+    const { data: dashData, isLoading: dashLoading } = useDashboard();
+    const { data: orders = [] } = useOrders();
+    const { data: customers = [] } = useCustomerList();
+    const { data: inventory = [] } = useInventory();
+    const { data: boms = [] } = useBOMs();
+    const { data: assemblies = [] } = useAssemblies();
+
+    const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'dispatches' | 'lowstock'
+    const [searchTerm, setSearchTerm] = useState('');
+    const [hoveredBarIdx, setHoveredBarIdx] = useState(null);
+
+    // Live Metrics merging backend summary + query hooks for real-time responsiveness
+    const metrics = useMemo(() => {
+        const customerCount = customers.length > 0
+            ? customers.filter((c) => !c.group || c.group === 'sundry_debtors').length
+            : Number(dashData?.metrics?.customers || 0);
+
+        const pendingOrders = orders.length > 0
+            ? orders.filter((o) => !o.status || o.status === 'Pending').length
+            : Number(dashData?.metrics?.pendingOrders || 0);
+
+        const activeMfg = Number(dashData?.metrics?.activeProcesses || 0);
+
+        let totalVal = 0;
+        let lowStockCount = 0;
+        const lowStockList = [];
+        const categoryMap = {};
+
+        inventory.forEach((group) => {
+            (group.subItems || []).forEach((item) => {
+                const stock = Number(item.stock || 0);
+                const cost = Number(item.unitCost || 0);
+                const val = stock * cost;
+                totalVal += val;
+
+                const rawCat = item.category || 'Other';
+                const catKey = CATEGORY_COLORS[rawCat] ? rawCat : 'Other';
+                if (!categoryMap[catKey]) {
+                    categoryMap[catKey] = { name: catKey, count: 0, stock: 0, value: 0 };
+                }
+                categoryMap[catKey].count += 1;
+                categoryMap[catKey].stock += stock;
+                categoryMap[catKey].value += val;
+
+                if (stock <= 10) {
+                    lowStockCount += 1;
+                    lowStockList.push({
+                        _id: item._id,
+                        itemCode: item.itemCode,
+                        name: item.name,
+                        category: item.category,
+                        stock,
+                        uom: item.uom || 'Pcs',
+                        groupName: group.groupName
+                    });
+                }
+            });
+        });
+
+        const valuation = inventory.length > 0 ? totalVal : Number(dashData?.metrics?.totalInventoryValuation || 0);
+        const bomCount = boms.length > 0 ? boms.length : Number(dashData?.metrics?.bomCount || 0);
+        const finalLowStock = inventory.length > 0 ? lowStockCount : Number(dashData?.metrics?.lowStockCount || 0);
+
+        return {
+            customerCount,
+            pendingOrders,
+            activeMfg,
+            valuation,
+            bomCount,
+            lowStockCount: finalLowStock,
+            lowStockList: lowStockList.length > 0 ? lowStockList : (dashData?.lowStockItems || []),
+            categoryBreakdown: Object.values(categoryMap).sort((a, b) => b.value - a.value || b.count - a.count)
+        };
+    }, [dashData, orders, customers, inventory, boms]);
+
+    // Pipeline Funnel Breakdown
+    const pipeline = useMemo(() => {
+        const dispatchedOrders = orders.filter((o) => o.status === 'Dispatched');
+        const assembledNotDispatched = orders.filter((o) => o.status !== 'Dispatched' && o.inventorySynced);
+        const inProgressOrders = orders.filter((o) => o.status === 'Approved' && !o.inventorySynced);
+        const pendingOrders = orders.filter((o) => !o.status || o.status === 'Pending');
+
+        const sumSets = (arr) =>
+            arr.reduce((s, o) => s + (o.items || []).reduce((acc, i) => acc + Number(i.qty || 0), 0), 0);
+
+        const stages = [
+            { key: 'pending', label: 'Pending PI', count: pendingOrders.length, sets: sumSets(pendingOrders), color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50' },
+            { key: 'process', label: 'Approved / In Process', count: inProgressOrders.length, sets: sumSets(inProgressOrders), color: 'bg-blue-600', text: 'text-blue-700', bg: 'bg-blue-50' },
+            { key: 'assembled', label: 'Packed / Ready', count: assembledNotDispatched.length, sets: sumSets(assembledNotDispatched), color: 'bg-indigo-600', text: 'text-indigo-700', bg: 'bg-indigo-50' },
+            { key: 'dispatched', label: 'Dispatched', count: dispatchedOrders.length, sets: sumSets(dispatchedOrders), color: 'bg-emerald-600', text: 'text-emerald-700', bg: 'bg-emerald-50' }
+        ];
+
+        const totalOrdersCount = Math.max(orders.length, 1);
+        return {
+            stages: stages.map((st) => ({
+                ...st,
+                pct: Math.round((st.count / totalOrdersCount) * 100)
+            })),
+            totalOrders: orders.length,
+            totalSets: sumSets(orders)
+        };
+    }, [orders]);
+
+    // Per-Order Production vs Assembly vs Dispatch Bar Chart Data (Latest 6 orders)
+    const orderChartData = useMemo(() => {
+        const recent = orders.slice(0, 6).reverse();
+        const bars = recent.map((o) => {
+            const ordered = (o.items || []).reduce((s, i) => s + Number(i.qty || 0), 0);
+            const matchingAsm = assemblies.filter((a) => String(a.orderId) === String(o._id));
+            const assembled = matchingAsm.reduce((s, a) => s + Number(a.assembledSets || 0), 0) || (o.inventorySynced ? ordered : 0);
+            const dispatched =
+                matchingAsm
+                    .filter((a) => a.status === 'Dispatched')
+                    .reduce((s, a) => s + Number(a.assembledSets || 0), 0) ||
+                (o.status === 'Dispatched' ? ordered : 0);
+
+            return {
+                piNo: o.piNo || 'N/A',
+                customer: o.name || '-',
+                ordered,
+                assembled,
+                dispatched
+            };
+        });
+        const maxVal = Math.max(10, ...bars.flatMap((b) => [b.ordered, b.assembled, b.dispatched]));
+        return { bars, maxVal };
+    }, [orders, assemblies]);
+
+    // Filtered Bottom Table Records
+    const filteredOrders = useMemo(() => {
+        const term = searchTerm.toLowerCase().trim();
+        return orders
+            .filter(
+                (o) =>
+                    !term ||
+                    o.piNo?.toLowerCase().includes(term) ||
+                    o.name?.toLowerCase().includes(term) ||
+                    o.partyCode?.toLowerCase().includes(term) ||
+                    o.city?.toLowerCase().includes(term)
+            )
+            .slice(0, 8);
+    }, [orders, searchTerm]);
+
+    const filteredDispatches = useMemo(() => {
+        const term = searchTerm.toLowerCase().trim();
+        return assemblies
+            .filter((a) => a.status === 'Dispatched')
+            .filter(
+                (a) =>
+                    !term ||
+                    a.batchNo?.toLowerCase().includes(term) ||
+                    a.piNo?.toLowerCase().includes(term) ||
+                    a.customerName?.toLowerCase().includes(term) ||
+                    a.dispatchCity?.toLowerCase().includes(term) ||
+                    a.transportName?.toLowerCase().includes(term)
+            )
+            .slice(0, 8);
+    }, [assemblies, searchTerm]);
+
+    const filteredLowStock = useMemo(() => {
+        const term = searchTerm.toLowerCase().trim();
+        return metrics.lowStockList
+            .filter(
+                (item) =>
+                    !term ||
+                    item.name?.toLowerCase().includes(term) ||
+                    item.itemCode?.toLowerCase().includes(term) ||
+                    item.groupName?.toLowerCase().includes(term)
+            )
+            .slice(0, 10);
+    }, [metrics.lowStockList, searchTerm]);
+
+    // Donut Segments Math for Inventory Breakdown
+    const donutData = useMemo(() => {
+        const total = metrics.categoryBreakdown.reduce((s, c) => s + (c.value > 0 ? c.value : c.count), 0);
+        const useVal = metrics.categoryBreakdown.some((c) => c.value > 0);
+        const radius = 42;
+        const circumference = 2 * Math.PI * radius;
+        let offset = 0;
+
+        const segments = metrics.categoryBreakdown.slice(0, 6).map((cat) => {
+            const metric = useVal ? cat.value : cat.count;
+            const ratio = total > 0 ? metric / total : 0;
+            const dash = ratio * circumference;
+            const seg = {
+                ...cat,
+                pct: Math.round(ratio * 100),
+                stroke: (CATEGORY_COLORS[cat.name] || CATEGORY_COLORS.Other).stroke,
+                bar: (CATEGORY_COLORS[cat.name] || CATEGORY_COLORS.Other).bar,
+                dashArray: `${dash} ${circumference}`,
+                dashOffset: -offset
+            };
+            offset += dash;
+            return seg;
+        });
+
+        return { segments, radius, circumference, useVal };
+    }, [metrics.categoryBreakdown]);
+
+    return (
+        <div className="space-y-6 max-w-7xl mx-auto pb-16 w-full min-w-0">
+            {/* Executive Header */}
+            <div className="no-print flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
+                <div>
+                    <div className="flex items-center gap-2">
+                        <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                            Rudra ERP Command Center
+                        </h1>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold uppercase">
+                            Live Sync
+                        </span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                        Real-time orders, production pipeline, assembly throughput & dispatch analytics
+                    </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => navigate('/orders')}
+                        className="flex items-center gap-1.5 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs transition-colors"
+                    >
+                        <Plus className="w-3.5 h-3.5" /> New Order
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/dispatch')}
+                        className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg transition-colors"
+                    >
+                        <Truck className="w-3.5 h-3.5" /> Dispatch Log
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-lg shadow-xs transition-colors"
+                    >
+                        <Printer className="w-3.5 h-3.5 text-slate-500" /> Print Summary
+                    </button>
+                </div>
+            </div>
+
+            {/* 6 Executive KPI Cards */}
+            <div className="no-print grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+                <KpiCard
+                    title="Customers"
+                    value={metrics.customerCount}
+                    subtitle="Active Parties"
+                    icon={Users}
+                    gradient="bg-gradient-to-br from-purple-500 to-indigo-600"
+                    onClick={() => navigate('/customers')}
+                />
+                <KpiCard
+                    title="Pending Orders"
+                    value={metrics.pendingOrders}
+                    subtitle={`${orders.length} Total PIs`}
+                    icon={ShoppingCart}
+                    gradient="bg-gradient-to-br from-amber-500 to-orange-600"
+                    onClick={() => navigate('/orders')}
+                />
+                <KpiCard
+                    title="In Production"
+                    value={metrics.activeMfg}
+                    subtitle="Active Sequences"
+                    icon={Factory}
+                    gradient="bg-gradient-to-br from-blue-500 to-cyan-600"
+                    onClick={() => navigate('/process')}
+                />
+                <KpiCard
+                    title="Stock Value"
+                    value={formatINR(metrics.valuation)}
+                    subtitle={`${inventory.length} Groups`}
+                    icon={IndianRupee}
+                    gradient="bg-gradient-to-br from-emerald-500 to-teal-600"
+                    onClick={() => navigate('/inventory')}
+                />
+                <KpiCard
+                    title="Master BOMs"
+                    value={metrics.bomCount}
+                    subtitle="Product Recipes"
+                    icon={Boxes}
+                    gradient="bg-gradient-to-br from-indigo-500 to-blue-700"
+                    onClick={() => navigate('/bom')}
+                />
+                <KpiCard
+                    title="Low Stock"
+                    value={metrics.lowStockCount}
+                    subtitle="SKUs ≤ 10 Qty"
+                    icon={AlertTriangle}
+                    gradient="bg-gradient-to-br from-rose-500 to-red-600"
+                    onClick={() => setActiveTab('lowstock')}
+                />
+            </div>
+
+            {/* Interactive Graphs Section */}
+            <div className="no-print grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {/* Graph 1: Order Production & Dispatch Pipeline */}
+                <div className="lg:col-span-12 bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                                <Layers className="w-4 h-4" />
+                            </div>
+                            <div>
+                                <h2 className="text-sm font-black text-slate-800">Order & Manufacturing Pipeline</h2>
+                                <p className="text-xs text-slate-500">Live progression from PI entry to final dispatch ({pipeline.totalOrders} Orders • {pipeline.totalSets} Sets)</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/assembling')}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800 self-start sm:self-auto"
+                        >
+                            Open Assembly <ArrowUpRight className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+
+                    {/* Segmented Bar */}
+                    <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden flex">
+                        {pipeline.stages.map((st) =>
+                            st.count > 0 ? (
+                                <div
+                                    key={st.key}
+                                    style={{ width: `${Math.max(st.pct, 4)}%` }}
+                                    className={`${st.color} h-full transition-all duration-500 border-r border-white last:border-r-0`}
+                                    title={`${st.label}: ${st.count} orders (${st.pct}%)`}
+                                />
+                            ) : null
+                        )}
+                    </div>
+
+                    {/* Stage Cards */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        {pipeline.stages.map((st) => (
+                            <div key={st.key} className={`p-3 rounded-xl ${st.bg} border border-slate-200/60 flex items-center justify-between`}>
+                                <div>
+                                    <div className="text-[11px] font-bold text-slate-500 uppercase">{st.label}</div>
+                                    <div className={`text-lg font-black ${st.text}`}>{st.count} Orders</div>
+                                    <div className="text-[11px] font-semibold text-slate-600">{st.sets} Sets</div>
+                                </div>
+                                <div className="text-xs font-black text-slate-700 bg-white/80 px-2 py-1 rounded-lg border border-slate-200/70">
+                                    {st.pct}%
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Graph 2: Order vs Assembly vs Dispatch Grouped Bar Chart */}
+                <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div className="flex items-center gap-2.5">
+                            <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
+                                <TrendingUp className="w-4 h-4" />
+                            </div>
+                            <div>
+                                <h2 className="text-sm font-black text-slate-800">Order vs Assembly vs Dispatch (Sets)</h2>
+                                <p className="text-xs text-slate-500">Latest {orderChartData.bars.length} orders production throughput</p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-3 text-[11px] font-bold">
+                            <span className="inline-flex items-center gap-1 text-slate-600">
+                                <span className="w-2.5 h-2.5 rounded-sm bg-blue-500" /> Ordered
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-slate-600">
+                                <span className="w-2.5 h-2.5 rounded-sm bg-indigo-600" /> Assembled
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-slate-600">
+                                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" /> Dispatched
+                            </span>
+                        </div>
+                    </div>
+
+                    {orderChartData.bars.length === 0 ? (
+                        <div className="h-52 flex items-center justify-center text-xs text-slate-400 bg-slate-50 rounded-xl">
+                            No orders available yet to plot chart.
+                        </div>
+                    ) : (
+                        <div className="relative">
+                            {/* Hover Tooltip Banner */}
+                            {hoveredBarIdx !== null && orderChartData.bars[hoveredBarIdx] && (
+                                <div className="mb-2 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-[11px] flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-bold">
+                                        {orderChartData.bars[hoveredBarIdx].piNo} • {orderChartData.bars[hoveredBarIdx].customer}
+                                    </span>
+                                    <span className="font-semibold text-slate-200">
+                                        Ordered: {orderChartData.bars[hoveredBarIdx].ordered} | Assembled: {orderChartData.bars[hoveredBarIdx].assembled} | Dispatched: {orderChartData.bars[hoveredBarIdx].dispatched}
+                                    </span>
+                                </div>
+                            )}
+
+                            <svg viewBox="0 0 600 220" className="w-full h-52 overflow-visible">
+                                {/* Horizontal Grid Lines */}
+                                {[0, 0.25, 0.5, 0.75, 1].map((frac, idx) => {
+                                    const y = 180 - frac * 150;
+                                    const label = Math.round(frac * orderChartData.maxVal);
+                                    return (
+                                        <g key={idx}>
+                                            <line x1="36" y1={y} x2="590" y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
+                                            <text x="30" y={y + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-semibold">
+                                                {label}
+                                            </text>
+                                        </g>
+                                    );
+                                })}
+
+                                {/* Grouped Bars */}
+                                {orderChartData.bars.map((b, i) => {
+                                    const groupWidth = 540 / Math.max(orderChartData.bars.length, 1);
+                                    const baseX = 48 + i * groupWidth + (groupWidth - 44) / 2;
+                                    const hOrd = (b.ordered / orderChartData.maxVal) * 150;
+                                    const hAsm = (b.assembled / orderChartData.maxVal) * 150;
+                                    const hDsp = (b.dispatched / orderChartData.maxVal) * 150;
+
+                                    return (
+                                        <g
+                                            key={b.piNo + i}
+                                            className="cursor-pointer"
+                                            onMouseEnter={() => setHoveredBarIdx(i)}
+                                            onMouseLeave={() => setHoveredBarIdx(null)}
+                                        >
+                                            <rect
+                                                x={baseX - 6}
+                                                y="20"
+                                                width="56"
+                                                height="170"
+                                                rx="6"
+                                                fill={hoveredBarIdx === i ? '#f1f5f9' : 'transparent'}
+                                            />
+                                            <rect x={baseX} y={180 - hOrd} width="12" height={Math.max(hOrd, 2)} rx="3" fill="#3b82f6" />
+                                            <rect x={baseX + 15} y={180 - hAsm} width="12" height={Math.max(hAsm, 2)} rx="3" fill="#4f46e5" />
+                                            <rect x={baseX + 30} y={180 - hDsp} width="12" height={Math.max(hDsp, 2)} rx="3" fill="#10b981" />
+                                            <text
+                                                x={baseX + 21}
+                                                y="200"
+                                                textAnchor="middle"
+                                                className="fill-slate-600 text-[10px] font-bold"
+                                            >
+                                                {b.piNo.length > 10 ? `${b.piNo.slice(0, 9)}…` : b.piNo}
+                                            </text>
+                                        </g>
+                                    );
+                                })}
+                            </svg>
+                        </div>
+                    )}
+                </div>
+
+                {/* Graph 3: Inventory Valuation & Category Donut Breakdown */}
+                <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                        <div className="flex items-center gap-2.5">
+                            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+                                <PieChart className="w-4 h-4" />
+                            </div>
+                            <div>
+                                <h2 className="text-sm font-black text-slate-800">Inventory Category Split</h2>
+                                <p className="text-xs text-slate-500">By {donutData.useVal ? 'stock valuation (₹)' : 'active SKU count'}</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/inventory')}
+                            className="text-xs font-bold text-emerald-700 hover:text-emerald-900"
+                        >
+                            View Stock →
+                        </button>
+                    </div>
+
+                    {donutData.segments.length === 0 ? (
+                        <div className="h-52 flex items-center justify-center text-xs text-slate-400 bg-slate-50 rounded-xl">
+                            No inventory items recorded yet.
+                        </div>
+                    ) : (
+                        <div className="flex flex-col sm:flex-row items-center gap-5 my-auto">
+                            <div className="relative w-36 h-36 shrink-0">
+                                <svg viewBox="0 0 110 110" className="w-full h-full -rotate-90">
+                                    <circle cx="55" cy="55" r={donutData.radius} fill="none" stroke="#f1f5f9" strokeWidth="14" />
+                                    {donutData.segments.map((seg) => (
+                                        <circle
+                                            key={seg.name}
+                                            cx="55"
+                                            cy="55"
+                                            r={donutData.radius}
+                                            fill="none"
+                                            stroke={seg.stroke}
+                                            strokeWidth="14"
+                                            strokeDasharray={seg.dashArray}
+                                            strokeDashoffset={seg.dashOffset}
+                                        />
+                                    ))}
+                                </svg>
+                                <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                                    <span className="text-[10px] font-bold text-slate-400 uppercase">Total</span>
+                                    <span className="text-sm font-black text-slate-800">{formatINR(metrics.valuation)}</span>
+                                </div>
+                            </div>
+
+                            <div className="flex-1 w-full space-y-2">
+                                {donutData.segments.map((seg) => (
+                                    <div key={seg.name} className="space-y-1">
+                                        <div className="flex items-center justify-between text-xs">
+                                            <span className="font-bold text-slate-700 truncate">{seg.name} ({seg.count})</span>
+                                            <span className="font-bold text-slate-900">{formatINR(seg.value)} • {seg.pct}%</span>
+                                        </div>
+                                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                            <div className={`${seg.bar} h-full rounded-full`} style={{ width: `${Math.max(seg.pct, 4)}%` }} />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* Bottom Activity Tabs & Search */}
+            <div className="no-print bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+                    <div className="flex flex-wrap gap-1 p-1 bg-slate-100 rounded-xl">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('orders')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                activeTab === 'orders' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-800'
+                            }`}
+                        >
+                            Recent Orders ({orders.length})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('dispatches')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                activeTab === 'dispatches' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-800'
+                            }`}
+                        >
+                            Recent Dispatches ({assemblies.filter((a) => a.status === 'Dispatched').length})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('lowstock')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                activeTab === 'lowstock' ? 'bg-white text-rose-700 shadow-xs' : 'text-slate-600 hover:text-slate-800'
+                            }`}
+                        >
+                            Low Stock Alerts ({metrics.lowStockCount})
+                        </button>
+                    </div>
+
+                    <div className="relative w-full sm:w-72">
+                        <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+                        <input
+                            type="text"
+                            placeholder="Filter orders, dispatches or stock..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                        />
+                    </div>
+                </div>
+
+                {activeTab === 'orders' && (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse min-w-[640px]">
+                            <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase">
+                                    <th className="p-3.5">PI No.</th>
+                                    <th className="p-3.5">Customer & City</th>
+                                    <th className="p-3.5">Products (Rudra Code)</th>
+                                    <th className="p-3.5 text-center">Qty</th>
+                                    <th className="p-3.5 text-right">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+                                {filteredOrders.map((o) => {
+                                    const qty = (o.items || []).reduce((s, i) => s + Number(i.qty || 0), 0);
+                                    const codes = (o.items || []).map((i) => i.rudraCode).filter(Boolean).join(', ');
+                                    return (
+                                        <tr key={o._id} onClick={() => navigate('/orders')} className="hover:bg-slate-50 cursor-pointer">
+                                            <td className="p-3.5 font-bold text-indigo-600">{o.piNo || 'N/A'}</td>
+                                            <td className="p-3.5">
+                                                <div className="font-semibold text-slate-800">{o.name}</div>
+                                                <div className="text-xs text-slate-400">{o.partyCode || '-'}{o.city ? ` • ${o.city}` : ''}</div>
+                                            </td>
+                                            <td className="p-3.5 font-semibold text-blue-600">{codes || '-'}</td>
+                                            <td className="p-3.5 text-center font-bold text-slate-700">{qty} Sets</td>
+                                            <td className="p-3.5 text-right">
+                                                <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full uppercase ${
+                                                    o.status === 'Dispatched'
+                                                        ? 'bg-emerald-100 text-emerald-700'
+                                                        : o.status === 'Approved'
+                                                        ? 'bg-blue-100 text-blue-700'
+                                                        : 'bg-amber-100 text-amber-800'
+                                                }`}>
+                                                    {o.status || 'Pending'}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                                {filteredOrders.length === 0 && (
+                                    <tr>
+                                        <td colSpan={5} className="p-8 text-center text-slate-400 text-xs">
+                                            {dashLoading ? 'Loading orders...' : 'No orders found.'}
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+
+                {activeTab === 'dispatches' && (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse min-w-[640px]">
+                            <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase">
+                                    <th className="p-3.5">Batch & PI</th>
+                                    <th className="p-3.5">Customer & Code</th>
+                                    <th className="p-3.5 text-center">Dispatched Qty</th>
+                                    <th className="p-3.5">City & Transport</th>
+                                    <th className="p-3.5 text-right">Date & Time</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+                                {filteredDispatches.map((a) => (
+                                    <tr key={a._id} onClick={() => navigate('/dispatch')} className="hover:bg-slate-50 cursor-pointer">
+                                        <td className="p-3.5">
+                                            <span className="font-bold text-indigo-600">{a.batchNo}</span>
+                                            <span className="text-xs text-slate-400 block">{a.piNo}</span>
+                                        </td>
+                                        <td className="p-3.5">
+                                            <div className="font-semibold text-slate-800">{a.customerName}</div>
+                                            <div className="text-xs font-bold text-blue-600">{a.finishedItemCode}</div>
+                                        </td>
+                                        <td className="p-3.5 text-center font-bold text-emerald-700">
+                                            {a.assembledSets} Sets ({a.totalBoxes || 0} Box)
+                                        </td>
+                                        <td className="p-3.5 text-xs font-semibold text-slate-700">
+                                            📍 {a.dispatchCity || '-'} • 🚚 {a.transportName || '-'}
+                                        </td>
+                                        <td className="p-3.5 text-right text-xs text-slate-500">
+                                            {a.dispatchedAt
+                                                ? new Date(a.dispatchedAt).toLocaleString('en-IN', {
+                                                    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
+                                                })
+                                                : '-'}
+                                        </td>
+                                    </tr>
+                                ))}
+                                {filteredDispatches.length === 0 && (
+                                    <tr>
+                                        <td colSpan={5} className="p-8 text-center text-slate-400 text-xs">
+                                            No dispatched batches found yet.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+
+                {activeTab === 'lowstock' && (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse min-w-[600px]">
+                            <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase">
+                                    <th className="p-3.5">Item Code</th>
+                                    <th className="p-3.5">Name</th>
+                                    <th className="p-3.5">Group / Category</th>
+                                    <th className="p-3.5 text-right">Current Stock</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+                                {filteredLowStock.map((item, idx) => (
+                                    <tr key={item._id || idx} onClick={() => navigate('/inventory')} className="hover:bg-slate-50 cursor-pointer">
+                                        <td className="p-3.5 font-bold text-indigo-600">{item.itemCode || '-'}</td>
+                                        <td className="p-3.5 font-semibold text-slate-800">{item.name}</td>
+                                        <td className="p-3.5 text-xs text-slate-500">{item.groupName || '-'} • {item.category || '-'}</td>
+                                        <td className="p-3.5 text-right">
+                                            <span className="px-2.5 py-0.5 bg-rose-100 text-rose-700 font-bold rounded-full text-xs">
+                                                {item.stock} {item.uom || 'Pcs'}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {filteredLowStock.length === 0 && (
+                                    <tr>
+                                        <td colSpan={4} className="p-8 text-center text-emerald-600 text-xs font-semibold">
+                                            All inventory items are well stocked (above 10 units).
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
+            {/* Print-Only Executive Summary Sheet */}
+            <div className="print-only p-4 space-y-5">
+                <div className="flex justify-between items-start border-b-2 border-slate-800 pb-3">
+                    <div>
+                        <h1 className="text-xl font-black text-slate-900">Rudra Enterprise — Executive ERP Summary</h1>
+                        <p className="text-xs text-slate-600">Printed on {new Date().toLocaleString('en-IN')}</p>
+                    </div>
+                    <div className="text-right text-xs font-bold text-slate-800">
+                        <div>Customers: {metrics.customerCount} • BOMs: {metrics.bomCount}</div>
+                        <div>Total Valuation: {formatINR(metrics.valuation)}</div>
+                    </div>
+                </div>
+
+                <div>
+                    <h2 className="text-xs font-black uppercase text-slate-700 mb-2">Pipeline Breakdown ({pipeline.totalOrders} Orders)</h2>
+                    <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr className="bg-slate-100 font-bold">
+                                <th className="p-2 border border-slate-300">Stage</th>
+                                <th className="p-2 border border-slate-300 text-right">Orders</th>
+                                <th className="p-2 border border-slate-300 text-right">Total Sets</th>
+                                <th className="p-2 border border-slate-300 text-right">Share</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {pipeline.stages.map((st) => (
+                                <tr key={st.key}>
+                                    <td className="p-2 border border-slate-300 font-semibold">{st.label}</td>
+                                    <td className="p-2 border border-slate-300 text-right">{st.count}</td>
+                                    <td className="p-2 border border-slate-300 text-right">{st.sets}</td>
+                                    <td className="p-2 border border-slate-300 text-right">{st.pct}%</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div>
+                    <h2 className="text-xs font-black uppercase text-slate-700 mb-2">Recent Orders</h2>
+                    <table className="w-full text-left border-collapse text-[11px]">
+                        <thead>
+                            <tr className="bg-slate-100 font-bold">
+                                <th className="p-2 border border-slate-300">PI No.</th>
+                                <th className="p-2 border border-slate-300">Customer</th>
+                                <th className="p-2 border border-slate-300">City</th>
+                                <th className="p-2 border border-slate-300 text-right">Sets</th>
+                                <th className="p-2 border border-slate-300">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filteredOrders.map((o) => (
+                                <tr key={o._id}>
+                                    <td className="p-2 border border-slate-300 font-bold">{o.piNo}</td>
+                                    <td className="p-2 border border-slate-300">{o.name}</td>
+                                    <td className="p-2 border border-slate-300">{o.city || '-'}</td>
+                                    <td className="p-2 border border-slate-300 text-right">
+                                        {(o.items || []).reduce((s, i) => s + Number(i.qty || 0), 0)}
+                                    </td>
+                                    <td className="p-2 border border-slate-300">{o.status || 'Pending'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
-    </div>
-);  
+    );
+}

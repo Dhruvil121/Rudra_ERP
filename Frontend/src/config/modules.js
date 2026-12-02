@@ -1,4 +1,4 @@
-import { ShoppingCart, Settings, Users, Box, Layers, FileText, Megaphone } from 'lucide-react';
+import { ShoppingCart, Settings, Users, Box, Layers, Truck, FileText, Megaphone } from 'lucide-react';
 
 /**
  * @typedef {Object} ModuleConfig
@@ -57,6 +57,15 @@ export const ERP_MODULES = [
         icon: Layers,
         theme: 'blue',
         actions: ['view', 'add', 'edit'],
+    },
+    {
+        id: 'dispatch',
+        title: 'Dispatch',
+        description: 'Manage Dispatched Batches & Transport',
+        path: '/dispatch',
+        icon: Truck,
+        theme: 'green',
+        actions: ['view', 'add', 'edit', 'print'],
     },
     {
         id: 'reports',

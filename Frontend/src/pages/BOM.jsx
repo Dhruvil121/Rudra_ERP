@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import {
     Search, Plus, Edit2, Trash2, ArrowLeft, Check, X, FileJson,
     Loader2, Factory, Package, ArrowRight, Boxes, Sparkles, Layers,
-    DollarSign, AlertCircle
+    DollarSign, AlertCircle, Printer
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS } from '../context/AuthContext';
@@ -108,7 +108,7 @@ function BOMList({ boms, onNavigate, onDelete }) {
 
     return (
         <div className="space-y-4 max-w-7xl mx-auto w-full max-w-full min-w-0">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
+            <div className="no-print flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-3">
                     <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl shrink-0">
                         <FileJson className="w-6 h-6" />
@@ -120,17 +120,26 @@ function BOMList({ boms, onNavigate, onDelete }) {
                         </p>
                     </div>
                 </div>
-                <PermissionGuard module="bom" action={ACTIONS.ADD}>
+                <div className="no-print flex items-center gap-2 self-start sm:self-auto">
                     <button
-                        onClick={() => onNavigate('form')}
-                        className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm self-start sm:self-auto"
+                        type="button"
+                        onClick={() => window.print()}
+                        className="flex items-center justify-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-lg hover:bg-slate-50 shadow-xs"
                     >
-                        <Plus className="w-4 h-4" /> Create Recipe
+                        <Printer className="w-4 h-4 text-slate-500" /> Print List
                     </button>
-                </PermissionGuard>
+                    <PermissionGuard module="bom" action={ACTIONS.ADD}>
+                        <button
+                            onClick={() => onNavigate('form')}
+                            className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm"
+                        >
+                            <Plus className="w-4 h-4" /> Create Recipe
+                        </button>
+                    </PermissionGuard>
+                </div>
             </div>
 
-            <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex gap-4 w-full">
+            <div className="no-print bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex gap-4 w-full">
                 <div className="relative w-full sm:w-80">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
@@ -143,7 +152,7 @@ function BOMList({ boms, onNavigate, onDelete }) {
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs w-full">
+            <div className="no-print bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs w-full">
                 {/* Mobile Cards View (lg:hidden) */}
                 <div className="block lg:hidden divide-y divide-slate-100">
                     {filteredBOMs.map((bom) => {
@@ -319,6 +328,52 @@ function BOMList({ boms, onNavigate, onDelete }) {
                     </tbody>
                 </table>
                 </div>
+            </div>
+
+            {/* Print-Only BOM Master List */}
+            <div className="print-only p-4">
+                <div className="flex justify-between items-start border-b-2 border-slate-800 pb-3 mb-4">
+                    <div>
+                        <h1 className="text-xl font-black text-slate-900">Rudra Enterprise — Master BOM Recipes</h1>
+                        <p className="text-xs text-slate-600">Printed on {new Date().toLocaleString('en-IN')}</p>
+                    </div>
+                    <div className="text-xs font-bold text-slate-800">Total Recipes: {filteredBOMs.length}</div>
+                </div>
+                <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                        <tr className="bg-slate-100 font-bold uppercase text-slate-700">
+                            <th className="p-2 border border-slate-300">#</th>
+                            <th className="p-2 border border-slate-300">Rudra Code</th>
+                            <th className="p-2 border border-slate-300">Product Name</th>
+                            <th className="p-2 border border-slate-300">Size / Finish</th>
+                            <th className="p-2 border border-slate-300 text-center">In-House Parts</th>
+                            <th className="p-2 border border-slate-300 text-center">Fitting Kit</th>
+                            <th className="p-2 border border-slate-300 text-center">Packaging</th>
+                            <th className="p-2 border border-slate-300 text-right">Est. Cost</th>
+                            <th className="p-2 border border-slate-300">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {filteredBOMs.map((bom, idx) => {
+                            const fittingCost = (bom.components || []).reduce((sum, c) => sum + (Number(c.total) || (Number(c.quantity || 1) * Number(c.rate || 0))), 0);
+                            const packingCost = (bom.packaging || []).reduce((sum, p) => sum + (Number(p.total) || (Number(p.quantity || 1) * Number(p.rate || 0))), 0);
+                            const totalCost = fittingCost + packingCost;
+                            return (
+                                <tr key={bom._id || idx}>
+                                    <td className="p-2 border border-slate-300">{idx + 1}</td>
+                                    <td className="p-2 border border-slate-300 font-bold">{bom.finishedItemCode}</td>
+                                    <td className="p-2 border border-slate-300">{bom.productName || '-'}</td>
+                                    <td className="p-2 border border-slate-300">{[bom.defaultSize, bom.defaultFinishing].filter(Boolean).join(' • ') || '-'}</td>
+                                    <td className="p-2 border border-slate-300 text-center">{bom.inHouseParts?.length || 0}</td>
+                                    <td className="p-2 border border-slate-300 text-center">{bom.components?.length || 0}</td>
+                                    <td className="p-2 border border-slate-300 text-center">{bom.packaging?.length || 0}</td>
+                                    <td className="p-2 border border-slate-300 text-right">{totalCost > 0 ? `₹${totalCost.toFixed(2)}` : '-'}</td>
+                                    <td className="p-2 border border-slate-300">{bom.isActive ? 'Active' : 'Inactive'}</td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
             </div>
         </div>
     );

@@ -7,6 +7,7 @@ import { AppLayout } from "../layout/AppLayout";
 import InventoryModule from "../pages/Inventory";
 import ProcessModule from "../pages/Process";
 import AssemblingModule from "../pages/Assembling";
+import DispatchModule from "../pages/Dispatch";
 import ReportsModule from "../pages/Reports";
 import SettingsModule from "../pages/Settings";
 import MarketplaceLeads from "../pages/MarketplaceLeads";
@@ -23,8 +24,17 @@ const ProtectedRoute = ({ module }) => {
     if (!user) return <Navigate to="/login" replace />;
 
     // Always normalize module key to lowercase so "BOM" matches "bom" in user.permissions
-    if (module && !hasPermission(module.toLowerCase(), ACTIONS.VIEW)) {
-        return <Navigate to="/" replace />;
+    if (module) {
+        const key = module.toLowerCase();
+        const allowed =
+            key === 'dispatch'
+                ? hasPermission('dispatch', ACTIONS.VIEW) ||
+                  hasPermission('assembling', ACTIONS.VIEW) ||
+                  hasPermission('order', ACTIONS.VIEW)
+                : hasPermission(key, ACTIONS.VIEW);
+        if (!allowed) {
+            return <Navigate to="/" replace />;
+        }
     }
 
     return <Outlet />;
@@ -72,6 +82,11 @@ const router = createBrowserRouter([
                         path: "/assembling",
                         element: <ProtectedRoute module="assembling" />,
                         children: [{ index: true, element: <AssemblingModule /> }]
+                    },
+                    {
+                        path: "/dispatch",
+                        element: <ProtectedRoute module="dispatch" />,
+                        children: [{ index: true, element: <DispatchModule /> }]
                     },
                     {
                         path: "/reports",

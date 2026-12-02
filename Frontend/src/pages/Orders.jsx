@@ -131,21 +131,30 @@ function OrderList({ orders, onNavigate }) {
 
     return (
         <div className="space-y-4 max-w-7xl mx-auto pb-12 w-full max-w-full min-w-0">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
+            <div className="no-print flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
                 <div>
                     <h1 className="text-xl font-bold text-slate-800">Orders (PI)</h1>
                     <p className="text-sm text-slate-500">
                         Proforma Invoices & Urgent Dispatch Stack <span className="text-slate-400 ml-1">{orders.length} total</span>
                     </p>
                 </div>
-                <PermissionGuard module="order" action={ACTIONS.ADD}>
+                <div className="no-print flex items-center gap-2 self-start sm:self-auto">
                     <button
-                        onClick={() => onNavigate('form')}
-                        className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors shadow-sm self-start sm:self-auto"
+                        type="button"
+                        onClick={() => window.print()}
+                        className="flex items-center justify-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-lg hover:bg-slate-50 transition-colors shadow-xs"
                     >
-                        <Plus className="w-4 h-4" /> New Order (PI)
+                        <Printer className="w-4 h-4 text-slate-500" /> Print List
                     </button>
-                </PermissionGuard>
+                    <PermissionGuard module="order" action={ACTIONS.ADD}>
+                        <button
+                            onClick={() => onNavigate('form')}
+                            className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
+                        >
+                            <Plus className="w-4 h-4" /> New Order (PI)
+                        </button>
+                    </PermissionGuard>
+                </div>
             </div>
 
             {/* Urgent Stack Banner (Problem 1: Shows Urgent Required Pcs vs Normal Pcs) */}
@@ -182,7 +191,7 @@ function OrderList({ orders, onNavigate }) {
                 </div>
             )}
 
-            <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-white p-3 rounded-xl shadow-sm border border-slate-200 w-full">
+            <div className="no-print flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-white p-3 rounded-xl shadow-sm border border-slate-200 w-full">
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
                     <div className="relative w-full sm:w-72">
                         <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
@@ -220,7 +229,7 @@ function OrderList({ orders, onNavigate }) {
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-xs w-full">
+            <div className="no-print bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-xs w-full">
                 {/* Mobile Cards View (lg:hidden) — No horizontal scrolling on mobile */}
                 <div className="block lg:hidden divide-y divide-slate-100">
                     {filteredOrders?.map((order) => {
@@ -383,6 +392,51 @@ function OrderList({ orders, onNavigate }) {
                     </tbody>
                 </table>
                 </div>
+            </div>
+
+            {/* Print-Only Orders Register */}
+            <div className="print-only p-4">
+                <div className="flex justify-between items-start border-b-2 border-slate-800 pb-3 mb-4">
+                    <div>
+                        <h1 className="text-xl font-black text-slate-900">Rudra Enterprise — Orders Register (PI List)</h1>
+                        <p className="text-xs text-slate-600">
+                            Filter: {statusFilter} • {priorityFilter} • Printed on {new Date().toLocaleString('en-IN')}
+                        </p>
+                    </div>
+                    <div className="text-xs font-bold text-slate-800">Total Orders: {filteredOrders?.length || 0}</div>
+                </div>
+                <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                        <tr className="bg-slate-100 font-bold uppercase text-slate-700">
+                            <th className="p-2 border border-slate-300">#</th>
+                            <th className="p-2 border border-slate-300">PI No.</th>
+                            <th className="p-2 border border-slate-300">Customer & Party</th>
+                            <th className="p-2 border border-slate-300">City</th>
+                            <th className="p-2 border border-slate-300">Products (Size)</th>
+                            <th className="p-2 border border-slate-300 text-right">Total Qty</th>
+                            <th className="p-2 border border-slate-300">Date</th>
+                            <th className="p-2 border border-slate-300">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {(filteredOrders || []).map((o, idx) => (
+                            <tr key={o._id || idx}>
+                                <td className="p-2 border border-slate-300">{idx + 1}</td>
+                                <td className="p-2 border border-slate-300 font-bold">{o.piNo || '-'}</td>
+                                <td className="p-2 border border-slate-300">{o.name}{o.partyCode ? ` (${o.partyCode})` : ''}</td>
+                                <td className="p-2 border border-slate-300">{o.city || '-'}</td>
+                                <td className="p-2 border border-slate-300">
+                                    {(o.items || []).map(i => `${i.rudraCode}${i.size ? ` (${i.size})` : ''}`).filter(Boolean).join(', ') || '-'}
+                                </td>
+                                <td className="p-2 border border-slate-300 text-right font-bold">
+                                    {(o.items || []).reduce((s, i) => s + Number(i.qty || 0), 0)} Sets
+                                </td>
+                                <td className="p-2 border border-slate-300">{formatDisplayDate(o.date)}</td>
+                                <td className="p-2 border border-slate-300">{o.status || 'Pending'}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
             </div>
         </div>
     );

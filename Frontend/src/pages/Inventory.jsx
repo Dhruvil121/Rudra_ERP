@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import {
     Search, Plus, Edit2, Trash2, ArrowLeft, Package,
     Loader2, IndianRupee, Factory, ShoppingBag, RotateCcw, Layers,
-    Scale, Calculator, ArrowRight, Check, X, Sparkles, RefreshCw, FileSpreadsheet, AlertTriangle, Boxes
+    Scale, Calculator, ArrowRight, Check, X, Sparkles, RefreshCw, FileSpreadsheet, AlertTriangle, Boxes, Printer
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS } from '../context/AuthContext';
@@ -448,8 +448,20 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
         return list;
     }, [groups]);
 
+    const printableInventoryItems = useMemo(() => {
+        if (viewMode === 'excel') return filteredFlatItems;
+        if (inventoryTab === 'rejected') return rejectedPoolItems;
+        return filteredGroups.flatMap(g =>
+            (g.displaySubItems || []).map(sub => ({
+                ...sub,
+                groupName: g.groupName
+            }))
+        );
+    }, [viewMode, inventoryTab, filteredFlatItems, rejectedPoolItems, filteredGroups]);
+
     return (
         <div className="space-y-6 pb-16 w-full max-w-full min-w-0">
+            <div className="no-print space-y-6">
             <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-4 pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-3">
                     <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl shrink-0">
@@ -496,6 +508,14 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         title="Open Weight to Pieces Conversion Calculator"
                     >
                         <Scale className="w-4 h-4" /> ⚖️ Weight ⇄ Pieces Calculator
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-lg hover:bg-slate-50 shadow-xs transition-colors"
+                    >
+                        <Printer className="w-4 h-4 text-slate-500" /> Print List
                     </button>
 
                     <PermissionGuard module="inventory" action={ACTIONS.ADD}>
@@ -1500,6 +1520,54 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                     </div>
                 </div>
             )}
+            </div>
+
+            {/* Print-Only Master Inventory Register */}
+            <div className="print-only p-4">
+                <div className="flex justify-between items-start border-b-2 border-slate-800 pb-3 mb-4">
+                    <div>
+                        <h1 className="text-xl font-black text-slate-900">Rudra Enterprise — Master Inventory Register</h1>
+                        <p className="text-xs text-slate-600">
+                            View: {viewMode.toUpperCase()} ({inventoryTab.toUpperCase()}) • Printed on {new Date().toLocaleString('en-IN')}
+                        </p>
+                    </div>
+                    <div className="text-xs font-bold text-slate-800">Total Items: {printableInventoryItems.length}</div>
+                </div>
+                <table className="w-full text-left border-collapse text-[10px]">
+                    <thead>
+                        <tr className="bg-slate-100 font-bold uppercase text-slate-700">
+                            <th className="p-1.5 border border-slate-300">#</th>
+                            <th className="p-1.5 border border-slate-300">Item Code</th>
+                            <th className="p-1.5 border border-slate-300">Particulars / Name</th>
+                            <th className="p-1.5 border border-slate-300">Group</th>
+                            <th className="p-1.5 border border-slate-300">Category</th>
+                            <th className="p-1.5 border border-slate-300 text-right">Wt/Pc (KG)</th>
+                            <th className="p-1.5 border border-slate-300 text-right">Stock</th>
+                            <th className="p-1.5 border border-slate-300 text-right">Unit Cost (₹)</th>
+                            <th className="p-1.5 border border-slate-300 text-right">Valuation (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {printableInventoryItems.map((item, idx) => {
+                            const stk = Number(item.stock || 0);
+                            const cst = Number(item.unitCost || 0);
+                            return (
+                                <tr key={item._id || `${item.itemCode}-${idx}`}>
+                                    <td className="p-1.5 border border-slate-300">{idx + 1}</td>
+                                    <td className="p-1.5 border border-slate-300 font-bold">{item.itemCode || '-'}</td>
+                                    <td className="p-1.5 border border-slate-300 font-semibold">{item.name}</td>
+                                    <td className="p-1.5 border border-slate-300">{item.groupName || '-'}</td>
+                                    <td className="p-1.5 border border-slate-300">{item.category || '-'}</td>
+                                    <td className="p-1.5 border border-slate-300 text-right">{Number(item.weightPer1000 || 0)}</td>
+                                    <td className="p-1.5 border border-slate-300 text-right font-bold">{stk} {item.uom || 'Pcs'}</td>
+                                    <td className="p-1.5 border border-slate-300 text-right">₹{cst}</td>
+                                    <td className="p-1.5 border border-slate-300 text-right font-bold">₹{(stk * cst).toLocaleString('en-IN')}</td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
         </div>
     );
 }

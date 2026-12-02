@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Search, Loader2, Globe, CheckCircle, XCircle, Phone, ArrowLeft, Building2, User } from 'lucide-react';
+import { Search, Loader2, Globe, CheckCircle, XCircle, Phone, ArrowLeft, Building2, User, Printer } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { leadApi } from '../services/api/leadApi';
 import { useFeedback } from '../context/FeedbackContext';
@@ -50,14 +50,21 @@ function LeadList({ onNavigate }) {
 
     return (
         <div className="space-y-4">
-            <div className="flex justify-between items-center pb-4 border-b border-slate-200">
+            <div className="no-print flex justify-between items-center pb-4 border-b border-slate-200 gap-3 flex-wrap">
                 <div>
                     <h1 className="text-xl font-bold text-slate-800">Marketplace Leads</h1>
                     <p className="text-sm text-slate-500">Incoming inquiries from external platforms</p>
                 </div>
+                <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-lg hover:bg-slate-50 shadow-xs"
+                >
+                    <Printer className="w-4 h-4 text-slate-500" /> Print List
+                </button>
             </div>
 
-            <div className="bg-white p-3 rounded-xl shadow-xs border border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full">
+            <div className="no-print bg-white p-3 rounded-xl shadow-xs border border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full">
                 <div className="relative flex-1">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
@@ -114,7 +121,7 @@ function LeadList({ onNavigate }) {
             {!isLoading && !isError && (
                 <div className="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden">
                     {/* Mobile Cards View (lg:hidden) */}
-                    <div className="block lg:hidden divide-y divide-slate-100">
+                    <div className="no-print block lg:hidden divide-y divide-slate-100">
                         {(leads || []).map(lead => (
                             <div
                                 key={lead._id}
@@ -163,7 +170,7 @@ function LeadList({ onNavigate }) {
                     </div>
 
                     {/* Desktop Table View (hidden lg:block overflow-x-auto) */}
-                    <div className="hidden lg:block overflow-x-auto">
+                    <div className="no-print hidden lg:block overflow-x-auto">
                         <table className="w-full text-left text-sm whitespace-nowrap">
                             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-bold uppercase tracking-wider">
                                 <tr>
@@ -217,18 +224,55 @@ function LeadList({ onNavigate }) {
                                         </td>
                                     </tr>
                                 ))}
-                                {(!leads || leads.length === 0) && (
+                                {!leads || leads.length === 0 ? (
                                     <tr>
                                         <td colSpan="6" className="px-4 py-12 text-center text-slate-500">
                                             No leads found matching your filters.
                                         </td>
                                     </tr>
-                                )}
+                                ) : null}
                             </tbody>
                         </table>
                     </div>
                 </div>
             )}
+
+            {/* Print-Only Marketplace Leads List */}
+            <div className="print-only p-4">
+                <div className="flex justify-between items-start border-b-2 border-slate-800 pb-3 mb-4">
+                    <div>
+                        <h1 className="text-xl font-black text-slate-900">Rudra Enterprise — Marketplace Leads</h1>
+                        <p className="text-xs text-slate-600">Printed on {new Date().toLocaleString('en-IN')}</p>
+                    </div>
+                    <div className="text-xs font-bold text-slate-800">Total Leads: {(leads || []).length}</div>
+                </div>
+                <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr className="bg-slate-100 font-bold uppercase text-slate-700">
+                            <th className="p-2 border border-slate-300">#</th>
+                            <th className="p-2 border border-slate-300">Customer Name</th>
+                            <th className="p-2 border border-slate-300">Mobile</th>
+                            <th className="p-2 border border-slate-300">Source</th>
+                            <th className="p-2 border border-slate-300">Product Inquiry</th>
+                            <th className="p-2 border border-slate-300">Status</th>
+                            <th className="p-2 border border-slate-300">Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {(leads || []).map((lead, idx) => (
+                            <tr key={lead._id || idx}>
+                                <td className="p-2 border border-slate-300">{idx + 1}</td>
+                                <td className="p-2 border border-slate-300 font-semibold">{lead.customerName}</td>
+                                <td className="p-2 border border-slate-300">{lead.mobile || '-'}</td>
+                                <td className="p-2 border border-slate-300">{lead.source}</td>
+                                <td className="p-2 border border-slate-300">{lead.product || 'N/A'}</td>
+                                <td className="p-2 border border-slate-300">{lead.status}</td>
+                                <td className="p-2 border border-slate-300">{lead.createdAt ? new Date(lead.createdAt).toLocaleDateString('en-IN') : '-'}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
         </div>
     );
 }

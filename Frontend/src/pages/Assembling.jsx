@@ -2,7 +2,8 @@ import { useState, useMemo, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
     Layers, Search, Plus, ArrowLeft, Check, X, Package,
-    Factory, Archive, Loader2, ArrowRight, CheckCircle2, ClipboardList, Truck, MapPin
+    Factory, Archive, Loader2, ArrowRight, CheckCircle2, ClipboardList, Truck, MapPin,
+    Printer
 } from 'lucide-react';
 import { useAuth, ACTIONS } from '../context/AuthContext';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
@@ -124,7 +125,7 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
     const { hasPermission } = useAuth();
     const { showToast } = useFeedback();
     const [dispatchModalAsm, setDispatchModalAsm] = useState(null);
-    const [dispatchForm, setDispatchForm] = useState({ dispatchCity: '', transportName: '', trackingNo: '' });
+    const [dispatchForm, setDispatchForm] = useState({ dispatchCity: '', transportName: '', dispatchedAt: '' });
     const transportSuggestions = useMemo(() => loadTransportSuggestions(), [dispatchModalAsm]);
 
     const openDispatchModal = (asm) => {
@@ -132,7 +133,7 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
         setDispatchForm({
             dispatchCity: asm.dispatchCity || linkedOrder?.city || '',
             transportName: asm.transportName || '',
-            trackingNo: asm.trackingNo || ''
+            dispatchedAt: new Date().toISOString()
         });
         setDispatchModalAsm(asm);
     };
@@ -141,10 +142,13 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
         e.preventDefault();
         if (!dispatchModalAsm) return;
         try {
+            const nowIso = new Date().toISOString();
             saveTransportSuggestion(dispatchForm.transportName);
             await onDispatch({
                 assemblyId: dispatchModalAsm._id,
-                ...dispatchForm
+                dispatchCity: dispatchForm.dispatchCity,
+                transportName: dispatchForm.transportName,
+                dispatchedAt: dispatchForm.dispatchedAt || nowIso
             });
             showToast(`Dispatched ${dispatchModalAsm.batchNo} to ${dispatchForm.dispatchCity || 'destination'}!`, 'success');
             setDispatchModalAsm(null);
@@ -188,6 +192,7 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
 
     return (
         <div className="space-y-4 max-w-7xl mx-auto pb-16 w-full max-w-full min-w-0">
+            <div className="no-print space-y-4">
             {/* Top Header — Mobile Responsive */}
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -202,14 +207,23 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                     </div>
                 </div>
 
-                {canAdd && (
+                <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
                     <button
-                        onClick={() => onOpenForm(null)}
-                        className="flex items-center justify-center gap-2 px-3.5 py-2 bg-indigo-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm transition-colors shrink-0 self-start sm:self-auto"
+                        type="button"
+                        onClick={() => window.print()}
+                        className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-lg hover:bg-slate-50 shadow-xs transition-colors"
                     >
-                        <Plus className="w-4 h-4" /> New Assembly Batch
+                        <Printer className="w-4 h-4 text-slate-500" /> Print List
                     </button>
-                )}
+                    {canAdd && (
+                        <button
+                            onClick={() => onOpenForm(null)}
+                            className="flex items-center justify-center gap-2 px-3.5 py-2 bg-indigo-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm transition-colors"
+                        >
+                            <Plus className="w-4 h-4" /> New Assembly Batch
+                        </button>
+                    )}
+                </div>
             </div>
 
             {/* KPI Summary Cards — Compact 2-cols on mobile, 3-cols on desktop */}
@@ -466,7 +480,9 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                                 </div>
                                 <div className="flex items-center justify-between text-[11px] pt-1">
                                     <span className={`px-2 py-0.5 rounded-full font-bold uppercase text-[10px] ${asm.status === 'Dispatched' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-800'}`}>
-                                        {asm.status === 'Dispatched' ? `Dispatched${asm.dispatchCity ? ` • ${asm.dispatchCity}` : ''}` : 'Packed (Ready to Dispatch)'}
+                                        {asm.status === 'Dispatched'
+                                            ? `Dispatched${asm.dispatchCity ? ` • ${asm.dispatchCity}` : ''}${asm.dispatchedAt ? ` • ${new Date(asm.dispatchedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })}` : ''}`
+                                            : 'Packed (Ready to Dispatch)'}
                                     </span>
                                     {asm.status !== 'Dispatched' && onDispatch && (
                                         <button
@@ -525,7 +541,12 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                                             {asm.status === 'Dispatched' ? (
                                                 <div>
                                                     <div className="font-bold text-slate-800">📍 {asm.dispatchCity || '-'}</div>
-                                                    <div className="text-slate-500">🚚 {asm.transportName || '-'}{asm.trackingNo ? ` (${asm.trackingNo})` : ''}</div>
+                                                    <div className="text-slate-600 font-medium">🚚 {asm.transportName || '-'}</div>
+                                                    {asm.dispatchedAt && (
+                                                        <div className="text-[11px] text-indigo-600 font-semibold mt-0.5">
+                                                            🕒 {new Date(asm.dispatchedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             ) : (
                                                 <span className="text-slate-400">Not dispatched yet</span>
@@ -617,15 +638,19 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                                     ))}
                                 </div>
                             </div>
-                            <div>
-                                <label className="font-bold text-slate-700 block mb-1">LR / Tracking No. (Optional)</label>
-                                <input
-                                    type="text"
-                                    value={dispatchForm.trackingNo}
-                                    onChange={(e) => setDispatchForm(p => ({ ...p, trackingNo: e.target.value }))}
-                                    placeholder="e.g. LR-45821"
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-semibold outline-none"
-                                />
+                            <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl flex items-center justify-between gap-2">
+                                <div>
+                                    <span className="font-bold text-indigo-900 block">Dispatch Date & Time (Auto)</span>
+                                    <span className="text-[11px] font-bold text-indigo-700">
+                                        {new Date(dispatchForm.dispatchedAt || Date.now()).toLocaleString('en-IN', {
+                                            day: '2-digit', month: 'short', year: 'numeric',
+                                            hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+                                        })}
+                                    </span>
+                                </div>
+                                <span className="px-2 py-0.5 bg-white text-indigo-700 border border-indigo-200 rounded-full text-[10px] font-bold uppercase shrink-0">
+                                    Auto Synced
+                                </span>
                             </div>
                             <div className="pt-2 flex justify-end gap-2 border-t border-slate-100">
                                 <button type="button" onClick={() => setDispatchModalAsm(null)} className="px-4 py-2 border border-slate-200 rounded-lg font-bold text-slate-600">
@@ -640,6 +665,86 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                     </div>
                 </div>
             )}
+            </div>
+
+            {/* Print-Only Assembling List */}
+            <div className="print-only p-4">
+                <div className="flex justify-between items-start border-b-2 border-slate-800 pb-3 mb-4">
+                    <div>
+                        <h1 className="text-xl font-black text-slate-900">
+                            Rudra Enterprise — {activeTab === 'orders' ? 'Orders Ready for Assembly' : 'Assembly & Dispatch Log'}
+                        </h1>
+                        <p className="text-xs text-slate-600">Printed on {new Date().toLocaleString('en-IN')}</p>
+                    </div>
+                    <div className="text-xs font-bold text-slate-800">
+                        Total Records: {activeTab === 'orders' ? filteredOrders.length : filteredHistory.length}
+                    </div>
+                </div>
+
+                {activeTab === 'orders' ? (
+                    <table className="w-full text-left border-collapse text-[11px]">
+                        <thead>
+                            <tr className="bg-slate-100 font-bold uppercase text-slate-700">
+                                <th className="p-2 border border-slate-300">#</th>
+                                <th className="p-2 border border-slate-300">PI No.</th>
+                                <th className="p-2 border border-slate-300">Customer & Party</th>
+                                <th className="p-2 border border-slate-300">Rudra Code</th>
+                                <th className="p-2 border border-slate-300 text-right">Order Qty</th>
+                                <th className="p-2 border border-slate-300">Box Type</th>
+                                <th className="p-2 border border-slate-300">Sync Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filteredOrders.map((o, idx) => (
+                                <tr key={o._id || idx}>
+                                    <td className="p-2 border border-slate-300">{idx + 1}</td>
+                                    <td className="p-2 border border-slate-300 font-bold">{o.piNo}</td>
+                                    <td className="p-2 border border-slate-300">{o.name}{o.partyCode ? ` (${o.partyCode})` : ''}</td>
+                                    <td className="p-2 border border-slate-300 font-bold">
+                                        {(o.items || []).map(i => i.rudraCode).filter(Boolean).join(', ') || '-'}
+                                    </td>
+                                    <td className="p-2 border border-slate-300 text-right font-bold">
+                                        {(o.items || []).reduce((acc, i) => acc + Number(i.qty || 0), 0)} Sets
+                                    </td>
+                                    <td className="p-2 border border-slate-300">{o.box || '-'}</td>
+                                    <td className="p-2 border border-slate-300">{o.inventorySynced ? 'Assembled & Synced' : 'Pending Assembly'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                ) : (
+                    <table className="w-full text-left border-collapse text-[11px]">
+                        <thead>
+                            <tr className="bg-slate-100 font-bold uppercase text-slate-700">
+                                <th className="p-2 border border-slate-300">#</th>
+                                <th className="p-2 border border-slate-300">Batch</th>
+                                <th className="p-2 border border-slate-300">PI / Customer</th>
+                                <th className="p-2 border border-slate-300">Rudra Code</th>
+                                <th className="p-2 border border-slate-300 text-right">Sets</th>
+                                <th className="p-2 border border-slate-300 text-right">Box / Ctn</th>
+                                <th className="p-2 border border-slate-300">City & Transport</th>
+                                <th className="p-2 border border-slate-300">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filteredHistory.map((asm, idx) => (
+                                <tr key={asm._id || idx}>
+                                    <td className="p-2 border border-slate-300">{idx + 1}</td>
+                                    <td className="p-2 border border-slate-300 font-bold">{asm.batchNo}</td>
+                                    <td className="p-2 border border-slate-300">{asm.piNo} • {asm.customerName}</td>
+                                    <td className="p-2 border border-slate-300 font-bold">{asm.finishedItemCode}</td>
+                                    <td className="p-2 border border-slate-300 text-right font-bold">{asm.assembledSets}</td>
+                                    <td className="p-2 border border-slate-300 text-right">{asm.totalBoxes} / {asm.totalCartons || 0}</td>
+                                    <td className="p-2 border border-slate-300">
+                                        {asm.status === 'Dispatched' ? `${asm.dispatchCity || '-'} • ${asm.transportName || '-'}` : '-'}
+                                    </td>
+                                    <td className="p-2 border border-slate-300">{asm.status}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </div>
         </div>
     );
 }
@@ -675,7 +780,7 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
         dispatchNow: false,
         dispatchCity: initialOrder?.city || '',
         transportName: '',
-        trackingNo: '',
+        dispatchedAt: new Date().toISOString(),
         stockSource: 'buffing', // 'buffing' | 'inventory'
         remarks: ''
     });
@@ -834,6 +939,7 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
             await onSubmit({
                 ...formData,
                 dispatchNow: shouldDispatch,
+                dispatchedAt: shouldDispatch ? new Date().toISOString() : undefined,
                 receivedQty: Number(formData.receivedQty) || Number(formData.assembledSets) || 0,
                 rejectedQty: Number(formData.rejectedQty) || 0,
                 productName: matchedBOM?.productName || formData.finishedItemCode,
@@ -1106,7 +1212,11 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
                             <input
                                 type="checkbox"
                                 checked={formData.dispatchNow}
-                                onChange={(e) => setFormData(p => ({ ...p, dispatchNow: e.target.checked }))}
+                                onChange={(e) => setFormData(p => ({
+                                    ...p,
+                                    dispatchNow: e.target.checked,
+                                    dispatchedAt: new Date().toISOString()
+                                }))}
                                 className="w-4 h-4 rounded text-indigo-600"
                             />
                             Dispatch Immediately after Confirming Assembly
@@ -1156,15 +1266,19 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
                         </div>
                         <div>
                             <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                                LR / Tracking No. (Optional)
+                                Dispatch Date & Time (Auto)
                             </label>
-                            <input
-                                type="text"
-                                value={formData.trackingNo}
-                                onChange={(e) => setFormData(p => ({ ...p, trackingNo: e.target.value }))}
-                                placeholder="e.g. LR-12345"
-                                className="w-full px-3 py-2 text-xs font-semibold border border-indigo-200 rounded-lg bg-white outline-none"
-                            />
+                            <div className="w-full px-3 py-2 text-xs font-bold border border-indigo-200 rounded-lg bg-white text-indigo-800 flex items-center justify-between gap-2">
+                                <span>
+                                    {new Date(formData.dispatchedAt || Date.now()).toLocaleString('en-IN', {
+                                        day: '2-digit', month: 'short', year: 'numeric',
+                                        hour: '2-digit', minute: '2-digit', hour12: true
+                                    })}
+                                </span>
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100 uppercase">
+                                    Auto
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>

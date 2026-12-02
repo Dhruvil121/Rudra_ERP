@@ -60,7 +60,16 @@ export function AppLayout() {
         refreshUser();
     }, [location.pathname]);
 
-    const permittedModules = ERP_MODULES.filter(module => hasPermission(module.id, ACTIONS.VIEW));
+    const permittedModules = ERP_MODULES.filter((module) => {
+        if (module.id === 'dispatch') {
+            return (
+                hasPermission('dispatch', ACTIONS.VIEW) ||
+                hasPermission('assembling', ACTIONS.VIEW) ||
+                hasPermission('order', ACTIONS.VIEW)
+            );
+        }
+        return hasPermission(module.id, ACTIONS.VIEW);
+    });
 
     const navItems = [
         { id: 'dashboard', title: 'Dashboard', path: '/', icon: LayoutDashboard },
