@@ -398,18 +398,18 @@ export default function RouteCardView({
                     {showExtraHeader && (
                         <div className="border-t border-slate-300 bg-white">
                             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 divide-x divide-y divide-slate-300 text-[11px]">
+                                <ExcelInlineCell label="L REJ" value={routeCardMeta.lRej ?? ''} onChange={(v) => onUpdateMeta({ lRej: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="R REJ" value={routeCardMeta.rRej ?? ''} onChange={(v) => onUpdateMeta({ rRej: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="L PRODUCE" value={routeCardMeta.lProduce ?? ''} onChange={(v) => onUpdateMeta({ lProduce: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="R PRODUCE" value={routeCardMeta.rProduce ?? ''} onChange={(v) => onUpdateMeta({ rProduce: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label={routeCardMeta.rHallLabel || 'R-HALL'} value={routeCardMeta.rHallProd || ''} onChange={(v) => onUpdateMeta({ rHallProd: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label={routeCardMeta.kHallLabel || 'K-HALL'} value={routeCardMeta.kHallProd || ''} onChange={(v) => onUpdateMeta({ kHallProd: v })} disabled={isDispatched} />
                                 <ExcelInlineCell label="NO OF CARRET" value={routeCardMeta.noOfCarret || ''} onChange={(v) => onUpdateMeta({ noOfCarret: v })} disabled={isDispatched} />
                                 <ExcelInlineCell label="QTY EACH CARRET" value={routeCardMeta.qtyEachCarret || ''} onChange={(v) => onUpdateMeta({ qtyEachCarret: v })} disabled={isDispatched} />
                                 <ExcelInlineCell label="DEPT" value={routeCardMeta.dept || ''} onChange={(v) => onUpdateMeta({ dept: v })} disabled={isDispatched} />
                                 <ExcelInlineCell label="ZONE" value={routeCardMeta.zone || ''} onChange={(v) => onUpdateMeta({ zone: v })} disabled={isDispatched} />
                                 <ExcelInlineCell label="NO OF DISH" value={routeCardMeta.noOfDish || ''} onChange={(v) => onUpdateMeta({ noOfDish: v })} disabled={isDispatched} />
                                 <ExcelInlineCell label="QTY EACH DISH" value={routeCardMeta.qtyEachDish || ''} onChange={(v) => onUpdateMeta({ qtyEachDish: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label="L PRODUCE" value={routeCardMeta.lProduce ?? ''} onChange={(v) => onUpdateMeta({ lProduce: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label="L REJ" value={routeCardMeta.lRej ?? ''} onChange={(v) => onUpdateMeta({ lRej: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label="R PRODUCE" value={routeCardMeta.rProduce ?? ''} onChange={(v) => onUpdateMeta({ rProduce: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label="R REJ" value={routeCardMeta.rRej ?? ''} onChange={(v) => onUpdateMeta({ rRej: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label={routeCardMeta.rHallLabel || 'R-HALL'} value={routeCardMeta.rHallProd || ''} onChange={(v) => onUpdateMeta({ rHallProd: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label={routeCardMeta.kHallLabel || 'K-HALL'} value={routeCardMeta.kHallProd || ''} onChange={(v) => onUpdateMeta({ kHallProd: v })} disabled={isDispatched} />
                             </div>
                         </div>
                     )}
