@@ -1,6 +1,28 @@
 import React, { useMemo, useState } from 'react';
-import { Bookmark, Layers, Plus, Printer, Trash2 } from 'lucide-react';
+import {
+    Bookmark,
+    Calendar,
+    ChevronDown,
+    ChevronUp,
+    Layers,
+    Plus,
+    Printer,
+    Trash2
+} from 'lucide-react';
 import { deleteRouteCardTemplate } from '../../config/routeCardTemplates';
+
+const getTodayStr = () => {
+    try {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Kolkata',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(new Date());
+    } catch {
+        return new Date().toISOString().split('T')[0];
+    }
+};
 
 const computeDaysDiff = (startStr, endStr) => {
     if (!startStr || !endStr) return '-';
@@ -34,6 +56,7 @@ export default function RouteCardView({
 }) {
     const [selectedTemplateId, setSelectedTemplateId] = useState('');
     const [singleSectionOnly, setSingleSectionOnly] = useState(false);
+    const [showExtraHeader, setShowExtraHeader] = useState(false);
     const [showSaveTpl, setShowSaveTpl] = useState(false);
     const [customTplName, setCustomTplName] = useState('');
 
@@ -43,15 +66,40 @@ export default function RouteCardView({
     const partyCode = routeCardMeta.partyCode || activeVariant?.partyCode || order?.partyCode || '';
     const partCode =
         routeCardMeta.partCode ||
-        (activeVariant ? `${activeVariant.rudraCode} ${activeVariant.size || ''}`.trim() : order?.items?.[0]?.rudraCode || '');
-    const finishName = routeCardMeta.finish || activeVariant?.finishing || order?.items?.[0]?.finishing || '';
-    const planQty = routeCardMeta.planQty !== undefined && routeCardMeta.planQty !== '' ? routeCardMeta.planQty : defaultOrderQty;
+        (activeVariant
+            ? `${activeVariant.rudraCode} ${activeVariant.size || ''}`.trim()
+            : order?.items?.[0]?.rudraCode || '');
+    const finishName =
+        routeCardMeta.finish || activeVariant?.finishing || order?.items?.[0]?.finishing || '';
+    const planQty =
+        routeCardMeta.planQty !== undefined && routeCardMeta.planQty !== ''
+            ? routeCardMeta.planQty
+            : defaultOrderQty;
 
-    // Group steps cleanly by Route Card part section (HANDLE / DABBI / FACHRI / GENERAL)
+    // Auto-detect suggested finish template from Order Finishing
+    const suggestedTemplate = useMemo(() => {
+        const fin = String(activeVariant?.finishing || order?.items?.[0]?.finishing || '')
+            .trim()
+            .toUpperCase();
+        if (!fin) return null;
+        return (
+            (routeCardTemplates || []).find(
+                (t) =>
+                    t.finish?.toUpperCase() === fin ||
+                    t.name?.toUpperCase() === fin ||
+                    t.name?.toUpperCase().includes(fin)
+            ) || null
+        );
+    }, [activeVariant, order, routeCardTemplates]);
+
+    // Group steps cleanly by Route Card section (HANDLE / DABBI / FACHRI / GENERAL)
     const sectionGroups = useMemo(() => {
         const buckets = new Map();
         (sequence || []).forEach((step) => {
-            const sec = String(step.partSection || step.fields?.partSection || 'GENERAL').toUpperCase().trim() || 'GENERAL';
+            const sec =
+                String(step.partSection || step.fields?.partSection || 'GENERAL')
+                    .toUpperCase()
+                    .trim() || 'GENERAL';
             if (!buckets.has(sec)) buckets.set(sec, []);
             buckets.get(sec).push(step);
         });
@@ -70,7 +118,6 @@ export default function RouteCardView({
 
     const totalDaysLabel = computeDaysDiff(routeCardMeta.startDate, routeCardMeta.endDate);
 
-    // Compute live total produced from last steps of sections
     const liveTotalProd = useMemo(() => {
         if (routeCardMeta.totalProd !== undefined && routeCardMeta.totalProd !== '') {
             return routeCardMeta.totalProd;
@@ -94,85 +141,117 @@ export default function RouteCardView({
         setShowSaveTpl(false);
     };
 
-    return (
-        <div className="space-y-4 no-print">
-            {/* ROUTE CARD TEMPLATE PICKER BAR */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                        <div className="p-2 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg">
-                            <Layers className="w-4 h-4" />
-                        </div>
-                        <div>
-                            <h3 className="text-sm font-bold text-slate-900">
-                                Factory Route Card Templates (Finish-Wise Pipeline)
-                            </h3>
-                            <p className="text-xs text-slate-500">
-                                Excel format ke 15 finish routes me se select karein ya apna custom Route Card template save karein.
-                            </p>
-                        </div>
-                    </div>
+    // Excel-style Enter / ArrowUp / ArrowDown navigation between rows in the same section column
+    const handleExcelKeyNav = (e, sectionKey, rowIdx, colIdx) => {
+        if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const targetRow = e.key === 'ArrowUp' ? rowIdx - 1 : rowIdx + 1;
+        const nextInput = document.querySelector(
+            `[data-rc-cell="${sectionKey}-${targetRow}-${colIdx}"]`
+        );
+        if (nextInput) {
+            e.preventDefault();
+            nextInput.focus();
+            if (typeof nextInput.select === 'function' && nextInput.type !== 'date') {
+                nextInput.select();
+            }
+        }
+    };
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg cursor-pointer">
+    return (
+        <div className="space-y-3 no-print">
+            {/* FAST 1-LINE ROUTE CARD TEMPLATE SELECTOR BAR */}
+            <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 shrink-0">
+                            <Layers className="w-3.5 h-3.5 text-slate-600" />
+                            Template:
+                        </span>
+
+                        <select
+                            value={selectedTemplateId}
+                            disabled={isDispatched || !canSave}
+                            onChange={(e) => handleTriggerApply(e.target.value)}
+                            className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none focus:border-slate-900 cursor-pointer"
+                        >
+                            <option value="">Select Excel Finish Route Card...</option>
+                            {(routeCardTemplates || []).map((t) => (
+                                <option key={t.id} value={t.id}>
+                                    {t.name} ({t.sections?.map((s) => s.section).join(' + ')})
+                                </option>
+                            ))}
+                        </select>
+
+                        {suggestedTemplate && !isDispatched && canSave && (
+                            <button
+                                type="button"
+                                onClick={() => handleTriggerApply(suggestedTemplate.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-bold cursor-pointer"
+                            >
+                                Apply Match: {suggestedTemplate.name}
+                            </button>
+                        )}
+
+                        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg cursor-pointer shrink-0">
                             <input
                                 type="checkbox"
                                 checked={singleSectionOnly}
                                 onChange={(e) => setSingleSectionOnly(e.target.checked)}
                                 className="accent-slate-900"
                             />
-                            Single Section Only
+                            Single Part Only
                         </label>
+                    </div>
 
+                    <div className="flex items-center gap-1.5 shrink-0">
                         <button
                             type="button"
                             onClick={() => setShowSaveTpl((v) => !v)}
                             disabled={sequence.length === 0}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                         >
                             <Bookmark className="w-3.5 h-3.5" />
-                            Save as Template
+                            Save Template
                         </button>
-
                         <button
                             type="button"
                             onClick={() => window.print()}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
                         >
                             <Printer className="w-3.5 h-3.5" />
-                            Print Route Card
+                            Print Card
                         </button>
                     </div>
                 </div>
 
                 {showSaveTpl && (
-                    <div className="flex flex-col sm:flex-row gap-2 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                    <div className="flex flex-col sm:flex-row gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
                         <input
                             type="text"
                             value={customTplName}
                             onChange={(e) => setCustomTplName(e.target.value)}
-                            placeholder="New Route Card Template Name (e.g. ROSE GOLD HANDLE)..."
-                            className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-medium outline-none focus:border-slate-900"
+                            placeholder="Custom Template Name (e.g. ROSE GOLD 12 INCH)..."
+                            className="flex-1 bg-white border border-slate-300 rounded-md px-2.5 py-1 text-xs font-medium outline-none"
                         />
                         <button
                             type="button"
                             onClick={handleSaveTplClick}
-                            className="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+                            className="px-3.5 py-1 rounded-md bg-slate-900 text-white text-xs font-semibold cursor-pointer"
                         >
-                            Save Template
+                            Save
                         </button>
                     </div>
                 )}
 
-                {/* Horizontal Quick Template Chips */}
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                {/* Quick 1-Row Swipeable Finish Pills (Matches Excel Sheet Tabs!) */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                     {(routeCardTemplates || []).map((tpl) => {
                         const isCustom = !tpl.id.startsWith('rc-') || tpl.id.startsWith('rc-custom-');
                         const active = selectedTemplateId === tpl.id;
                         return (
                             <div
                                 key={tpl.id}
-                                className={`inline-flex items-center gap-1 rounded-lg border text-xs font-semibold transition-colors ${
+                                className={`inline-flex items-center rounded-md border text-[11px] font-bold shrink-0 transition-colors ${
                                     active
                                         ? 'bg-slate-900 border-slate-900 text-white'
                                         : 'bg-slate-50 hover:bg-white border-slate-200 text-slate-700'
@@ -182,7 +261,7 @@ export default function RouteCardView({
                                     type="button"
                                     disabled={isDispatched || !canSave}
                                     onClick={() => handleTriggerApply(tpl.id)}
-                                    className="px-2.5 py-1.5 cursor-pointer disabled:opacity-50"
+                                    className="px-2.5 py-1 cursor-pointer disabled:opacity-50"
                                 >
                                     {tpl.name}
                                 </button>
@@ -193,8 +272,8 @@ export default function RouteCardView({
                                             deleteRouteCardTemplate(tpl.id);
                                             if (onRefreshTemplates) onRefreshTemplates();
                                         }}
-                                        className="pr-2 text-rose-500 hover:text-rose-700"
-                                        title="Delete custom template"
+                                        className="pr-1.5 text-rose-500 hover:text-rose-700"
+                                        title="Delete template"
                                     >
                                         <Trash2 className="w-3 h-3" />
                                     </button>
@@ -205,349 +284,430 @@ export default function RouteCardView({
                 </div>
             </div>
 
-            {/* EXCEL-STYLE INTERACTIVE ROUTE CARD SHEET */}
-            <div className="bg-white rounded-xl border-2 border-slate-800 shadow-sm overflow-hidden">
-                {/* Top Header Grid Matching Excel */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 border-b-2 border-slate-800">
-                    <div className="lg:col-span-6 bg-red-600 text-white px-4 py-2.5 flex items-center justify-between">
-                        <span className="text-lg font-black tracking-widest uppercase">ROUTE CARD</span>
-                        <span className="text-xs font-bold bg-white/20 px-2 py-0.5 rounded">
-                            {finishName || 'FINISH PENDING'}
+            {/* EXCEL SHEET ROUTE CARD CONTAINER */}
+            <div className="bg-white rounded-lg border-2 border-slate-800 shadow-sm overflow-hidden">
+                {/* Row 1 Banner (Matches Excel Top Row: Red ROUTE CARD + Dates + Total Days) */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 border-b border-slate-800">
+                    <div className="lg:col-span-6 bg-red-600 text-white px-3 py-1.5 flex items-center justify-between">
+                        <span className="text-sm sm:text-base font-black tracking-widest uppercase">
+                            ROUTE CARD
+                        </span>
+                        <span className="text-[11px] font-bold bg-black/20 px-2 py-0.5 rounded">
+                            {partCode || 'PART'} • {finishName || 'FINISH'}
                         </span>
                     </div>
-                    <div className="lg:col-span-6 grid grid-cols-3 divide-x divide-slate-300 bg-slate-50 text-xs">
-                        <div className="p-2">
-                            <span className="text-[10px] font-bold text-slate-500 block uppercase">Start Date</span>
+                    <div className="lg:col-span-6 grid grid-cols-3 divide-x divide-slate-400 bg-slate-50 text-[11px]">
+                        <label className="px-2 py-1 flex items-center gap-1.5">
+                            <span className="font-bold text-slate-600 shrink-0">START:</span>
                             <input
                                 type="date"
                                 value={routeCardMeta.startDate || ''}
                                 onChange={(e) => onUpdateMeta({ startDate: e.target.value })}
                                 disabled={isDispatched}
-                                className="w-full bg-transparent font-bold text-slate-900 outline-none text-xs mt-0.5"
+                                className="w-full bg-transparent font-bold text-slate-900 outline-none"
                             />
-                        </div>
-                        <div className="p-2">
-                            <span className="text-[10px] font-bold text-slate-500 block uppercase">End Date</span>
+                        </label>
+                        <label className="px-2 py-1 flex items-center gap-1.5">
+                            <span className="font-bold text-slate-600 shrink-0">END:</span>
                             <input
                                 type="date"
                                 value={routeCardMeta.endDate || ''}
                                 onChange={(e) => onUpdateMeta({ endDate: e.target.value })}
                                 disabled={isDispatched}
-                                className="w-full bg-transparent font-bold text-slate-900 outline-none text-xs mt-0.5"
+                                className="w-full bg-transparent font-bold text-slate-900 outline-none"
                             />
-                        </div>
-                        <div className="p-2">
-                            <span className="text-[10px] font-bold text-slate-500 block uppercase">Total Days</span>
-                            <span className="font-black text-slate-900 block mt-0.5">{totalDaysLabel}</span>
+                        </label>
+                        <div className="px-2 py-1 flex items-center justify-between">
+                            <span className="font-bold text-slate-600">DAYS:</span>
+                            <span className="font-black text-slate-900">{totalDaysLabel}</span>
                         </div>
                     </div>
                 </div>
 
-                {/* Metadata Grid (JOB NO, LOGO, PARTY, PART, FINISH, PLAN/PROD, CARRET, DEPT, ZONE) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 divide-x divide-y divide-slate-300 border-b border-slate-300 text-xs">
-                    <MetaCell
+                {/* Compact Core Excel Header Bar (Always Visible) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 divide-x divide-y divide-slate-300 border-b border-slate-400 text-[11px]">
+                    <ExcelInlineCell
                         label="JOB NO"
                         value={jobNo}
                         onChange={(v) => onUpdateMeta({ jobNo: v })}
                         disabled={isDispatched}
                     />
-                    <MetaCell
+                    <ExcelInlineCell
                         label="LOGO"
                         value={logoName}
                         onChange={(v) => onUpdateMeta({ logo: v })}
                         disabled={isDispatched}
                     />
-                    <MetaCell
+                    <ExcelInlineCell
+                        label="PARTY NAME"
+                        value={partyName}
+                        onChange={(v) => onUpdateMeta({ partyName: v })}
+                        disabled={isDispatched}
+                    />
+                    <ExcelInlineCell
+                        label="PARTY CODE"
+                        value={partyCode}
+                        onChange={(v) => onUpdateMeta({ partyCode: v })}
+                        disabled={isDispatched}
+                    />
+                    <ExcelInlineCell
+                        label="PART CODE"
+                        value={partCode}
+                        onChange={(v) => onUpdateMeta({ partCode: v })}
+                        disabled={isDispatched}
+                    />
+                    <ExcelInlineCell
+                        label="FINISH"
+                        value={finishName}
+                        onChange={(v) => onUpdateMeta({ finish: v })}
+                        disabled={isDispatched}
+                    />
+                    <ExcelInlineCell
                         label="PLAN QTY"
                         type="number"
                         value={planQty}
                         onChange={(v) => onUpdateMeta({ planQty: v })}
                         disabled={isDispatched}
                     />
-                    <MetaCell
+                    <ExcelInlineCell
                         label="TOTAL PROD"
                         type="number"
                         value={liveTotalProd}
                         onChange={(v) => onUpdateMeta({ totalProd: v })}
                         disabled={isDispatched}
                     />
-                    <MetaCell
-                        label="NO OF CARRET"
-                        value={routeCardMeta.noOfCarret || ''}
-                        onChange={(v) => onUpdateMeta({ noOfCarret: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="QTY EACH CARRET"
-                        value={routeCardMeta.qtyEachCarret || ''}
-                        onChange={(v) => onUpdateMeta({ qtyEachCarret: v })}
-                        disabled={isDispatched}
-                    />
-
-                    <MetaCell
-                        label="PARTY NAME"
-                        value={partyName}
-                        onChange={(v) => onUpdateMeta({ partyName: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="PARTY CODE"
-                        value={partyCode}
-                        onChange={(v) => onUpdateMeta({ partyCode: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="L PRODUCE"
-                        value={routeCardMeta.lProduce ?? ''}
-                        onChange={(v) => onUpdateMeta({ lProduce: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="L REJ"
-                        value={routeCardMeta.lRej ?? ''}
-                        onChange={(v) => onUpdateMeta({ lRej: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="DEPT"
-                        value={routeCardMeta.dept || ''}
-                        onChange={(v) => onUpdateMeta({ dept: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="ZONE"
-                        value={routeCardMeta.zone || ''}
-                        onChange={(v) => onUpdateMeta({ zone: v })}
-                        disabled={isDispatched}
-                    />
-
-                    <MetaCell
-                        label="PART CODE"
-                        value={partCode}
-                        onChange={(v) => onUpdateMeta({ partCode: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="FINISH"
-                        value={finishName}
-                        onChange={(v) => onUpdateMeta({ finish: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="R PRODUCE"
-                        value={routeCardMeta.rProduce ?? ''}
-                        onChange={(v) => onUpdateMeta({ rProduce: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="R REJ"
-                        value={routeCardMeta.rRej ?? ''}
-                        onChange={(v) => onUpdateMeta({ rRej: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="NO OF DISH"
-                        value={routeCardMeta.noOfDish || ''}
-                        onChange={(v) => onUpdateMeta({ noOfDish: v })}
-                        disabled={isDispatched}
-                    />
-                    <MetaCell
-                        label="QTY EACH DISH"
-                        value={routeCardMeta.qtyEachDish || ''}
-                        onChange={(v) => onUpdateMeta({ qtyEachDish: v })}
-                        disabled={isDispatched}
-                    />
                 </div>
 
-                {/* R-HALL / K-HALL / KNOB Summary Strip */}
-                <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-300 border-b-2 border-slate-800 bg-slate-50/70 text-xs">
-                    <div className="p-2.5 grid grid-cols-4 gap-2 items-center">
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-500 block">HALL / KNOB 1</span>
-                            <input
-                                type="text"
-                                placeholder="R-HALL / KNOB"
-                                value={routeCardMeta.rHallLabel ?? 'R-HALL'}
-                                onChange={(e) => onUpdateMeta({ rHallLabel: e.target.value })}
-                                disabled={isDispatched}
-                                className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-bold text-slate-800 mt-0.5"
-                            />
-                        </div>
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-500 block">SPEC / TYPE</span>
-                            <input
-                                type="text"
-                                placeholder="e.g. SLIM / SS"
-                                value={routeCardMeta.rHallSpec || ''}
-                                onChange={(e) => onUpdateMeta({ rHallSpec: e.target.value })}
-                                disabled={isDispatched}
-                                className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-semibold mt-0.5"
-                            />
-                        </div>
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-500 block">PLAN QTY</span>
-                            <input
-                                type="number"
-                                value={routeCardMeta.rHallPlanQty ?? ''}
-                                onChange={(e) => onUpdateMeta({ rHallPlanQty: e.target.value })}
-                                disabled={isDispatched}
-                                className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-bold mt-0.5"
-                            />
-                        </div>
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-500 block">PRODUCE / REJ</span>
-                            <input
-                                type="text"
-                                placeholder="Prod / Rej"
-                                value={routeCardMeta.rHallProd || ''}
-                                onChange={(e) => onUpdateMeta({ rHallProd: e.target.value })}
-                                disabled={isDispatched}
-                                className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-semibold mt-0.5"
-                            />
-                        </div>
-                    </div>
+                {/* Collapsible Secondary Excel Metadata (Carret, Dish, L/R Produce, R-Hall/K-Hall, Dept/Zone) */}
+                <div className="bg-slate-50 border-b border-slate-400">
+                    <button
+                        type="button"
+                        onClick={() => setShowExtraHeader((v) => !v)}
+                        className="w-full px-3 py-1.5 flex items-center justify-between text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                        <span>
+                            L/R Produce, Carret, Dish, R-Hall / K-Hall, Dept &amp; Zone Details
+                        </span>
+                        {showExtraHeader ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                    </button>
 
-                    <div className="p-2.5 grid grid-cols-4 gap-2 items-center">
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-500 block">HALL / KEY 2</span>
-                            <input
-                                type="text"
-                                placeholder="K-HALL"
-                                value={routeCardMeta.kHallLabel ?? 'K-HALL'}
-                                onChange={(e) => onUpdateMeta({ kHallLabel: e.target.value })}
-                                disabled={isDispatched}
-                                className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-bold text-slate-800 mt-0.5"
-                            />
+                    {showExtraHeader && (
+                        <div className="border-t border-slate-300 bg-white">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 divide-x divide-y divide-slate-300 text-[11px]">
+                                <ExcelInlineCell label="NO OF CARRET" value={routeCardMeta.noOfCarret || ''} onChange={(v) => onUpdateMeta({ noOfCarret: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="QTY EACH CARRET" value={routeCardMeta.qtyEachCarret || ''} onChange={(v) => onUpdateMeta({ qtyEachCarret: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="DEPT" value={routeCardMeta.dept || ''} onChange={(v) => onUpdateMeta({ dept: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="ZONE" value={routeCardMeta.zone || ''} onChange={(v) => onUpdateMeta({ zone: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="NO OF DISH" value={routeCardMeta.noOfDish || ''} onChange={(v) => onUpdateMeta({ noOfDish: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="QTY EACH DISH" value={routeCardMeta.qtyEachDish || ''} onChange={(v) => onUpdateMeta({ qtyEachDish: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="L PRODUCE" value={routeCardMeta.lProduce ?? ''} onChange={(v) => onUpdateMeta({ lProduce: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="L REJ" value={routeCardMeta.lRej ?? ''} onChange={(v) => onUpdateMeta({ lRej: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="R PRODUCE" value={routeCardMeta.rProduce ?? ''} onChange={(v) => onUpdateMeta({ rProduce: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="R REJ" value={routeCardMeta.rRej ?? ''} onChange={(v) => onUpdateMeta({ rRej: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label={routeCardMeta.rHallLabel || 'R-HALL'} value={routeCardMeta.rHallProd || ''} onChange={(v) => onUpdateMeta({ rHallProd: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label={routeCardMeta.kHallLabel || 'K-HALL'} value={routeCardMeta.kHallProd || ''} onChange={(v) => onUpdateMeta({ kHallProd: v })} disabled={isDispatched} />
+                            </div>
                         </div>
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-500 block">SPEC / TYPE</span>
-                            <input
-                                type="text"
-                                placeholder="e.g. SLIM SQ."
-                                value={routeCardMeta.kHallSpec || ''}
-                                onChange={(e) => onUpdateMeta({ kHallSpec: e.target.value })}
-                                disabled={isDispatched}
-                                className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-semibold mt-0.5"
-                            />
-                        </div>
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-500 block">PLAN QTY</span>
-                            <input
-                                type="number"
-                                value={routeCardMeta.kHallPlanQty ?? ''}
-                                onChange={(e) => onUpdateMeta({ kHallPlanQty: e.target.value })}
-                                disabled={isDispatched}
-                                className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-bold mt-0.5"
-                            />
-                        </div>
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-500 block">PRODUCE / REJ</span>
-                            <input
-                                type="text"
-                                placeholder="Prod / Rej"
-                                value={routeCardMeta.kHallProd || ''}
-                                onChange={(e) => onUpdateMeta({ kHallProd: e.target.value })}
-                                disabled={isDispatched}
-                                className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-semibold mt-0.5"
-                            />
-                        </div>
-                    </div>
+                    )}
                 </div>
 
-                {/* PROCESS SECTIONS (HANDLE, DABBI, FACHRI, etc.) */}
+                {/* PROCESS SPREADSHEET TABLES (HANDLE / DABBI / FACHRI / GENERAL) */}
                 {sectionGroups.length === 0 ? (
-                    <div className="p-10 text-center text-slate-400 text-sm">
-                        Select any Route Card Template above (e.g. <strong>SS MATT</strong>, <strong>PVD MATT</strong>, <strong>AB GLOSSY</strong>, <strong>Z.BLACK</strong>) to populate HANDLE &amp; DABBI steps automatically.
+                    <div className="p-8 text-center text-slate-500 text-xs sm:text-sm space-y-2">
+                        <p className="font-bold text-slate-700">
+                            No Route Card stages loaded yet.
+                        </p>
+                        <p>
+                            Upar kisi bhi finish template pill (jaise <strong>SS MATT</strong>, <strong>Z.BLACK</strong>, <strong>PVD</strong>, <strong>AB GLOSSY</strong>) par 1 click karein — poora Handle &amp; Dabbi Route Card turant ready ho jayega.
+                        </p>
                     </div>
                 ) : (
-                    sectionGroups.map((group) => (
-                        <div key={group.section} className="border-b-2 border-slate-800 last:border-b-0">
-                            <div className="overflow-x-auto">
-                                <table className="w-full border-collapse text-left text-xs min-w-[920px]">
-                                    <thead>
-                                        <tr className="bg-amber-300 text-slate-950 font-black uppercase text-[11px] border-b border-slate-800">
-                                            <th className="p-2 border-r border-slate-700 w-36">
-                                                PROCESS NAME ({group.section})
-                                            </th>
-                                            <th className="p-2 border-r border-slate-700 w-32">START DATE</th>
-                                            <th className="p-2 border-r border-slate-700 w-40">OPERATOR / PARTY</th>
-                                            <th className="p-2 border-r border-slate-700 w-28">BATCH NO.</th>
-                                            <th className="p-2 border-r border-slate-700 w-20">QC</th>
-                                            <th className="p-2 border-r border-slate-700 w-24 text-right">PLAN QTY</th>
-                                            <th className="p-2 border-r border-slate-700 w-24 text-right">PROD. QTY</th>
-                                            <th className="p-2 border-r border-slate-700 w-24 text-right">REJ. QTY</th>
-                                            <th className="p-2 border-r border-slate-700">REJECTION REASON</th>
-                                            <th className="p-2 border-r border-slate-700 w-24">SUP. SIGN</th>
-                                            {!isDispatched && canSave && (
-                                                <th className="p-2 w-10 text-center">DEL</th>
-                                            )}
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-200">
-                                        {group.steps.map((step) => {
-                                            const f = step.fields || {};
-                                            return (
-                                                <tr key={step.stepId} className="hover:bg-slate-50/80">
-                                                    <td className="p-1.5 border-r border-slate-200 font-bold">
+                    sectionGroups.map((group) => {
+                        const firstPlan = Number(group.steps[0]?.fields?.inputQty || 0);
+                        const lastStep = group.steps[group.steps.length - 1];
+                        const finalProd = Number(lastStep?.fields?.extra ?? lastStep?.fields?.output ?? 0);
+                        const totalSecRej = group.steps.reduce(
+                            (s, st) => s + Number(st.fields?.rejection || 0),
+                            0
+                        );
+
+                        return (
+                            <div key={group.section} className="border-b-2 border-slate-800 last:border-b-0">
+                                {/* Desktop / Tablet Spreadsheet Grid */}
+                                <div className="hidden md:block overflow-x-auto">
+                                    <table className="w-full border-collapse text-left text-xs min-w-[900px]">
+                                        <thead>
+                                            <tr className="bg-amber-200/95 text-slate-950 font-black uppercase text-[10px] border-b border-slate-800">
+                                                <th className="px-2 py-1.5 border-r border-slate-600 w-36">
+                                                    PROCESS ({group.section})
+                                                </th>
+                                                <th className="px-2 py-1.5 border-r border-slate-600 w-32">
+                                                    START DATE
+                                                </th>
+                                                <th className="px-2 py-1.5 border-r border-slate-600 w-40">
+                                                    OPERATOR / PARTY
+                                                </th>
+                                                <th className="px-2 py-1.5 border-r border-slate-600 w-24">
+                                                    BATCH NO.
+                                                </th>
+                                                <th className="px-2 py-1.5 border-r border-slate-600 w-16">
+                                                    QC
+                                                </th>
+                                                <th className="px-2 py-1.5 border-r border-slate-600 w-20 text-right">
+                                                    PLAN QTY
+                                                </th>
+                                                <th className="px-2 py-1.5 border-r border-slate-600 w-20 text-right">
+                                                    PROD. QTY
+                                                </th>
+                                                <th className="px-2 py-1.5 border-r border-slate-600 w-20 text-right">
+                                                    REJ. QTY
+                                                </th>
+                                                <th className="px-2 py-1.5 border-r border-slate-600">
+                                                    REJ. REASON
+                                                </th>
+                                                <th className="px-2 py-1.5 border-r border-slate-600 w-20">
+                                                    SUP. SIGN
+                                                </th>
+                                                {!isDispatched && canSave && (
+                                                    <th className="px-1.5 py-1.5 w-8 text-center">DEL</th>
+                                                )}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-300">
+                                            {group.steps.map((step, rowIdx) => {
+                                                const f = step.fields || {};
+                                                const secKey = group.section;
+                                                return (
+                                                    <tr key={step.stepId} className="hover:bg-blue-50/30">
+                                                        <td className="p-0.5 border-r border-slate-300 bg-slate-50/70">
+                                                            <input
+                                                                type="text"
+                                                                data-rc-cell={`${secKey}-${rowIdx}-0`}
+                                                                onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 0)}
+                                                                value={step.processName || ''}
+                                                                disabled={isDispatched || !canSave}
+                                                                onChange={(e) =>
+                                                                    onStepUpdate(step.stepId, {
+                                                                        processName: e.target.value
+                                                                    })
+                                                                }
+                                                                className="w-full px-2 py-1 bg-transparent font-bold text-slate-900 outline-none focus:bg-white focus:ring-1 focus:ring-slate-900"
+                                                            />
+                                                        </td>
+                                                        <td className="p-0.5 border-r border-slate-300">
+                                                            <div className="flex items-center">
+                                                                <input
+                                                                    type="date"
+                                                                    data-rc-cell={`${secKey}-${rowIdx}-1`}
+                                                                    onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 1)}
+                                                                    value={f.startDate || ''}
+                                                                    disabled={isDispatched}
+                                                                    onChange={(e) =>
+                                                                        onFieldChange(step.stepId, 'startDate', e.target.value)
+                                                                    }
+                                                                    className="w-full px-1 py-1 bg-transparent text-slate-800 outline-none focus:bg-white text-[11px]"
+                                                                />
+                                                                {!f.startDate && !isDispatched && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            onFieldChange(step.stepId, 'startDate', getTodayStr())
+                                                                        }
+                                                                        title="Fill Today's Date"
+                                                                        className="px-1 text-slate-400 hover:text-slate-900 shrink-0 cursor-pointer"
+                                                                    >
+                                                                        <Calendar className="w-3 h-3" />
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-0.5 border-r border-slate-300">
+                                                            <input
+                                                                type="text"
+                                                                list="rc-party-list"
+                                                                data-rc-cell={`${secKey}-${rowIdx}-2`}
+                                                                onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 2)}
+                                                                placeholder="Name / Party"
+                                                                value={step.partyName || f.partyName || ''}
+                                                                disabled={isDispatched}
+                                                                onChange={(e) =>
+                                                                    onStepUpdate(step.stepId, {
+                                                                        partyName: e.target.value
+                                                                    })
+                                                                }
+                                                                className="w-full px-2 py-1 bg-transparent font-medium text-slate-800 outline-none focus:bg-white focus:ring-1 focus:ring-slate-900"
+                                                            />
+                                                        </td>
+                                                        <td className="p-0.5 border-r border-slate-300">
+                                                            <input
+                                                                type="text"
+                                                                data-rc-cell={`${secKey}-${rowIdx}-3`}
+                                                                onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 3)}
+                                                                value={f.batchNumber || ''}
+                                                                disabled={isDispatched}
+                                                                onChange={(e) =>
+                                                                    onFieldChange(step.stepId, 'batchNumber', e.target.value)
+                                                                }
+                                                                className="w-full px-2 py-1 bg-transparent text-slate-700 outline-none focus:bg-white"
+                                                            />
+                                                        </td>
+                                                        <td className="p-0.5 border-r border-slate-300">
+                                                            <input
+                                                                type="text"
+                                                                data-rc-cell={`${secKey}-${rowIdx}-4`}
+                                                                onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 4)}
+                                                                placeholder="OK"
+                                                                value={f.qc || ''}
+                                                                disabled={isDispatched}
+                                                                onChange={(e) =>
+                                                                    onFieldChange(step.stepId, 'qc', e.target.value)
+                                                                }
+                                                                className="w-full px-1.5 py-1 bg-transparent font-semibold text-slate-700 outline-none focus:bg-white"
+                                                            />
+                                                        </td>
+                                                        <td className="p-0.5 border-r border-slate-300 bg-slate-50/40">
+                                                            <input
+                                                                type="number"
+                                                                data-rc-cell={`${secKey}-${rowIdx}-5`}
+                                                                onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 5)}
+                                                                value={f.inputQty ?? ''}
+                                                                disabled={isDispatched}
+                                                                onChange={(e) =>
+                                                                    onFieldChange(
+                                                                        step.stepId,
+                                                                        'inputQty',
+                                                                        e.target.value === '' ? '' : Number(e.target.value)
+                                                                    )
+                                                                }
+                                                                className="w-full px-2 py-1 bg-transparent font-bold text-right text-slate-900 outline-none focus:bg-white focus:ring-1 focus:ring-slate-900 tabular-nums"
+                                                            />
+                                                        </td>
+                                                        <td className="p-0.5 border-r border-slate-300 bg-emerald-50/35">
+                                                            <input
+                                                                type="number"
+                                                                data-rc-cell={`${secKey}-${rowIdx}-6`}
+                                                                onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 6)}
+                                                                value={f.extra ?? f.output ?? ''}
+                                                                disabled={isDispatched}
+                                                                onChange={(e) =>
+                                                                    onFieldChange(
+                                                                        step.stepId,
+                                                                        'extra',
+                                                                        e.target.value === '' ? '' : Number(e.target.value)
+                                                                    )
+                                                                }
+                                                                className="w-full px-2 py-1 bg-transparent font-bold text-right text-emerald-800 outline-none focus:bg-white focus:ring-1 focus:ring-emerald-600 tabular-nums"
+                                                            />
+                                                        </td>
+                                                        <td className="p-0.5 border-r border-slate-300 bg-rose-50/35">
+                                                            <input
+                                                                type="number"
+                                                                data-rc-cell={`${secKey}-${rowIdx}-7`}
+                                                                onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 7)}
+                                                                value={f.rejection ?? ''}
+                                                                disabled={isDispatched}
+                                                                onChange={(e) =>
+                                                                    onFieldChange(
+                                                                        step.stepId,
+                                                                        'rejection',
+                                                                        e.target.value === '' ? '' : Number(e.target.value)
+                                                                    )
+                                                                }
+                                                                className="w-full px-2 py-1 bg-transparent font-bold text-right text-rose-700 outline-none focus:bg-white focus:ring-1 focus:ring-rose-600 tabular-nums"
+                                                            />
+                                                        </td>
+                                                        <td className="p-0.5 border-r border-slate-300">
+                                                            <input
+                                                                type="text"
+                                                                data-rc-cell={`${secKey}-${rowIdx}-8`}
+                                                                onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 8)}
+                                                                value={f.rejectionReason || ''}
+                                                                disabled={isDispatched}
+                                                                onChange={(e) =>
+                                                                    onFieldChange(step.stepId, 'rejectionReason', e.target.value)
+                                                                }
+                                                                className="w-full px-2 py-1 bg-transparent text-slate-700 outline-none focus:bg-white"
+                                                            />
+                                                        </td>
+                                                        <td className="p-0.5 border-r border-slate-300">
+                                                            <input
+                                                                type="text"
+                                                                data-rc-cell={`${secKey}-${rowIdx}-9`}
+                                                                onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 9)}
+                                                                value={f.supSign || ''}
+                                                                disabled={isDispatched}
+                                                                onChange={(e) =>
+                                                                    onFieldChange(step.stepId, 'supSign', e.target.value)
+                                                                }
+                                                                className="w-full px-1.5 py-1 bg-transparent text-slate-700 outline-none focus:bg-white"
+                                                            />
+                                                        </td>
+                                                        {!isDispatched && canSave && (
+                                                            <td className="p-0.5 text-center">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onRemoveStep(step.stepId)}
+                                                                    className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                                                    title="Delete row"
+                                                                >
+                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </td>
+                                                        )}
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                {/* Mobile Compact Card Editor (< md) */}
+                                <div className="block md:hidden divide-y divide-slate-200">
+                                    <div className="px-3 py-2 bg-amber-200 text-slate-950 font-black text-xs uppercase flex items-center justify-between">
+                                        <span>PROCESS ({group.section})</span>
+                                        <span className="text-[11px]">
+                                            Plan: {firstPlan} | Out: {finalProd} | Rej: {totalSecRej}
+                                        </span>
+                                    </div>
+                                    {group.steps.map((step, rowIdx) => {
+                                        const f = step.fields || {};
+                                        return (
+                                            <div key={step.stepId} className="p-3 space-y-2 text-xs">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                                                        <span className="w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                                            {rowIdx + 1}
+                                                        </span>
                                                         <input
                                                             type="text"
                                                             value={step.processName || ''}
                                                             disabled={isDispatched || !canSave}
                                                             onChange={(e) =>
-                                                                onStepUpdate(step.stepId, { processName: e.target.value })
+                                                                onStepUpdate(step.stepId, {
+                                                                    processName: e.target.value
+                                                                })
                                                             }
-                                                            className="w-full px-1.5 py-1 bg-transparent font-bold text-slate-900 outline-none focus:bg-white focus:ring-1 focus:ring-slate-400 rounded"
+                                                            className="font-bold text-slate-900 bg-transparent border-b border-transparent focus:border-slate-400 outline-none w-full"
                                                         />
-                                                    </td>
-                                                    <td className="p-1.5 border-r border-slate-200">
-                                                        <input
-                                                            type="date"
-                                                            value={f.startDate || ''}
-                                                            disabled={isDispatched}
-                                                            onChange={(e) =>
-                                                                onFieldChange(step.stepId, 'startDate', e.target.value)
-                                                            }
-                                                            className="w-full px-1 py-1 bg-transparent text-slate-700 outline-none focus:bg-white rounded"
-                                                        />
-                                                    </td>
-                                                    <td className="p-1.5 border-r border-slate-200">
-                                                        <input
-                                                            type="text"
-                                                            list="rc-party-list"
-                                                            placeholder="Operator / Party"
-                                                            value={step.partyName || f.partyName || ''}
-                                                            disabled={isDispatched}
-                                                            onChange={(e) =>
-                                                                onStepUpdate(step.stepId, { partyName: e.target.value })
-                                                            }
-                                                            className="w-full px-1.5 py-1 bg-transparent font-medium text-slate-800 outline-none focus:bg-white rounded"
-                                                        />
-                                                    </td>
-                                                    <td className="p-1.5 border-r border-slate-200">
-                                                        <input
-                                                            type="text"
-                                                            placeholder="Batch"
-                                                            value={f.batchNumber || ''}
-                                                            disabled={isDispatched}
-                                                            onChange={(e) =>
-                                                                onFieldChange(step.stepId, 'batchNumber', e.target.value)
-                                                            }
-                                                            className="w-full px-1.5 py-1 bg-transparent text-slate-700 outline-none focus:bg-white rounded"
-                                                        />
-                                                    </td>
-                                                    <td className="p-1.5 border-r border-slate-200">
-                                                        <input
-                                                            type="text"
-                                                            placeholder="OK"
-                                                            value={f.qc || ''}
-                                                            disabled={isDispatched}
-                                                            onChange={(e) =>
-                                                                onFieldChange(step.stepId, 'qc', e.target.value)
-                                                            }
-                                                            className="w-full px-1.5 py-1 bg-transparent font-semibold text-slate-700 outline-none focus:bg-white rounded"
-                                                        />
-                                                    </td>
-                                                    <td className="p-1.5 border-r border-slate-200">
+                                                    </div>
+                                                    {!isDispatched && canSave && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onRemoveStep(step.stepId)}
+                                                            className="text-slate-400 hover:text-rose-600 p-1"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                <div className="grid grid-cols-3 gap-2">
+                                                    <div>
+                                                        <span className="text-[10px] font-bold text-slate-500 block">PLAN QTY</span>
                                                         <input
                                                             type="number"
                                                             value={f.inputQty ?? ''}
@@ -555,10 +715,11 @@ export default function RouteCardView({
                                                             onChange={(e) =>
                                                                 onFieldChange(step.stepId, 'inputQty', Number(e.target.value))
                                                             }
-                                                            className="w-full px-1.5 py-1 bg-transparent font-bold text-right text-slate-900 outline-none focus:bg-white rounded"
+                                                            className="w-full px-2 py-1 border border-slate-200 rounded bg-slate-50 font-bold"
                                                         />
-                                                    </td>
-                                                    <td className="p-1.5 border-r border-slate-200">
+                                                    </div>
+                                                    <div>
+                                                        <span className="text-[10px] font-bold text-emerald-700 block">PROD. QTY</span>
                                                         <input
                                                             type="number"
                                                             value={f.extra ?? f.output ?? ''}
@@ -566,10 +727,11 @@ export default function RouteCardView({
                                                             onChange={(e) =>
                                                                 onFieldChange(step.stepId, 'extra', Number(e.target.value))
                                                             }
-                                                            className="w-full px-1.5 py-1 bg-transparent font-bold text-right text-emerald-700 outline-none focus:bg-white rounded"
+                                                            className="w-full px-2 py-1 border border-emerald-200 rounded bg-emerald-50/50 font-bold text-emerald-800"
                                                         />
-                                                    </td>
-                                                    <td className="p-1.5 border-r border-slate-200">
+                                                    </div>
+                                                    <div>
+                                                        <span className="text-[10px] font-bold text-rose-700 block">REJ. QTY</span>
                                                         <input
                                                             type="number"
                                                             value={f.rejection ?? ''}
@@ -577,65 +739,61 @@ export default function RouteCardView({
                                                             onChange={(e) =>
                                                                 onFieldChange(step.stepId, 'rejection', Number(e.target.value))
                                                             }
-                                                            className="w-full px-1.5 py-1 bg-transparent font-bold text-right text-rose-700 outline-none focus:bg-white rounded"
+                                                            className="w-full px-2 py-1 border border-rose-200 rounded bg-rose-50/50 font-bold text-rose-700"
                                                         />
-                                                    </td>
-                                                    <td className="p-1.5 border-r border-slate-200">
-                                                        <input
-                                                            type="text"
-                                                            placeholder="Reason"
-                                                            value={f.rejectionReason || ''}
-                                                            disabled={isDispatched}
-                                                            onChange={(e) =>
-                                                                onFieldChange(step.stepId, 'rejectionReason', e.target.value)
-                                                            }
-                                                            className="w-full px-1.5 py-1 bg-transparent text-slate-700 outline-none focus:bg-white rounded"
-                                                        />
-                                                    </td>
-                                                    <td className="p-1.5 border-r border-slate-200">
-                                                        <input
-                                                            type="text"
-                                                            placeholder="Sign"
-                                                            value={f.supSign || ''}
-                                                            disabled={isDispatched}
-                                                            onChange={(e) =>
-                                                                onFieldChange(step.stepId, 'supSign', e.target.value)
-                                                            }
-                                                            className="w-full px-1.5 py-1 bg-transparent text-slate-700 outline-none focus:bg-white rounded"
-                                                        />
-                                                    </td>
-                                                    {!isDispatched && canSave && (
-                                                        <td className="p-1.5 text-center">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => onRemoveStep(step.stepId)}
-                                                                className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                                                                title="Remove row"
-                                                            >
-                                                                <Trash2 className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        </td>
-                                                    )}
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
+                                                    </div>
+                                                </div>
 
-                            {!isDispatched && canSave && (
-                                <div className="px-3 py-2 bg-slate-50 border-t border-slate-200 flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => onAddSectionStep(group.section)}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer"
-                                    >
-                                        <Plus className="w-3 h-3" /> Add {group.section} Step
-                                    </button>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <input
+                                                        type="text"
+                                                        list="rc-party-list"
+                                                        placeholder="Operator / Party"
+                                                        value={step.partyName || f.partyName || ''}
+                                                        disabled={isDispatched}
+                                                        onChange={(e) =>
+                                                            onStepUpdate(step.stepId, { partyName: e.target.value })
+                                                        }
+                                                        className="w-full px-2 py-1 border border-slate-200 rounded"
+                                                    />
+                                                    <input
+                                                        type="date"
+                                                        value={f.startDate || ''}
+                                                        disabled={isDispatched}
+                                                        onChange={(e) =>
+                                                            onFieldChange(step.stepId, 'startDate', e.target.value)
+                                                        }
+                                                        className="w-full px-2 py-1 border border-slate-200 rounded"
+                                                    />
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
-                            )}
-                        </div>
-                    ))
+
+                                {/* Section Footer Strip: Add Row + Live Section Totals */}
+                                <div className="px-3 py-1.5 bg-slate-100/90 border-t border-slate-300 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                    {!isDispatched && canSave ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => onAddSectionStep(group.section)}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold cursor-pointer"
+                                        >
+                                            <Plus className="w-3 h-3" /> Add {group.section} Row
+                                        </button>
+                                    ) : (
+                                        <span className="font-bold text-slate-500">{group.section} Summary</span>
+                                    )}
+
+                                    <div className="flex items-center gap-3 font-bold text-slate-700">
+                                        <span>Plan: {firstPlan}</span>
+                                        <span className="text-emerald-700">Final Prod: {finalProd}</span>
+                                        <span className="text-rose-700">Rej: {totalSecRej}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })
                 )}
 
                 <datalist id="rc-party-list">
@@ -647,15 +805,15 @@ export default function RouteCardView({
                 </datalist>
 
                 {/* NOTE Footer */}
-                <div className="p-3 bg-slate-50 border-t border-slate-300 flex items-center gap-2 text-xs">
+                <div className="px-3 py-2 bg-slate-50 border-t border-slate-300 flex items-center gap-2 text-xs">
                     <span className="font-black text-slate-800 uppercase shrink-0">NOTE:</span>
                     <input
                         type="text"
-                        placeholder="Add special instructions, carrier note, plating instructions..."
+                        placeholder="Add shop-floor note, special finish instruction..."
                         value={routeCardMeta.note || ''}
                         disabled={isDispatched}
                         onChange={(e) => onUpdateMeta({ note: e.target.value })}
-                        className="w-full bg-white border border-slate-200 rounded px-2.5 py-1.5 font-medium text-slate-800 outline-none focus:border-slate-900"
+                        className="w-full bg-white border border-slate-300 rounded px-2.5 py-1 font-medium text-slate-800 outline-none focus:border-slate-900"
                     />
                 </div>
             </div>
@@ -663,16 +821,18 @@ export default function RouteCardView({
     );
 }
 
-function MetaCell({ label, value, onChange, type = 'text', disabled }) {
+function ExcelInlineCell({ label, value, onChange, type = 'text', disabled }) {
     return (
-        <div className="p-2 bg-white">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">{label}</span>
+        <div className="px-2 py-1.5 bg-white">
+            <span className="text-[9px] font-extrabold text-slate-500 uppercase tracking-wide block">
+                {label}
+            </span>
             <input
                 type={type}
                 value={value}
                 disabled={disabled}
                 onChange={(e) => onChange(e.target.value)}
-                className="w-full bg-transparent font-bold text-slate-900 outline-none mt-0.5 text-xs"
+                className="w-full bg-transparent font-bold text-slate-900 outline-none text-xs mt-0.5"
             />
         </div>
     );
@@ -692,14 +852,23 @@ export function RouteCardPrintSheet({
     const partyCode = routeCardMeta.partyCode || activeVariant?.partyCode || order?.partyCode || '-';
     const partCode =
         routeCardMeta.partCode ||
-        (activeVariant ? `${activeVariant.rudraCode} ${activeVariant.size || ''}`.trim() : order?.items?.[0]?.rudraCode || '-');
-    const finishName = routeCardMeta.finish || activeVariant?.finishing || order?.items?.[0]?.finishing || '-';
-    const planQty = routeCardMeta.planQty !== undefined && routeCardMeta.planQty !== '' ? routeCardMeta.planQty : defaultOrderQty;
+        (activeVariant
+            ? `${activeVariant.rudraCode} ${activeVariant.size || ''}`.trim()
+            : order?.items?.[0]?.rudraCode || '-');
+    const finishName =
+        routeCardMeta.finish || activeVariant?.finishing || order?.items?.[0]?.finishing || '-';
+    const planQty =
+        routeCardMeta.planQty !== undefined && routeCardMeta.planQty !== ''
+            ? routeCardMeta.planQty
+            : defaultOrderQty;
 
     const sectionGroups = useMemo(() => {
         const buckets = new Map();
         (sequence || []).forEach((step) => {
-            const sec = String(step.partSection || step.fields?.partSection || 'GENERAL').toUpperCase().trim() || 'GENERAL';
+            const sec =
+                String(step.partSection || step.fields?.partSection || 'GENERAL')
+                    .toUpperCase()
+                    .trim() || 'GENERAL';
             if (!buckets.has(sec)) buckets.set(sec, []);
             buckets.get(sec).push(step);
         });
@@ -719,25 +888,37 @@ export function RouteCardPrintSheet({
             <table className="w-full border-collapse border-2 border-slate-900 mb-2">
                 <tbody>
                     <tr>
-                        <td colSpan={4} className="bg-red-600 text-white font-black text-base px-3 py-1.5 border border-slate-900 tracking-wider">
+                        <td
+                            colSpan={4}
+                            className="bg-red-600 text-white font-black text-base px-3 py-1.5 border border-slate-900 tracking-wider"
+                        >
                             ROUTE CARD
                         </td>
                         <td className="border border-slate-900 px-2 py-1 font-bold">
-                            START DATE: <span className="font-normal">{routeCardMeta.startDate || '-'}</span>
+                            START DATE:{' '}
+                            <span className="font-normal">{routeCardMeta.startDate || '-'}</span>
                         </td>
                         <td className="border border-slate-900 px-2 py-1 font-bold">
-                            END DATE: <span className="font-normal">{routeCardMeta.endDate || '-'}</span>
+                            END DATE:{' '}
+                            <span className="font-normal">{routeCardMeta.endDate || '-'}</span>
                         </td>
                         <td className="border border-slate-900 px-2 py-1 font-bold">
-                            DAYS: <span className="font-normal">{computeDaysDiff(routeCardMeta.startDate, routeCardMeta.endDate)}</span>
+                            DAYS:{' '}
+                            <span className="font-normal">
+                                {computeDaysDiff(routeCardMeta.startDate, routeCardMeta.endDate)}
+                            </span>
                         </td>
                     </tr>
                     <tr>
                         <td className="border border-slate-900 px-2 py-1 font-bold">JOB NO: {jobNo}</td>
                         <td className="border border-slate-900 px-2 py-1 font-bold">LOGO: {logoName}</td>
                         <td className="border border-slate-900 px-2 py-1 font-bold">PLAN QTY: {planQty}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">TOTAL PROD: {routeCardMeta.totalProd || ''}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">NO OF CARRET: {routeCardMeta.noOfCarret || ''}</td>
+                        <td className="border border-slate-900 px-2 py-1 font-bold">
+                            TOTAL PROD: {routeCardMeta.totalProd || ''}
+                        </td>
+                        <td className="border border-slate-900 px-2 py-1 font-bold">
+                            NO OF CARRET: {routeCardMeta.noOfCarret || ''}
+                        </td>
                         <td colSpan={2} className="border border-slate-900 px-2 py-1 font-bold">
                             QTY EACH CARRET: {routeCardMeta.qtyEachCarret || ''}
                         </td>
@@ -745,59 +926,96 @@ export function RouteCardPrintSheet({
                     <tr>
                         <td className="border border-slate-900 px-2 py-1 font-bold">PARTY NAME: {partyName}</td>
                         <td className="border border-slate-900 px-2 py-1 font-bold">PARTY CODE: {partyCode}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">L PRODUCE: {routeCardMeta.lProduce ?? ''}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">L REJ: {routeCardMeta.lRej ?? ''}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">DEPT: {routeCardMeta.dept || ''}</td>
-                        <td colSpan={2} className="border border-slate-900 px-2 py-1 font-bold">ZONE: {routeCardMeta.zone || ''}</td>
+                        <td className="border border-slate-900 px-2 py-1 font-bold">
+                            L PRODUCE: {routeCardMeta.lProduce ?? ''}
+                        </td>
+                        <td className="border border-slate-900 px-2 py-1 font-bold">
+                            L REJ: {routeCardMeta.lRej ?? ''}
+                        </td>
+                        <td className="border border-slate-900 px-2 py-1 font-bold">
+                            DEPT: {routeCardMeta.dept || ''}
+                        </td>
+                        <td colSpan={2} className="border border-slate-900 px-2 py-1 font-bold">
+                            ZONE: {routeCardMeta.zone || ''}
+                        </td>
                     </tr>
                     <tr>
                         <td className="border border-slate-900 px-2 py-1 font-bold">PART CODE: {partCode}</td>
                         <td className="border border-slate-900 px-2 py-1 font-bold">FINISH: {finishName}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">R PRODUCE: {routeCardMeta.rProduce ?? ''}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">R REJ: {routeCardMeta.rRej ?? ''}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">NO OF DISH: {routeCardMeta.noOfDish || ''}</td>
-                        <td colSpan={2} className="border border-slate-900 px-2 py-1 font-bold">QTY EACH DISH: {routeCardMeta.qtyEachDish || ''}</td>
-                    </tr>
-                    <tr className="bg-slate-100">
-                        <td className="border border-slate-900 px-2 py-1 font-bold">{routeCardMeta.rHallLabel || 'R-HALL'}: {routeCardMeta.rHallSpec || ''}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">PLAN QTY: {routeCardMeta.rHallPlanQty ?? ''}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">PRODUCE/REJ: {routeCardMeta.rHallProd || ''}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">{routeCardMeta.kHallLabel || 'K-HALL'}: {routeCardMeta.kHallSpec || ''}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">PLAN QTY: {routeCardMeta.kHallPlanQty ?? ''}</td>
-                        <td colSpan={2} className="border border-slate-900 px-2 py-1 font-bold">PRODUCE/REJ: {routeCardMeta.kHallProd || ''}</td>
+                        <td className="border border-slate-900 px-2 py-1 font-bold">
+                            R PRODUCE: {routeCardMeta.rProduce ?? ''}
+                        </td>
+                        <td className="border border-slate-900 px-2 py-1 font-bold">
+                            R REJ: {routeCardMeta.rRej ?? ''}
+                        </td>
+                        <td className="border border-slate-900 px-2 py-1 font-bold">
+                            NO OF DISH: {routeCardMeta.noOfDish || ''}
+                        </td>
+                        <td colSpan={2} className="border border-slate-900 px-2 py-1 font-bold">
+                            QTY EACH DISH: {routeCardMeta.qtyEachDish || ''}
+                        </td>
                     </tr>
                 </tbody>
             </table>
 
             {sectionGroups.map((group) => (
-                <table key={group.section} className="w-full border-collapse border-2 border-slate-900 mb-2">
+                <table
+                    key={group.section}
+                    className="w-full border-collapse border-2 border-slate-900 mb-2"
+                >
                     <thead>
                         <tr className="bg-amber-300 font-black uppercase text-[9px]">
-                            <th className="border border-slate-900 px-1.5 py-1 text-left">PROCESS NAME ({group.section})</th>
+                            <th className="border border-slate-900 px-1.5 py-1 text-left">
+                                PROCESS NAME ({group.section})
+                            </th>
                             <th className="border border-slate-900 px-1.5 py-1 text-left">START DATE</th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-left">OPERATOR / PARTY</th>
+                            <th className="border border-slate-900 px-1.5 py-1 text-left">
+                                OPERATOR / PARTY
+                            </th>
                             <th className="border border-slate-900 px-1.5 py-1 text-left">BATCH NO.</th>
                             <th className="border border-slate-900 px-1.5 py-1 text-left">QC</th>
                             <th className="border border-slate-900 px-1.5 py-1 text-right">PLAN QTY</th>
                             <th className="border border-slate-900 px-1.5 py-1 text-right">PROD. QTY</th>
                             <th className="border border-slate-900 px-1.5 py-1 text-right">REJ. QTY</th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-left">REJECTION REASON</th>
+                            <th className="border border-slate-900 px-1.5 py-1 text-left">
+                                REJECTION REASON
+                            </th>
                             <th className="border border-slate-900 px-1.5 py-1 text-left">SUP. SIGN</th>
                         </tr>
                     </thead>
                     <tbody>
                         {group.steps.map((s, idx) => (
                             <tr key={s.stepId || idx} className="print-break-inside-avoid">
-                                <td className="border border-slate-900 px-1.5 py-1 font-bold">{s.processName}</td>
-                                <td className="border border-slate-900 px-1.5 py-1">{s.fields?.startDate || ''}</td>
-                                <td className="border border-slate-900 px-1.5 py-1">{s.partyName || s.fields?.partyName || ''}</td>
-                                <td className="border border-slate-900 px-1.5 py-1">{s.fields?.batchNumber || ''}</td>
-                                <td className="border border-slate-900 px-1.5 py-1">{s.fields?.qc || ''}</td>
-                                <td className="border border-slate-900 px-1.5 py-1 text-right font-bold">{s.fields?.inputQty ?? ''}</td>
-                                <td className="border border-slate-900 px-1.5 py-1 text-right font-bold">{s.fields?.extra ?? s.fields?.output ?? ''}</td>
-                                <td className="border border-slate-900 px-1.5 py-1 text-right">{s.fields?.rejection ?? ''}</td>
-                                <td className="border border-slate-900 px-1.5 py-1">{s.fields?.rejectionReason || ''}</td>
-                                <td className="border border-slate-900 px-1.5 py-1">{s.fields?.supSign || ''}</td>
+                                <td className="border border-slate-900 px-1.5 py-1 font-bold">
+                                    {s.processName}
+                                </td>
+                                <td className="border border-slate-900 px-1.5 py-1">
+                                    {s.fields?.startDate || ''}
+                                </td>
+                                <td className="border border-slate-900 px-1.5 py-1">
+                                    {s.partyName || s.fields?.partyName || ''}
+                                </td>
+                                <td className="border border-slate-900 px-1.5 py-1">
+                                    {s.fields?.batchNumber || ''}
+                                </td>
+                                <td className="border border-slate-900 px-1.5 py-1">
+                                    {s.fields?.qc || ''}
+                                </td>
+                                <td className="border border-slate-900 px-1.5 py-1 text-right font-bold">
+                                    {s.fields?.inputQty ?? ''}
+                                </td>
+                                <td className="border border-slate-900 px-1.5 py-1 text-right font-bold">
+                                    {s.fields?.extra ?? s.fields?.output ?? ''}
+                                </td>
+                                <td className="border border-slate-900 px-1.5 py-1 text-right">
+                                    {s.fields?.rejection ?? ''}
+                                </td>
+                                <td className="border border-slate-900 px-1.5 py-1">
+                                    {s.fields?.rejectionReason || ''}
+                                </td>
+                                <td className="border border-slate-900 px-1.5 py-1">
+                                    {s.fields?.supSign || ''}
+                                </td>
                             </tr>
                         ))}
                     </tbody>

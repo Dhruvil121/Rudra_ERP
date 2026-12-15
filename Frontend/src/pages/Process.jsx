@@ -765,6 +765,8 @@ function ProcessDetail({ order, onBack }) {
     const [rejectedUsage, setRejectedUsage] = useState([]);
     const [routeCardMeta, setRouteCardMeta] = useState({});
     const [viewMode, setViewMode] = useState('route_card');
+    const [showBomPanel, setShowBomPanel] = useState(false);
+    const [showRejectedPanel, setShowRejectedPanel] = useState(false);
     const [routeCardTemplates, setRouteCardTemplates] = useState(() => loadRouteCardTemplates());
 
     // Sync local state when switching variants or loading remote data
@@ -1589,56 +1591,152 @@ function ProcessDetail({ order, onBack }) {
             </div>
             )}
 
-            {/* Top Header */}
-            <div className="no-print flex flex-wrap justify-between items-center gap-4 pb-4 border-b border-slate-200">
-                <div className="flex items-center gap-3">
-                    <div className={`p-3 rounded-xl ${
-                        order.orderPriority === 'urgent'
-                            ? 'bg-red-100 text-red-600'
-                            : order.orderPriority === 'mixed'
-                            ? 'bg-amber-100 text-amber-600'
-                            : 'bg-blue-100 text-blue-600'
-                    }`}>
-                        <ClipboardList className="w-6 h-6" />
-                    </div>
-                    <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <h1 className="text-xl font-bold text-slate-800">Process Flow: {order.piNo}</h1>
-                            {order.orderPriority === 'urgent' && (
-                                <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-bold rounded-full uppercase animate-pulse">
-                                    🔴 URGENT ORDER
-                                </span>
-                            )}
-                            {order.orderPriority === 'mixed' && (
-                                <span className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-full uppercase">
-                                    ⚡ URGENT SPLIT ORDER
-                                </span>
-                            )}
-                            {isDispatched && (
-                                <span className="px-2 py-0.5 bg-blue-100 text-blue-700 text-[10px] font-bold rounded-full uppercase">
-                                    ✅ DISPATCHED
-                                </span>
-                            )}
+            {/* Top Sticky Action Header — Everything needed is right at the top */}
+            <div className="no-print bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-2xs space-y-3">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <button
+                            type="button"
+                            onClick={onBack}
+                            className="px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
+                        >
+                            ← Orders
+                        </button>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                                    Process: {order.piNo}
+                                </h1>
+                                {order.orderPriority === 'urgent' && (
+                                    <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-bold rounded-full uppercase">
+                                        Urgent
+                                    </span>
+                                )}
+                                {order.orderPriority === 'mixed' && (
+                                    <span className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-full uppercase">
+                                        Split Urgent
+                                    </span>
+                                )}
+                                {isDispatched && (
+                                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-bold rounded-full uppercase">
+                                        Dispatched
+                                    </span>
+                                )}
+                            </div>
+                            <p className="text-xs text-slate-500 truncate">
+                                <span className="font-semibold text-slate-700">{order.name}</span>
+                                {order.partyCode ? ` (${order.partyCode})` : ''} •{' '}
+                                {order.items?.reduce((a, i) => a + Number(i.qty || 0), 0)} Sets
+                            </p>
                         </div>
-                        <p className="text-sm text-slate-500">
-                            Client: <span className="font-semibold text-slate-700">{order.name}</span> ({order.partyCode || 'N/A'}) • Total Order Qty: {order.items?.reduce((a, i) => a + Number(i.qty || 0), 0)} Sets
-                        </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200">
+                            <button
+                                type="button"
+                                onClick={() => setViewMode('route_card')}
+                                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                                    viewMode === 'route_card'
+                                        ? 'bg-slate-900 text-white shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                Route Card (Excel)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setViewMode('steps')}
+                                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                                    viewMode === 'steps'
+                                        ? 'bg-slate-900 text-white shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                Step Cards ({sequence.length})
+                            </button>
+                        </div>
+
+                        {!isDispatched && canConfigureSteps && (
+                            <button
+                                type="button"
+                                onClick={() => setShowProcessModal(true)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 cursor-pointer"
+                            >
+                                <Settings size={14} /> Setup Steps
+                            </button>
+                        )}
+
+                        {!isDispatched && canSave && (
+                            <button
+                                type="button"
+                                onClick={handleSave}
+                                disabled={saveMutation.isPending || sequence.length === 0}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg shadow-2xs disabled:opacity-50 cursor-pointer"
+                            >
+                                {saveMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                Save Process
+                            </button>
+                        )}
+
+                        {!isDispatched && canSave && (
+                            <button
+                                type="button"
+                                onClick={handleSendToAssembly}
+                                disabled={dispatchMutation.isPending}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-2xs disabled:opacity-50 cursor-pointer"
+                            >
+                                {dispatchMutation.isPending ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                    <Layers className="w-3.5 h-3.5" />
+                                )}
+                                Send to Assembly
+                            </button>
+                        )}
                     </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                    <button
-                        type="button"
-                        onClick={() => window.print()}
-                        className="flex items-center gap-1.5 px-4 py-2 border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 transition-colors"
-                    >
-                        <Printer className="w-4 h-4" /> Print Process
-                    </button>
-                    <button
-                        onClick={onBack}
-                        className="px-4 py-2 border border-slate-200 rounded-lg text-sm font-semibold text-slate-600 bg-white hover:bg-slate-50 transition-colors"
-                    >
-                        ← Back to Orders
-                    </button>
+
+                {/* Compact Helper Toggles (BOM Parts + Rejected Pool + Pending Summary) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowBomPanel((v) => !v)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-semibold cursor-pointer ${
+                                showBomPanel
+                                    ? 'bg-blue-50 border-blue-300 text-blue-800'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                            }`}
+                        >
+                            <Factory className="w-3.5 h-3.5" />
+                            BOM Parts ({inHouseParts.length})
+                            <ChevronDown className={`w-3 h-3 transition-transform ${showBomPanel ? 'rotate-180' : ''}`} />
+                        </button>
+
+                        {(availableRejectedPieces.length > 0 || rejectedUsage.length > 0) && (
+                            <button
+                                type="button"
+                                onClick={() => setShowRejectedPanel((v) => !v)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-semibold cursor-pointer ${
+                                    showRejectedPanel || rejectedUsage.length > 0
+                                        ? 'bg-amber-50 border-amber-300 text-amber-800'
+                                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                }`}
+                            >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                Rejected Reuse ({availableRejectedPieces.length} avail{rejectedUsage.length > 0 ? ` • ${rejectedUsage.length} used` : ''})
+                                <ChevronDown className={`w-3 h-3 transition-transform ${showRejectedPanel ? 'rotate-180' : ''}`} />
+                            </button>
+                        )}
+                    </div>
+
+                    {totalPendingPieces > 0 && (
+                        <span className="px-2.5 py-1 bg-amber-100 text-amber-800 border border-amber-300 rounded-md text-[11px] font-bold flex items-center gap-1">
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                            {totalPendingPieces} Pcs Pending
+                        </span>
+                    )}
                 </div>
             </div>
 
@@ -1704,8 +1802,9 @@ function ProcessDetail({ order, onBack }) {
                 </div>
             )}
 
-            {/* BOM In-House Factory Parts Banner */}
-            <div className="bg-blue-50/80 rounded-xl border border-blue-200 p-5 shadow-sm">
+            {/* Collapsible BOM In-House Factory Parts Banner */}
+            {showBomPanel && (
+            <div className="no-print bg-blue-50/80 rounded-xl border border-blue-200 p-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-4 mb-3">
                     <div className="flex items-center gap-2.5">
                         <div className="p-2 bg-blue-600 text-white rounded-lg">
@@ -1777,10 +1876,11 @@ function ProcessDetail({ order, onBack }) {
                     </p>
                 )}
             </div>
+            )}
 
-            {/* Rejected Stock Available Panel */}
-            {(availableRejectedPieces.length > 0 || rejectedUsage.length > 0) && (
-                <div className="bg-amber-50/80 rounded-xl border border-amber-200 p-5 shadow-sm space-y-4">
+            {/* Collapsible Rejected Stock Available Panel */}
+            {showRejectedPanel && (availableRejectedPieces.length > 0 || rejectedUsage.length > 0) && (
+                <div className="no-print bg-amber-50/80 rounded-xl border border-amber-200 p-4 shadow-sm space-y-4">
                     <div className="flex items-center justify-between gap-2.5">
                         <div className="flex items-center gap-2.5">
                             <div className="p-2 bg-amber-600 text-white rounded-lg">
@@ -1899,75 +1999,6 @@ function ProcessDetail({ order, onBack }) {
                     )}
                 </div>
             )}
-
-            {/* Target Variant Bar */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-4">
-                <div className="w-full md:w-2/3">
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                        Active Process Pipeline Target
-                    </label>
-                    <input
-                        value={
-                            activeVariant
-                                ? `${activeVariant.rudraCode} — Size: ${activeVariant.size} (${activeVariant.qty} Sets • ${activeVariant.priority.toUpperCase()})`
-                                : order.items?.map((i) => `${i.rudraCode} (${i.qty} Sets${i.size ? ` — ${i.size}` : ''})`).join(", ") || "Multiple Items"
-                        }
-                        readOnly
-                        className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 bg-slate-50 font-bold text-indigo-700 text-sm"
-                    />
-                </div>
-                {!isDispatched && canConfigureSteps && (
-                    <button
-                        onClick={() => setShowProcessModal(true)}
-                        className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors"
-                    >
-                        <Settings size={18} /> Configure Sequence & Templates
-                    </button>
-                )}
-            </div>
-
-            {!isAdmin && (
-                <div className="flex items-center gap-4 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-sm">
-                    <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0" />
-                    <p className="text-amber-700">
-                        <strong>Access Control Active</strong> — You can only edit process steps assigned to you. Locked steps are view-only.
-                    </p>
-                </div>
-            )}
-
-            {/* Process View Mode Switcher: Excel Route Card vs Step-by-Step Pipeline */}
-            <div className="no-print flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex items-center p-1 rounded-xl bg-slate-200/70 border border-slate-300/60">
-                    <button
-                        type="button"
-                        onClick={() => setViewMode('route_card')}
-                        className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            viewMode === 'route_card'
-                                ? 'bg-slate-900 text-white shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                    >
-                        Route Card (Excel Sheet)
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setViewMode('steps')}
-                        className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            viewMode === 'steps'
-                                ? 'bg-slate-900 text-white shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                    >
-                        Step-by-Step Cards ({sequence.length})
-                    </button>
-                </div>
-
-                {totalPendingPieces > 0 && (
-                    <span className="px-3 py-1 bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold flex items-center gap-1.5 animate-pulse">
-                        <AlertTriangle className="w-4 h-4 text-amber-600" /> Total {totalPendingPieces} Pcs Pending Vendor Return
-                    </span>
-                )}
-            </div>
 
             {viewMode === 'route_card' ? (
                 <RouteCardView
