@@ -15,7 +15,7 @@ export default defineConfig({
         name: 'Rudra ERP - Manufacturing & Inventory',
         short_name: 'Rudra ERP',
         description: 'Complete Brass & Hardware Manufacturing ERP System',
-        theme_color: '#4f46e5',
+        theme_color: '#0f172a',
         background_color: '#ffffff',
         display: 'standalone',
         orientation: 'any',
@@ -45,8 +45,23 @@ export default defineConfig({
         type: 'module',
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
+        navigateFallback: null,
+        globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
         runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.mode === 'navigate',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'pages-cache',
+              networkTimeoutSeconds: 4,
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
             handler: 'NetworkFirst',

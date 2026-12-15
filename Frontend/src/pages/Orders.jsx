@@ -877,7 +877,22 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
 
     const [formData, setFormData] = useState(
         order
-            ? { ...order, date: getSafeInputDate(order.date) }
+            ? {
+                ...order,
+                piNo: order.piNo || '',
+                name: order.name || '',
+                partyCode: order.partyCode || '',
+                date: getSafeInputDate(order.date),
+                brandName: order.brandName || '',
+                box: order.box || '',
+                city: order.city || '',
+                remarks: order.remarks || '',
+                orderPriority: order.orderPriority || 'normal',
+                items:
+                    Array.isArray(order.items) && order.items.length > 0
+                        ? order.items
+                        : [{ ...INITIAL_ITEM, id: generateRowId() }]
+            }
             : {
                 _id: '',
                 piNo: '',

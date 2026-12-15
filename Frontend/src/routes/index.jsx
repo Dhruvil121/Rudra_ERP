@@ -14,6 +14,7 @@ import MarketplaceLeads from "../pages/MarketplaceLeads";
 import { useAuth, ACTIONS } from "../context/AuthContext";
 import Login from "../pages/Login";
 import BOM from "../pages/BOM";
+import { RouteErrorBoundary } from "../components/common/RouteErrorBoundary";
 
 const ProtectedRoute = ({ module }) => {
     const { user, hasPermission, loading } = useAuth();
@@ -41,13 +42,15 @@ const ProtectedRoute = ({ module }) => {
 };
 
 const router = createBrowserRouter([
-    { path: "/login", element: <Login /> },
+    { path: "/login", element: <Login />, errorElement: <RouteErrorBoundary /> },
     {
         path: "/",
         element: <ProtectedRoute />,
+        errorElement: <RouteErrorBoundary />,
         children: [
             {
                 element: <AppLayout />,
+                errorElement: <RouteErrorBoundary />,
                 children: [
                     {
                         index: true,
