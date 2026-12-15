@@ -1742,7 +1742,7 @@ function ProcessDetail({ order, onBack }) {
 
             {/* Multi-Size & Urgent Split Variant Tabs */}
             {orderVariants.length > 1 && (
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+                <div className="no-print bg-white rounded-xl shadow-sm border border-slate-200 p-4">
                     <div className="flex items-center justify-between mb-3">
                         <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                             📐 Select Size / Priority Batch to View & Edit Its Independent Process Pipeline
@@ -2023,7 +2023,7 @@ function ProcessDetail({ order, onBack }) {
             ) : (
                 <>
                     {/* Steps Section */}
-                    <div className="flex items-center justify-between">
+                    <div className="no-print flex items-center justify-between">
                         <h2 className="text-lg font-bold text-slate-800 uppercase tracking-wider">
                             Process Execution Flow {activeVariant ? `— Size: ${activeVariant.size} (${activeVariant.qty} Pcs)` : ''}
                         </h2>
@@ -2065,7 +2065,7 @@ function ProcessDetail({ order, onBack }) {
             )}
 
             {/* Summary Totals Footer */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
+            <div className="no-print bg-white rounded-xl shadow-sm border border-slate-200 p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
                 <div className="flex items-center gap-4 p-4 bg-green-50 rounded-xl border border-green-100">
                     <Package size={28} className="text-green-600 shrink-0" />
                     <div>
