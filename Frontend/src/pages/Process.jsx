@@ -868,6 +868,22 @@ function ProcessDetail({ order, onBack }) {
         return newFields;
     };
 
+    const computePrimarySectionOutput = (seqList) => {
+        if (!Array.isArray(seqList) || seqList.length === 0) return 0;
+        const primarySec =
+            String(seqList[0]?.partSection || seqList[0]?.fields?.partSection || 'GENERAL')
+                .toUpperCase()
+                .trim() || 'GENERAL';
+        const secSteps = seqList.filter(
+            (s) =>
+                (String(s.partSection || s.fields?.partSection || 'GENERAL')
+                    .toUpperCase()
+                    .trim() || 'GENERAL') === primarySec
+        );
+        const last = secSteps[secSteps.length - 1] || seqList[seqList.length - 1];
+        return Number(last?.fields?.output ?? last?.fields?.extra ?? 0);
+    };
+
     const handleFieldChange = (stepId, fieldKey, value) => {
         // Sync common Size across all processes in the sequence!
         if (fieldKey === 'size' || fieldKey === 'size_unit') {
@@ -883,73 +899,168 @@ function ProcessDetail({ order, onBack }) {
             return;
         }
 
-        setSequence((prev) => {
-            let changedIndex = -1;
-            const updatedSeq = prev.map((step, idx) => {
-                if (step.stepId !== stepId) return step;
-                if (!isAdmin && !hasProcessStepPermission(step.processName)) {
-                    return step;
-                }
-                changedIndex = idx;
+        let changedIndex = -1;
+        const updatedSeq = sequence.map((step, idx) => {
+            if (step.stepId !== stepId) return step;
+            if (!isAdmin && !hasProcessStepPermission(step.processName)) {
+                return step;
+            }
+            changedIndex = idx;
 
-                // If user changes weightPer1000 (Pcs Wt), remember it for this process in localStorage
-                if (fieldKey === 'weightPer1000' && Number(value) > 0) {
-                    try {
-                        localStorage.setItem(`rudra_wt1000_${step.processName.toLowerCase().trim()}`, String(value));
-                    } catch (e) {}
-                }
+            if (fieldKey === 'weightPer1000' && Number(value) > 0) {
+                try {
+                    localStorage.setItem(`rudra_wt1000_${step.processName.toLowerCase().trim()}`, String(value));
+                } catch {}
+            }
 
-                const updatedFields = calculateStepFields({
-                    ...step.fields,
-                    [fieldKey]: value,
-                }, fieldKey);
+            const updatedFields = calculateStepFields({
+                ...step.fields,
+                [fieldKey]: value,
+            }, fieldKey);
 
-                let extraUpdates = {};
-                if (fieldKey === 'partyName') {
-                    extraUpdates.partyName = value;
-                }
-                if (fieldKey === 'pending') {
-                    const numVal = Number(value) || 0;
-                    extraUpdates.pendingQty = numVal;
-                    updatedFields.pendingQty = numVal;
-                }
-                if (fieldKey === 'inputQty') {
-                    const numVal = Number(value) || 0;
-                    extraUpdates.givenQty = numVal;
-                    updatedFields.givenQty = numVal;
-                }
+            const extraUpdates = {};
+            if (fieldKey === 'partyName') {
+                extraUpdates.partyName = value;
+            }
+            if (fieldKey === 'pending') {
+                const numVal = Number(value) || 0;
+                extraUpdates.pendingQty = numVal;
+                updatedFields.pendingQty = numVal;
+            }
+            if (fieldKey === 'inputQty') {
+                const numVal = Number(value) || 0;
+                extraUpdates.givenQty = numVal;
+                updatedFields.givenQty = numVal;
+            }
 
-                return { ...step, ...extraUpdates, fields: updatedFields };
-            });
+            return { ...step, ...extraUpdates, fields: updatedFields };
+        });
 
-            // Auto-carry Output -> Next Process inputQty when output-affecting fields change
-            const OUTPUT_CASCADE_KEYS = ['inputQty', 'kg', 'weightPer1000', 'rejection', 'pending', 'extra'];
-            if (changedIndex >= 0 && OUTPUT_CASCADE_KEYS.includes(fieldKey)) {
-                const changedSection = String(updatedSeq[changedIndex]?.partSection || '').toUpperCase().trim();
-                let sourceIdx = changedIndex;
-                for (let i = changedIndex + 1; i < updatedSeq.length; i++) {
-                    const targetSection = String(updatedSeq[i]?.partSection || '').toUpperCase().trim();
-                    if (changedSection && targetSection !== changedSection) continue;
+        // Auto-carry Output -> Next Process inputQty within the same section
+        const OUTPUT_CASCADE_KEYS = ['inputQty', 'kg', 'weightPer1000', 'rejection', 'pending', 'extra'];
+        if (changedIndex >= 0 && OUTPUT_CASCADE_KEYS.includes(fieldKey)) {
+            const changedSection = String(updatedSeq[changedIndex]?.partSection || '').toUpperCase().trim();
+            let sourceIdx = changedIndex;
+            for (let i = changedIndex + 1; i < updatedSeq.length; i++) {
+                const targetSection = String(updatedSeq[i]?.partSection || '').toUpperCase().trim();
+                if (changedSection && targetSection !== changedSection) continue;
 
-                    const prevOut = Number(updatedSeq[sourceIdx]?.fields?.output || 0);
-                    const nextStep = updatedSeq[i];
-                    const nextFields = calculateStepFields({
-                        ...(nextStep.fields || {}),
-                        inputQty: prevOut,
-                        givenQty: prevOut,
-                    }, 'inputQty');
-                    updatedSeq[i] = {
-                        ...nextStep,
-                        givenQty: prevOut,
+                const prevOut = Number(updatedSeq[sourceIdx]?.fields?.output || 0);
+                const nextStep = updatedSeq[i];
+                const nextFields = calculateStepFields({
+                    ...(nextStep.fields || {}),
+                    inputQty: prevOut,
+                    givenQty: prevOut,
+                }, 'inputQty');
+                updatedSeq[i] = {
+                    ...nextStep,
+                    givenQty: prevOut,
+                    pendingQty: Number(nextFields.pending || 0),
+                    fields: nextFields
+                };
+                sourceIdx = i;
+            }
+
+            const nextProd = computePrimarySectionOutput(updatedSeq);
+            setRouteCardMeta((prev) => ({
+                ...prev,
+                ...(changedIndex === 0 && fieldKey === 'inputQty'
+                    ? { planQty: value === '' ? '' : Number(value) || 0 }
+                    : {}),
+                totalProd: nextProd
+            }));
+        }
+
+        setSequence(updatedSeq);
+    };
+
+    const handleUpdateRouteCardMeta = (patch) => {
+        if (Object.prototype.hasOwnProperty.call(patch, 'planQty')) {
+            const rawVal = patch.planQty;
+            const numQty = rawVal === '' ? 0 : Math.max(0, Number(rawVal) || 0);
+
+            if (sequence.length > 0) {
+                const lastOutBySection = new Map();
+                const nextSeq = sequence.map((step) => {
+                    const sec =
+                        String(step.partSection || step.fields?.partSection || 'GENERAL')
+                            .toUpperCase()
+                            .trim() || 'GENERAL';
+                    const isFirstInSec = !lastOutBySection.has(sec);
+                    const nextInput = isFirstInSec ? numQty : lastOutBySection.get(sec);
+                    const nextFields = calculateStepFields(
+                        {
+                            ...(step.fields || {}),
+                            inputQty: nextInput,
+                            givenQty: nextInput
+                        },
+                        'inputQty'
+                    );
+                    lastOutBySection.set(sec, Number(nextFields.output ?? nextFields.extra ?? 0));
+                    return {
+                        ...step,
+                        givenQty: nextInput,
                         pendingQty: Number(nextFields.pending || 0),
                         fields: nextFields
                     };
-                    sourceIdx = i;
-                }
+                });
+
+                const newProd = computePrimarySectionOutput(nextSeq);
+                setSequence(nextSeq);
+                setRouteCardMeta((prev) => ({
+                    ...prev,
+                    ...patch,
+                    totalProd: rawVal === '' ? '' : newProd
+                }));
+                return;
             }
 
-            return updatedSeq;
-        });
+            setRouteCardMeta((prev) => ({
+                ...prev,
+                ...patch,
+                totalProd: rawVal === '' ? '' : numQty
+            }));
+            return;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(patch, 'totalProd')) {
+            const rawVal = patch.totalProd;
+            const numProd = rawVal === '' ? 0 : Math.max(0, Number(rawVal) || 0);
+
+            if (sequence.length > 0) {
+                const lastIdxBySection = new Map();
+                sequence.forEach((step, idx) => {
+                    const sec =
+                        String(step.partSection || step.fields?.partSection || 'GENERAL')
+                            .toUpperCase()
+                            .trim() || 'GENERAL';
+                    lastIdxBySection.set(sec, idx);
+                });
+                const lastIndices = new Set(lastIdxBySection.values());
+
+                const nextSeq = sequence.map((step, idx) => {
+                    if (!lastIndices.has(idx)) return step;
+                    const updatedFields = calculateStepFields(
+                        {
+                            ...(step.fields || {}),
+                            extra: numProd,
+                            output: numProd
+                        },
+                        'extra'
+                    );
+                    return {
+                        ...step,
+                        fields: updatedFields
+                    };
+                });
+                setSequence(nextSeq);
+            }
+
+            setRouteCardMeta((prev) => ({ ...prev, ...patch }));
+            return;
+        }
+
+        setRouteCardMeta((prev) => ({ ...prev, ...patch }));
     };
 
     // Tracking handler: Given Qty, Received Qty & Pending Qty
@@ -1021,13 +1132,18 @@ function ProcessDetail({ order, onBack }) {
             ? [{ section: 'GENERAL', steps: tpl.sections?.[0]?.steps || [] }]
             : tpl.sections || [];
 
+        const startingQty =
+            routeCardMeta.planQty !== undefined && routeCardMeta.planQty !== ''
+                ? Number(routeCardMeta.planQty) || 0
+                : defaultOrderQty;
+
         const todayStr = new Date().toISOString().split('T')[0];
         const generated = [];
 
         targetSections.forEach((secObj) => {
             const secName = secObj.section || 'GENERAL';
             (secObj.steps || []).forEach((stageName, sIdx) => {
-                const startQty = sIdx === 0 ? defaultOrderQty : defaultOrderQty;
+                const startQty = startingQty;
                 const fields = calculateStepFields({
                     size: defaultOrderSize,
                     startDate: sIdx === 0 ? todayStr : '',
@@ -1068,7 +1184,8 @@ function ProcessDetail({ order, onBack }) {
             startDate: routeCardMeta.startDate || todayStr,
             rHallLabel: tpl.hallLabels?.rHall || routeCardMeta.rHallLabel || 'R-HALL',
             kHallLabel: tpl.hallLabels?.kHall || routeCardMeta.kHallLabel || 'K-HALL',
-            planQty: routeCardMeta.planQty ?? defaultOrderQty
+            planQty: startingQty,
+            totalProd: startingQty
         };
 
         setSequence(generated);
@@ -2006,7 +2123,7 @@ function ProcessDetail({ order, onBack }) {
                     activeVariant={activeVariant}
                     sequence={sequence}
                     routeCardMeta={routeCardMeta}
-                    onUpdateMeta={(patch) => setRouteCardMeta((prev) => ({ ...prev, ...patch }))}
+                    onUpdateMeta={handleUpdateRouteCardMeta}
                     onFieldChange={handleFieldChange}
                     onStepUpdate={handleStepUpdate}
                     onAddSectionStep={handleAddSectionStep}
