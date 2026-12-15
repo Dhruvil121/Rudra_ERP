@@ -7,7 +7,14 @@ const OrderItemSchema = new mongoose.Schema({
     color: String,
     hsnSac: String,
     size: String,
+    unitType: { type: String, enum: ['Set', 'Pieces'], default: 'Set' },
     qty: String,
+    dispatchedQty: { type: Number, default: 0 },
+    dispatchLogs: [{
+        date: String,
+        qty: { type: Number, default: 0 },
+        note: String
+    }],
     priority: { type: String, enum: ['normal', 'urgent'], default: 'normal' }
 });
 

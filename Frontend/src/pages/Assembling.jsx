@@ -12,6 +12,7 @@ import { useOrders } from '../hooks/useOrderData';
 import { useBOMs } from '../hooks/useBOMMasterData';
 import { useInventory } from '../hooks/useInventoryData';
 import { useFeedback } from '../context/FeedbackContext';
+import { formatOrderProductName, normalizeUnitType } from '../utils/orderFormat';
 
 const DEFAULT_TRANSPORT_SUGGESTIONS = [
     'Speed Post',
@@ -759,7 +760,8 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
 function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, inventory, onBack, onSubmit, isSubmitting }) {
     const { showToast } = useFeedback();
 
-    const initialCode = initialOrder?.items?.[0]?.rudraCode || '';
+    const initialFirstItem = initialOrder?.items?.[0] || null;
+    const initialCode = initialFirstItem?.rudraCode || '';
     const initialQty = initialReceivedOverride
         ? Number(initialReceivedOverride)
         : initialOrder
@@ -768,6 +770,9 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
 
     const [formData, setFormData] = useState({
         orderId: initialOrder?._id || '',
+        orderItemId: initialFirstItem?._id || initialFirstItem?.id || '',
+        finishing: initialFirstItem?.finishing || '',
+        unitType: normalizeUnitType(initialFirstItem?.unitType),
         piNo: initialOrder?.piNo || '',
         customerName: initialOrder?.name || '',
         partyCode: initialOrder?.partyCode || '',
@@ -901,17 +906,28 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
             ? Number((Math.ceil(totalBoxes) / Number(formData.boxesPerCarton)).toFixed(2))
             : 0;
 
+    const selectedOrderObj = useMemo(
+        () => orders.find((o) => o._id === formData.orderId) || null,
+        [orders, formData.orderId]
+    );
+
     const handleOrderSelect = (orderId) => {
         const ord = orders.find(o => o._id === orderId);
         if (!ord) {
-            setFormData(p => ({ ...p, orderId: '', piNo: '', customerName: '', partyCode: '', dispatchCity: '' }));
+            setFormData(p => ({ ...p, orderId: '', orderItemId: '', finishing: '', unitType: 'Set', piNo: '', customerName: '', partyCode: '', dispatchCity: '' }));
             return;
         }
-        const firstCode = ord.items?.[0]?.rudraCode || '';
-        const sets = (ord.items || []).reduce((acc, i) => acc + Number(i.qty || 0), 0);
+        const firstItem = ord.items?.[0] || null;
+        const firstCode = firstItem?.rudraCode || '';
+        const sets = ord.items?.length === 1
+            ? Number(firstItem?.qty || 0)
+            : (ord.items || []).reduce((acc, i) => acc + Number(i.qty || 0), 0);
         setFormData(p => ({
             ...p,
             orderId: ord._id,
+            orderItemId: String(firstItem?._id || firstItem?.id || ''),
+            finishing: firstItem?.finishing || '',
+            unitType: normalizeUnitType(firstItem?.unitType),
             piNo: ord.piNo,
             customerName: ord.name,
             partyCode: ord.partyCode || '',
@@ -921,6 +937,22 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
             receivedQty: sets || p.receivedQty,
             rejectedQty: 0,
             assembledSets: sets || p.assembledSets
+        }));
+    };
+
+    const handleOrderItemSelect = (itemId) => {
+        const item = selectedOrderObj?.items?.find((it) => String(it._id || it.id || '') === String(itemId));
+        if (!item) return;
+        const q = Number(item.qty || 0);
+        setFormData((p) => ({
+            ...p,
+            orderItemId: String(item._id || item.id || ''),
+            finishedItemCode: (item.rudraCode || '').toUpperCase(),
+            finishing: item.finishing || '',
+            unitType: normalizeUnitType(item.unitType),
+            partyCode: item.partyCode || selectedOrderObj?.partyCode || p.partyCode,
+            receivedQty: q || p.receivedQty,
+            assembledSets: q || p.assembledSets
         }));
     };
 
@@ -1014,22 +1046,45 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
             {/* Header Configuration Card */}
             <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                    <div className="md:col-span-2">
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                            Link to Order (PI No.) — Optional
-                        </label>
-                        <select
-                            value={formData.orderId}
-                            onChange={(e) => handleOrderSelect(e.target.value)}
-                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white font-semibold text-slate-800 focus:border-indigo-500 outline-none"
-                        >
-                            <option value="">-- Assemble Directly for Master Stock --</option>
-                            {orders.map(o => (
-                                <option key={o._id} value={o._id}>
-                                    {o.piNo} — {o.name} ({o.items?.map(i => i.rudraCode).join(', ')})
-                                </option>
-                            ))}
-                        </select>
+                    <div className="md:col-span-2 space-y-2">
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
+                                Link to Order (PI No.) — Optional
+                            </label>
+                            <select
+                                value={formData.orderId}
+                                onChange={(e) => handleOrderSelect(e.target.value)}
+                                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white font-semibold text-slate-800 focus:border-indigo-500 outline-none"
+                            >
+                                <option value="">-- Assemble Directly for Master Stock --</option>
+                                {orders.map(o => (
+                                    <option key={o._id} value={o._id}>
+                                        {o.piNo} — {o.name} ({o.items?.map(i => i.rudraCode).join(', ')})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        {selectedOrderObj?.items?.length > 1 && (
+                            <div>
+                                <label className="text-[11px] font-bold text-indigo-700 uppercase tracking-wider block mb-1">
+                                    Select Product Variant / Finish from Order
+                                </label>
+                                <select
+                                    value={formData.orderItemId}
+                                    onChange={(e) => handleOrderItemSelect(e.target.value)}
+                                    className="w-full px-3 py-1.5 text-xs border border-indigo-200 rounded-lg bg-indigo-50/50 font-bold text-indigo-900 outline-none"
+                                >
+                                    {selectedOrderObj.items.map((it, idx) => {
+                                        const idVal = String(it._id || it.id || idx);
+                                        return (
+                                            <option key={idVal} value={idVal}>
+                                                {formatOrderProductName(it, selectedOrderObj.partyCode)} — {it.qty}
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+                            </div>
+                        )}
                     </div>
 
                     <div>

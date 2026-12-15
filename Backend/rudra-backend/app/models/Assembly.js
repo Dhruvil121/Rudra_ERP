@@ -3,10 +3,13 @@ import mongoose from 'mongoose';
 const AssemblySchema = new mongoose.Schema({
     batchNo: { type: String, required: true },
     orderId: { type: String },
+    orderItemId: { type: String, default: '' },
     piNo: { type: String },
     customerName: { type: String },
     partyCode: { type: String },
     finishedItemCode: { type: String, required: true, uppercase: true, trim: true }, // Rudra Code
+    finishing: { type: String, default: '' },
+    unitType: { type: String, default: 'Set' },
     productName: { type: String },
     receivedQty: { type: Number, default: 0 },
     rejectedQty: { type: Number, default: 0 },

@@ -40,10 +40,13 @@ export async function POST(req) {
 
         const {
             orderId,
+            orderItemId = "",
             piNo,
             customerName,
             partyCode,
             finishedItemCode,
+            finishing = "",
+            unitType = "Set",
             productName,
             receivedQty = 0,
             rejectedQty = 0,
@@ -238,10 +241,13 @@ export async function POST(req) {
         const newAssembly = await Assembly.create({
             batchNo,
             orderId: orderId || "",
+            orderItemId: orderItemId || "",
             piNo: piNo || "Stock Assembly",
             customerName: customerName || "In-House Inventory",
             partyCode: partyCode || "-",
             finishedItemCode: cleanCode,
+            finishing: finishing || "",
+            unitType: unitType || "Set",
             productName: productName || cleanCode,
             receivedQty: Number(receivedQty) || setsNum,
             rejectedQty: rejNum,
