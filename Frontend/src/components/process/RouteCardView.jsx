@@ -35,6 +35,84 @@ const computeDaysDiff = (startStr, endStr) => {
 
 const SECTION_DEFAULT_ORDER = ['HANDLE', 'HANDLE/LEG', 'FACHRI', 'DABBI', 'GENERAL'];
 
+const formatPrintDate = (val) => {
+    if (!val) return '';
+    const str = String(val).trim();
+    const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return `${iso[3]}-${iso[2]}-${iso[1]}`;
+    return str;
+};
+
+const groupStepsBySection = (sequence) => {
+    const buckets = new Map();
+    (sequence || []).forEach((step) => {
+        const sec =
+            String(step.partSection || step.fields?.partSection || 'GENERAL')
+                .toUpperCase()
+                .trim() || 'GENERAL';
+        if (!buckets.has(sec)) buckets.set(sec, []);
+        buckets.get(sec).push(step);
+    });
+    const sortedKeys = Array.from(buckets.keys()).sort((a, b) => {
+        const ia = SECTION_DEFAULT_ORDER.indexOf(a);
+        const ib = SECTION_DEFAULT_ORDER.indexOf(b);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a.localeCompare(b);
+    });
+    return sortedKeys.map((sec) => ({ section: sec, steps: buckets.get(sec) }));
+};
+
+const resolveRouteCardHeader = ({
+    order,
+    activeVariant,
+    routeCardMeta = {},
+    sectionGroups = [],
+    defaultOrderQty = 0
+}) => {
+    const jobNo = routeCardMeta.jobNo || order?.piNo || '-';
+    const logoName = routeCardMeta.logo || order?.brandName || '';
+    const partyName = routeCardMeta.partyName || order?.name || '';
+    const partyCode = routeCardMeta.partyCode || activeVariant?.partyCode || order?.partyCode || '';
+    const partCode =
+        routeCardMeta.partCode ||
+        (activeVariant
+            ? `${activeVariant.rudraCode} ${activeVariant.size || ''}`.trim()
+            : order?.items?.[0]?.rudraCode || '');
+    const finishName =
+        routeCardMeta.finish || activeVariant?.finishing || order?.items?.[0]?.finishing || '';
+    const planQty =
+        routeCardMeta.planQty !== undefined && routeCardMeta.planQty !== ''
+            ? routeCardMeta.planQty
+            : defaultOrderQty;
+
+    let liveTotalProd = 0;
+    if (routeCardMeta.totalProd !== undefined && routeCardMeta.totalProd !== '') {
+        liveTotalProd = routeCardMeta.totalProd;
+    } else if (sectionGroups.length > 0) {
+        const primary = sectionGroups[0].steps;
+        const last = primary[primary.length - 1];
+        liveTotalProd = Number(last?.fields?.output ?? last?.fields?.extra ?? 0);
+    }
+
+    return {
+        jobNo,
+        logoName,
+        partyName,
+        partyCode,
+        partCode,
+        finishName,
+        planQty,
+        liveTotalProd,
+        totalDaysLabel: computeDaysDiff(routeCardMeta.startDate, routeCardMeta.endDate),
+        rHallLabel: routeCardMeta.rHallLabel || 'R-HALL',
+        kHallLabel: routeCardMeta.kHallLabel || 'K-HALL',
+        rHallNoOfDish: routeCardMeta.rHallNoOfDish ?? routeCardMeta.noOfDish ?? '',
+        rHallQtyEachDish: routeCardMeta.rHallQtyEachDish ?? routeCardMeta.qtyEachDish ?? ''
+    };
+};
+
 export default function RouteCardView({
     order,
     activeVariant,
@@ -56,25 +134,38 @@ export default function RouteCardView({
 }) {
     const [selectedTemplateId, setSelectedTemplateId] = useState('');
     const [singleSectionOnly, setSingleSectionOnly] = useState(false);
-    const [showExtraHeader, setShowExtraHeader] = useState(false);
+    const [showExtraHeader, setShowExtraHeader] = useState(true);
     const [showSaveTpl, setShowSaveTpl] = useState(false);
     const [customTplName, setCustomTplName] = useState('');
 
-    const jobNo = routeCardMeta.jobNo || order?.piNo || '-';
-    const logoName = routeCardMeta.logo || order?.brandName || '';
-    const partyName = routeCardMeta.partyName || order?.name || '';
-    const partyCode = routeCardMeta.partyCode || activeVariant?.partyCode || order?.partyCode || '';
-    const partCode =
-        routeCardMeta.partCode ||
-        (activeVariant
-            ? `${activeVariant.rudraCode} ${activeVariant.size || ''}`.trim()
-            : order?.items?.[0]?.rudraCode || '');
-    const finishName =
-        routeCardMeta.finish || activeVariant?.finishing || order?.items?.[0]?.finishing || '';
-    const planQty =
-        routeCardMeta.planQty !== undefined && routeCardMeta.planQty !== ''
-            ? routeCardMeta.planQty
-            : defaultOrderQty;
+    // Group steps cleanly by Route Card section (HANDLE / DABBI / FACHRI / GENERAL)
+    const sectionGroups = useMemo(() => groupStepsBySection(sequence), [sequence]);
+
+    const {
+        jobNo,
+        logoName,
+        partyName,
+        partyCode,
+        partCode,
+        finishName,
+        planQty,
+        liveTotalProd,
+        totalDaysLabel,
+        rHallLabel,
+        kHallLabel,
+        rHallNoOfDish,
+        rHallQtyEachDish
+    } = useMemo(
+        () =>
+            resolveRouteCardHeader({
+                order,
+                activeVariant,
+                routeCardMeta,
+                sectionGroups,
+                defaultOrderQty
+            }),
+        [order, activeVariant, routeCardMeta, sectionGroups, defaultOrderQty]
+    );
 
     // Auto-detect suggested finish template from Order Finishing
     const suggestedTemplate = useMemo(() => {
@@ -91,42 +182,6 @@ export default function RouteCardView({
             ) || null
         );
     }, [activeVariant, order, routeCardTemplates]);
-
-    // Group steps cleanly by Route Card section (HANDLE / DABBI / FACHRI / GENERAL)
-    const sectionGroups = useMemo(() => {
-        const buckets = new Map();
-        (sequence || []).forEach((step) => {
-            const sec =
-                String(step.partSection || step.fields?.partSection || 'GENERAL')
-                    .toUpperCase()
-                    .trim() || 'GENERAL';
-            if (!buckets.has(sec)) buckets.set(sec, []);
-            buckets.get(sec).push(step);
-        });
-
-        const sortedKeys = Array.from(buckets.keys()).sort((a, b) => {
-            const ia = SECTION_DEFAULT_ORDER.indexOf(a);
-            const ib = SECTION_DEFAULT_ORDER.indexOf(b);
-            if (ia !== -1 && ib !== -1) return ia - ib;
-            if (ia !== -1) return -1;
-            if (ib !== -1) return 1;
-            return a.localeCompare(b);
-        });
-
-        return sortedKeys.map((sec) => ({ section: sec, steps: buckets.get(sec) }));
-    }, [sequence]);
-
-    const totalDaysLabel = computeDaysDiff(routeCardMeta.startDate, routeCardMeta.endDate);
-
-    const liveTotalProd = useMemo(() => {
-        if (routeCardMeta.totalProd !== undefined && routeCardMeta.totalProd !== '') {
-            return routeCardMeta.totalProd;
-        }
-        if (sectionGroups.length === 0) return 0;
-        const primary = sectionGroups[0].steps;
-        const last = primary[primary.length - 1];
-        return Number(last?.fields?.output ?? last?.fields?.extra ?? 0);
-    }, [routeCardMeta.totalProd, sectionGroups]);
 
     const handleTriggerApply = (tplId) => {
         if (!tplId) return;
@@ -318,7 +373,7 @@ export default function RouteCardView({
                             />
                         </label>
                         <div className="px-2 py-1 flex items-center justify-between">
-                            <span className="font-bold text-slate-600">DAYS:</span>
+                            <span className="font-bold text-slate-600">TOTAL DAYS:</span>
                             <span className="font-black text-slate-900">{totalDaysLabel}</span>
                         </div>
                     </div>
@@ -386,7 +441,7 @@ export default function RouteCardView({
                         className="w-full px-3 py-1.5 flex items-center justify-between text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
                     >
                         <span>
-                            L/R Produce, Carret, Dish, R-Hall / K-Hall, Dept &amp; Zone Details
+                            Carret, Dept/Zone, L/R Rej &amp; Produce, R-Hall &amp; K-Hall Details
                         </span>
                         {showExtraHeader ? (
                             <ChevronUp className="w-3.5 h-3.5" />
@@ -396,21 +451,94 @@ export default function RouteCardView({
                     </button>
 
                     {showExtraHeader && (
-                        <div className="border-t border-slate-300 bg-white">
-                            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 divide-x divide-y divide-slate-300 text-[11px]">
+                        <div className="border-t border-slate-300 bg-white divide-y divide-slate-300">
+                            {/* Row 1: Carret, Dept & Zone */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-slate-300 text-[11px]">
                                 <ExcelInlineCell label="NO OF CARRET" value={routeCardMeta.noOfCarret || ''} onChange={(v) => onUpdateMeta({ noOfCarret: v })} disabled={isDispatched} />
                                 <ExcelInlineCell label="QTY EACH CARRET" value={routeCardMeta.qtyEachCarret || ''} onChange={(v) => onUpdateMeta({ qtyEachCarret: v })} disabled={isDispatched} />
                                 <ExcelInlineCell label="DEPT" value={routeCardMeta.dept || ''} onChange={(v) => onUpdateMeta({ dept: v })} disabled={isDispatched} />
                                 <ExcelInlineCell label="ZONE" value={routeCardMeta.zone || ''} onChange={(v) => onUpdateMeta({ zone: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label="NO OF DISH" value={routeCardMeta.noOfDish || ''} onChange={(v) => onUpdateMeta({ noOfDish: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label="QTY EACH DISH" value={routeCardMeta.qtyEachDish || ''} onChange={(v) => onUpdateMeta({ qtyEachDish: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label="L REJ" value={routeCardMeta.lRej ?? ''} onChange={(v) => onUpdateMeta({ lRej: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label="R REJ" value={routeCardMeta.rRej ?? ''} onChange={(v) => onUpdateMeta({ rRej: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label="L PRODUCE" value={routeCardMeta.lProduce ?? ''} onChange={(v) => onUpdateMeta({ lProduce: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label="R PRODUCE" value={routeCardMeta.rProduce ?? ''} onChange={(v) => onUpdateMeta({ rProduce: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label={routeCardMeta.rHallLabel || 'R-HALL'} value={routeCardMeta.rHallProd || ''} onChange={(v) => onUpdateMeta({ rHallProd: v })} disabled={isDispatched} />
-                                <ExcelInlineCell label={routeCardMeta.kHallLabel || 'K-HALL'} value={routeCardMeta.kHallProd || ''} onChange={(v) => onUpdateMeta({ kHallProd: v })} disabled={isDispatched} />
                             </div>
+                            {/* Row 2: L REJ & R REJ first, followed by L PRODUCE & R PRODUCE */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-slate-300 text-[11px]">
+                                <ExcelInlineCell label="L REJ" type="number" value={routeCardMeta.lRej ?? ''} onChange={(v) => onUpdateMeta({ lRej: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="R REJ" type="number" value={routeCardMeta.rRej ?? ''} onChange={(v) => onUpdateMeta({ rRej: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="L PRODUCE" type="number" value={routeCardMeta.lProduce ?? ''} onChange={(v) => onUpdateMeta({ lProduce: v })} disabled={isDispatched} />
+                                <ExcelInlineCell label="R PRODUCE" type="number" value={routeCardMeta.rProduce ?? ''} onChange={(v) => onUpdateMeta({ rProduce: v })} disabled={isDispatched} />
+                            </div>
+                            {/* Rows 3 & 4: Full R-HALL and K-HALL Production/Dish rows matching manual Job Card */}
+                            {[
+                                {
+                                    prefix: 'rHall',
+                                    label: rHallLabel,
+                                    nameVal: routeCardMeta.rHallProd || '',
+                                    planVal: routeCardMeta.rHallPlanQty ?? '',
+                                    produceVal: routeCardMeta.rHallProduceQty ?? '',
+                                    rejVal: routeCardMeta.rHallRej ?? '',
+                                    dishVal: rHallNoOfDish,
+                                    qtyDishVal: rHallQtyEachDish,
+                                    onDishChange: (v) => onUpdateMeta({ rHallNoOfDish: v, noOfDish: v }),
+                                    onQtyDishChange: (v) => onUpdateMeta({ rHallQtyEachDish: v, qtyEachDish: v })
+                                },
+                                {
+                                    prefix: 'kHall',
+                                    label: kHallLabel,
+                                    nameVal: routeCardMeta.kHallProd || '',
+                                    planVal: routeCardMeta.kHallPlanQty ?? '',
+                                    produceVal: routeCardMeta.kHallProduceQty ?? '',
+                                    rejVal: routeCardMeta.kHallRej ?? '',
+                                    dishVal: routeCardMeta.kHallNoOfDish ?? '',
+                                    qtyDishVal: routeCardMeta.kHallQtyEachDish ?? '',
+                                    onDishChange: (v) => onUpdateMeta({ kHallNoOfDish: v }),
+                                    onQtyDishChange: (v) => onUpdateMeta({ kHallQtyEachDish: v })
+                                }
+                            ].map((row) => (
+                                <div key={row.prefix} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y lg:divide-y-0 divide-slate-300 text-[11px]">
+                                    <ExcelInlineCell
+                                        label={row.label}
+                                        placeholder="e.g. DS / SLIM"
+                                        highlight
+                                        value={row.nameVal}
+                                        onChange={(v) => onUpdateMeta({ [`${row.prefix}Prod`]: v })}
+                                        disabled={isDispatched}
+                                    />
+                                    <ExcelInlineCell
+                                        label="PLAN QTY"
+                                        type="number"
+                                        value={row.planVal}
+                                        onChange={(v) => onUpdateMeta({ [`${row.prefix}PlanQty`]: v })}
+                                        disabled={isDispatched}
+                                    />
+                                    <ExcelInlineCell
+                                        label="PRODUCE QTY"
+                                        type="number"
+                                        value={row.produceVal}
+                                        onChange={(v) => onUpdateMeta({ [`${row.prefix}ProduceQty`]: v })}
+                                        disabled={isDispatched}
+                                    />
+                                    <ExcelInlineCell
+                                        label="REJ"
+                                        type="number"
+                                        value={row.rejVal}
+                                        onChange={(v) => onUpdateMeta({ [`${row.prefix}Rej`]: v })}
+                                        disabled={isDispatched}
+                                    />
+                                    <ExcelInlineCell
+                                        label="NO OF DISH"
+                                        type="number"
+                                        value={row.dishVal}
+                                        onChange={row.onDishChange}
+                                        disabled={isDispatched}
+                                    />
+                                    <ExcelInlineCell
+                                        label="QTY IN EACH DISH"
+                                        type="number"
+                                        value={row.qtyDishVal}
+                                        onChange={row.onQtyDishChange}
+                                        disabled={isDispatched}
+                                    />
+                                </div>
+                            ))}
                         </div>
                     )}
                 </div>
@@ -443,16 +571,16 @@ export default function RouteCardView({
                                         <thead>
                                             <tr className="bg-amber-200/95 text-slate-950 font-black uppercase text-[10px] border-b border-slate-800">
                                                 <th className="px-2 py-1.5 border-r border-slate-600 w-36">
-                                                    PROCESS ({group.section})
+                                                    PROCESS NAME ({group.section})
                                                 </th>
                                                 <th className="px-2 py-1.5 border-r border-slate-600 w-32">
                                                     START DATE
                                                 </th>
                                                 <th className="px-2 py-1.5 border-r border-slate-600 w-40">
-                                                    OPERATOR / PARTY
+                                                    OPERATOR NAME / PARTY
                                                 </th>
-                                                <th className="px-2 py-1.5 border-r border-slate-600 w-24">
-                                                    BATCH NO.
+                                                <th className="px-2 py-1.5 border-r border-slate-600 w-28">
+                                                    BATCH NUMBER
                                                 </th>
                                                 <th className="px-2 py-1.5 border-r border-slate-600 w-16">
                                                     QC
@@ -464,10 +592,10 @@ export default function RouteCardView({
                                                     PROD. QTY
                                                 </th>
                                                 <th className="px-2 py-1.5 border-r border-slate-600 w-20 text-right">
-                                                    REJ. QTY
+                                                    REJ. QTY.
                                                 </th>
                                                 <th className="px-2 py-1.5 border-r border-slate-600">
-                                                    REJ. REASON
+                                                    REJECTION REASON
                                                 </th>
                                                 <th className="px-2 py-1.5 border-r border-slate-600 w-20">
                                                     SUP. SIGN
@@ -821,24 +949,33 @@ export default function RouteCardView({
     );
 }
 
-function ExcelInlineCell({ label, value, onChange, type = 'text', disabled }) {
+function ExcelInlineCell({
+    label,
+    value,
+    onChange,
+    type = 'text',
+    placeholder = '',
+    highlight = false,
+    disabled
+}) {
     return (
-        <div className="px-2 py-1.5 bg-white">
-            <span className="text-[9px] font-extrabold text-slate-500 uppercase tracking-wide block">
+        <div className={`px-2 py-1.5 ${highlight ? 'bg-slate-100/90' : 'bg-white'}`}>
+            <span className="text-[9px] font-extrabold text-slate-600 uppercase tracking-wide block">
                 {label}
             </span>
             <input
                 type={type}
                 value={value}
+                placeholder={placeholder}
                 disabled={disabled}
                 onChange={(e) => onChange(e.target.value)}
-                className="w-full bg-transparent font-bold text-slate-900 outline-none text-xs mt-0.5"
+                className="w-full bg-transparent font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 outline-none text-xs mt-0.5"
             />
         </div>
     );
 }
 
-// Formal A4 Printable Route Card Sheet (Excel Format — visible ONLY in window.print())
+// Formal A4 Printable Route Card Sheet (Exact Excel / Physical Job Card Format — visible ONLY in window.print())
 export function RouteCardPrintSheet({
     order,
     activeVariant,
@@ -846,183 +983,208 @@ export function RouteCardPrintSheet({
     routeCardMeta = {},
     defaultOrderQty = 0
 }) {
-    const jobNo = routeCardMeta.jobNo || order?.piNo || '-';
-    const logoName = routeCardMeta.logo || order?.brandName || '-';
-    const partyName = routeCardMeta.partyName || order?.name || '-';
-    const partyCode = routeCardMeta.partyCode || activeVariant?.partyCode || order?.partyCode || '-';
-    const partCode =
-        routeCardMeta.partCode ||
-        (activeVariant
-            ? `${activeVariant.rudraCode} ${activeVariant.size || ''}`.trim()
-            : order?.items?.[0]?.rudraCode || '-');
-    const finishName =
-        routeCardMeta.finish || activeVariant?.finishing || order?.items?.[0]?.finishing || '-';
-    const planQty =
-        routeCardMeta.planQty !== undefined && routeCardMeta.planQty !== ''
-            ? routeCardMeta.planQty
-            : defaultOrderQty;
+    const sectionGroups = useMemo(() => groupStepsBySection(sequence), [sequence]);
+    const header = useMemo(
+        () =>
+            resolveRouteCardHeader({
+                order,
+                activeVariant,
+                routeCardMeta,
+                sectionGroups,
+                defaultOrderQty
+            }),
+        [order, activeVariant, routeCardMeta, sectionGroups, defaultOrderQty]
+    );
 
-    const sectionGroups = useMemo(() => {
-        const buckets = new Map();
-        (sequence || []).forEach((step) => {
-            const sec =
-                String(step.partSection || step.fields?.partSection || 'GENERAL')
-                    .toUpperCase()
-                    .trim() || 'GENERAL';
-            if (!buckets.has(sec)) buckets.set(sec, []);
-            buckets.get(sec).push(step);
-        });
-        const sortedKeys = Array.from(buckets.keys()).sort((a, b) => {
-            const ia = SECTION_DEFAULT_ORDER.indexOf(a);
-            const ib = SECTION_DEFAULT_ORDER.indexOf(b);
-            if (ia !== -1 && ib !== -1) return ia - ib;
-            if (ia !== -1) return -1;
-            if (ib !== -1) return 1;
-            return a.localeCompare(b);
-        });
-        return sortedKeys.map((sec) => ({ section: sec, steps: buckets.get(sec) }));
-    }, [sequence]);
+    const hallRows = [
+        {
+            label: header.rHallLabel,
+            nameVal: routeCardMeta.rHallProd || '',
+            planVal: routeCardMeta.rHallPlanQty ?? '',
+            produceVal: routeCardMeta.rHallProduceQty ?? '',
+            rejVal: routeCardMeta.rHallRej ?? '',
+            dishVal: header.rHallNoOfDish,
+            qtyDishVal: header.rHallQtyEachDish
+        },
+        {
+            label: header.kHallLabel,
+            nameVal: routeCardMeta.kHallProd || '',
+            planVal: routeCardMeta.kHallPlanQty ?? '',
+            produceVal: routeCardMeta.kHallProduceQty ?? '',
+            rejVal: routeCardMeta.kHallRej ?? '',
+            dishVal: routeCardMeta.kHallNoOfDish ?? '',
+            qtyDishVal: routeCardMeta.kHallQtyEachDish ?? ''
+        }
+    ];
 
     return (
-        <div className="print-only p-2 text-slate-950 text-[10px]">
-            <table className="w-full border-collapse border-2 border-slate-900 mb-2">
+        <div className="print-only p-1 text-slate-950 text-[8.5px] leading-tight">
+            <table className="w-full border-collapse border-2 border-slate-900 mb-1.5">
                 <tbody>
+                    {/* Row 1: ROUTE CARD banner + START DATE + END DATE + TOTAL DAYS */}
                     <tr>
                         <td
-                            colSpan={4}
-                            className="bg-red-600 text-white font-black text-base px-3 py-1.5 border border-slate-900 tracking-wider"
+                            colSpan={6}
+                            className="bg-red-600 text-white font-black text-sm px-2.5 py-1 border border-slate-900 tracking-wider text-center"
                         >
                             ROUTE CARD
                         </td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            START DATE:{' '}
-                            <span className="font-normal">{routeCardMeta.startDate || '-'}</span>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100">
+                            START DATE
                         </td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            END DATE:{' '}
-                            <span className="font-normal">{routeCardMeta.endDate || '-'}</span>
+                        <td className="border border-slate-900 px-1.5 py-1 font-semibold">
+                            {formatPrintDate(routeCardMeta.startDate)}
                         </td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            DAYS:{' '}
-                            <span className="font-normal">
-                                {computeDaysDiff(routeCardMeta.startDate, routeCardMeta.endDate)}
-                            </span>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100">
+                            END DATE
+                        </td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-semibold">
+                            {formatPrintDate(routeCardMeta.endDate)}
+                        </td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100">
+                            TOTAL DAYS
+                        </td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-semibold">
+                            {header.totalDaysLabel === '-' ? '' : header.totalDaysLabel}
                         </td>
                     </tr>
+
+                    {/* Row 2: JOB NO | LOGO | PLAN QTY | TOTAL PROD | NO OF CARRET */}
                     <tr>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">JOB NO: {jobNo}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">LOGO: {logoName}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">PLAN QTY: {planQty}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            TOTAL PROD: {routeCardMeta.totalProd || ''}
-                        </td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            NO OF CARRET: {routeCardMeta.noOfCarret || ''}
-                        </td>
-                        <td colSpan={2} className="border border-slate-900 px-2 py-1 font-bold">
-                            QTY EACH CARRET: {routeCardMeta.qtyEachCarret || ''}
-                        </td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">JOB NO</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.jobNo}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">LOGO</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{header.logoName}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PLAN QTY</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.planQty}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">TOTAL PROD</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.liveTotalProd || ''}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">NO OF CARRET</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.noOfCarret || ''}</td>
+                        <td colSpan={2} className="border border-slate-900 px-1.5 py-1" />
                     </tr>
+
+                    {/* Row 3: PARTY NAME | PARTY CODE | L PRODUCE | L REJ | QTY EACH CARRET | DEPT */}
                     <tr>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">PARTY NAME: {partyName}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">PARTY CODE: {partyCode}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            L PRODUCE: {routeCardMeta.lProduce ?? ''}
-                        </td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            L REJ: {routeCardMeta.lRej ?? ''}
-                        </td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            DEPT: {routeCardMeta.dept || ''}
-                        </td>
-                        <td colSpan={2} className="border border-slate-900 px-2 py-1 font-bold">
-                            ZONE: {routeCardMeta.zone || ''}
-                        </td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PARTY NAME</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.partyName}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PARTY CODE</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{header.partyCode}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">L PRODUCE</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.lProduce ?? ''}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">L REJ</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.lRej ?? ''}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">QTY EACH CARRET</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.qtyEachCarret || ''}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">DEPT:</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.dept || ''}</td>
                     </tr>
+
+                    {/* Row 4: PART CODE | FINISH | R PRODUCE | R REJ | (spacer) | ZONE */}
                     <tr>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">PART CODE: {partCode}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">FINISH: {finishName}</td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            R PRODUCE: {routeCardMeta.rProduce ?? ''}
-                        </td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            R REJ: {routeCardMeta.rRej ?? ''}
-                        </td>
-                        <td className="border border-slate-900 px-2 py-1 font-bold">
-                            NO OF DISH: {routeCardMeta.noOfDish || ''}
-                        </td>
-                        <td colSpan={2} className="border border-slate-900 px-2 py-1 font-bold">
-                            QTY EACH DISH: {routeCardMeta.qtyEachDish || ''}
-                        </td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PART CODE</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.partCode}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">FINISH</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.finishName}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">R PRODUCE</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.rProduce ?? ''}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">R REJ</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.rRej ?? ''}</td>
+                        <td colSpan={2} className="border border-slate-900 px-1.5 py-1" />
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">ZONE:</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.zone || ''}</td>
                     </tr>
+
+                    {/* Rows 5 & 6: R-HALL & K-HALL (6 label+value pairs each, exact physical sheet match) */}
+                    {hallRows.map((row) => (
+                        <tr key={row.label}>
+                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100">{row.label}</td>
+                            <td className="border border-slate-900 px-1.5 py-1 font-semibold">{row.nameVal}</td>
+                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PLAN QTY</td>
+                            <td className="border border-slate-900 px-1.5 py-1">{row.planVal}</td>
+                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PRODUCE QTY</td>
+                            <td className="border border-slate-900 px-1.5 py-1">{row.produceVal}</td>
+                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">REJ</td>
+                            <td className="border border-slate-900 px-1.5 py-1">{row.rejVal}</td>
+                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">NO OF DISH</td>
+                            <td className="border border-slate-900 px-1.5 py-1">{row.dishVal}</td>
+                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">QTY IN EACH DISH</td>
+                            <td className="border border-slate-900 px-1.5 py-1">{row.qtyDishVal}</td>
+                        </tr>
+                    ))}
                 </tbody>
             </table>
 
             {sectionGroups.map((group) => (
                 <table
                     key={group.section}
-                    className="w-full border-collapse border-2 border-slate-900 mb-2"
+                    className="w-full border-collapse border-2 border-slate-900 mb-1.5"
                 >
                     <thead>
-                        <tr className="bg-amber-300 font-black uppercase text-[9px]">
-                            <th className="border border-slate-900 px-1.5 py-1 text-left">
+                        <tr className="bg-amber-300 font-black uppercase text-[8.5px]">
+                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">
                                 PROCESS NAME ({group.section})
                             </th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-left">START DATE</th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-left">
-                                OPERATOR / PARTY
+                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">START DATE</th>
+                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">
+                                OPERATOR NAME
                             </th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-left">BATCH NO.</th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-left">QC</th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-right">PLAN QTY</th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-right">PROD. QTY</th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-right">REJ. QTY</th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-left">
+                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">BATCH NUMBER</th>
+                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">QC</th>
+                            <th className="border border-slate-900 px-1.5 py-0.5 text-right">PLAN QTY</th>
+                            <th className="border border-slate-900 px-1.5 py-0.5 text-right">PROD. QTY</th>
+                            <th className="border border-slate-900 px-1.5 py-0.5 text-right">REJ. QTY.</th>
+                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">
                                 REJECTION REASON
                             </th>
-                            <th className="border border-slate-900 px-1.5 py-1 text-left">SUP. SIGN</th>
+                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">SUP. SIGN</th>
                         </tr>
                     </thead>
                     <tbody>
                         {group.steps.map((s, idx) => (
                             <tr key={s.stepId || idx} className="print-break-inside-avoid">
-                                <td className="border border-slate-900 px-1.5 py-1 font-bold">
+                                <td className="border border-slate-900 px-1.5 py-0.5 font-bold">
                                     {s.processName}
                                 </td>
-                                <td className="border border-slate-900 px-1.5 py-1">
-                                    {s.fields?.startDate || ''}
+                                <td className="border border-slate-900 px-1.5 py-0.5">
+                                    {formatPrintDate(s.fields?.startDate)}
                                 </td>
-                                <td className="border border-slate-900 px-1.5 py-1">
+                                <td className="border border-slate-900 px-1.5 py-0.5">
                                     {s.partyName || s.fields?.partyName || ''}
                                 </td>
-                                <td className="border border-slate-900 px-1.5 py-1">
+                                <td className="border border-slate-900 px-1.5 py-0.5">
                                     {s.fields?.batchNumber || ''}
                                 </td>
-                                <td className="border border-slate-900 px-1.5 py-1">
+                                <td className="border border-slate-900 px-1.5 py-0.5">
                                     {s.fields?.qc || ''}
                                 </td>
-                                <td className="border border-slate-900 px-1.5 py-1 text-right font-bold">
+                                <td className="border border-slate-900 px-1.5 py-0.5 text-right font-bold">
                                     {s.fields?.inputQty ?? ''}
                                 </td>
-                                <td className="border border-slate-900 px-1.5 py-1 text-right font-bold">
+                                <td className="border border-slate-900 px-1.5 py-0.5 text-right font-bold">
                                     {s.fields?.extra ?? s.fields?.output ?? ''}
                                 </td>
-                                <td className="border border-slate-900 px-1.5 py-1 text-right">
+                                <td className="border border-slate-900 px-1.5 py-0.5 text-right">
                                     {s.fields?.rejection ?? ''}
                                 </td>
-                                <td className="border border-slate-900 px-1.5 py-1">
+                                <td className="border border-slate-900 px-1.5 py-0.5">
                                     {s.fields?.rejectionReason || ''}
                                 </td>
-                                <td className="border border-slate-900 px-1.5 py-1">
+                                <td className="border border-slate-900 px-1.5 py-0.5">
                                     {s.fields?.supSign || ''}
                                 </td>
                             </tr>
                         ))}
+                        <tr className="h-4 print-break-inside-avoid">
+                            {Array.from({ length: 10 }).map((_, emptyIdx) => (
+                                <td key={emptyIdx} className="border border-slate-900 px-1.5 py-0.5" />
+                            ))}
+                        </tr>
                     </tbody>
                 </table>
             ))}
 
-            <div className="border-2 border-slate-900 px-2.5 py-1.5 font-bold">
+            <div className="border-2 border-slate-900 px-2 py-1 font-bold">
                 NOTE: <span className="font-normal">{routeCardMeta.note || ''}</span>
             </div>
         </div>

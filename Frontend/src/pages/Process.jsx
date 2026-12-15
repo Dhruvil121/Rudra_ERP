@@ -701,13 +701,15 @@ function ProcessDetail({ order, onBack }) {
             .map((item, idx) => ({
                 variantKey: String(item._id || item.id || `item-${idx}`),
                 rudraCode: item.rudraCode || 'ITEM',
+                partyCode: item.partyCode || order.partyCode || '',
+                finishing: item.finishing || '',
                 size: item.size || `Batch ${idx + 1}`,
                 qty: Number(item.qty || 0),
                 priority: item.priority || 'normal',
                 rawItem: item
             }))
             .sort((a, b) => (a.priority === 'urgent' ? -1 : 1) - (b.priority === 'urgent' ? -1 : 1));
-    }, [order.items]);
+    }, [order.items, order.partyCode]);
 
     const [activeVariantKey, setActiveVariantKey] = useState(() =>
         orderVariants.length > 1 ? orderVariants[0].variantKey : 'all'
@@ -969,6 +971,10 @@ function ProcessDetail({ order, onBack }) {
                     : {}),
                 totalProd: nextProd
             }));
+        } else if (changedIndex === 0 && fieldKey === 'startDate' && value) {
+            setRouteCardMeta((prev) =>
+                prev.startDate ? prev : { ...prev, startDate: value }
+            );
         }
 
         setSequence(updatedSeq);
