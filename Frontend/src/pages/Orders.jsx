@@ -615,8 +615,6 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
                                 <th className="p-3">Rudra Code</th>
                                 <th className="p-3">Party Item Code</th>
                                 <th className="p-3">Finishing</th>
-                                <th className="p-3">Color</th>
-                                <th className="p-3">HSN/SAC</th>
                                 <th className="p-3">Size Variant</th>
                                 <th className="p-3 text-right">Set (Qty)</th>
                             </tr>
@@ -634,9 +632,7 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
                                     </td>
                                     <td className="p-3 text-sm font-bold text-indigo-600">{item.rudraCode}</td>
                                     <td className="p-3 text-sm font-semibold text-slate-700">{item.partyCode || '-'}</td>
-                                    <td className="p-3 text-sm text-slate-600">{item.finishing}</td>
-                                    <td className="p-3 text-sm text-slate-600">{item.color}</td>
-                                    <td className="p-3 text-sm text-slate-600">{item.hsnSac}</td>
+                                    <td className="p-3 text-sm text-slate-600">{item.finishing || '-'}</td>
                                     <td className="p-3 text-sm font-bold text-blue-700">{item.size || '-'}</td>
                                     <td className="p-3 text-sm font-bold text-slate-800 text-right">{item.qty}</td>
                                 </tr>
@@ -970,29 +966,55 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 : c.firmName?.toLowerCase() === value.toLowerCase()
         );
 
-        if (match) {
-            setFormData(prev => ({
+        setFormData(prev => {
+            const prevCode = (prev.partyCode || '').trim();
+            const nextCode = match
+                ? (match.partyCode || prev.partyCode || '').trim().toUpperCase()
+                : (byField === 'partyCode' ? value.toUpperCase() : prev.partyCode || '');
+
+            const syncedItems = (prev.items || []).map(item => {
+                const curItemCode = (item.partyCode || '').trim();
+                if (!curItemCode || curItemCode.toUpperCase() === prevCode.toUpperCase()) {
+                    return { ...item, partyCode: nextCode };
+                }
+                return item;
+            });
+
+            if (match) {
+                return {
+                    ...prev,
+                    partyCode: nextCode,
+                    name: match.firmName || prev.name,
+                    brandName: match.brandName || prev.brandName,
+                    box: match.defaultBox || prev.box,
+                    city: match.city || prev.city,
+                    items: syncedItems
+                };
+            }
+
+            return {
                 ...prev,
-                partyCode: match.partyCode || prev.partyCode,
-                name: match.firmName || prev.name,
-                brandName: match.brandName || prev.brandName,
-                box: match.defaultBox || prev.box,
-                city: match.city || prev.city
-            }));
-        } else {
-            setFormData(prev => ({
-                ...prev,
-                [byField === 'partyCode' ? 'partyCode' : 'name']: value
-            }));
-        }
+                [byField === 'partyCode' ? 'partyCode' : 'name']:
+                    byField === 'partyCode' ? nextCode : value,
+                items: byField === 'partyCode' ? syncedItems : prev.items
+            };
+        });
     };
 
     const handleItemChange = (id, field, value) => {
-        setFormData(prev => ({
-            ...prev,
-            items: prev.items.map(item => {
+        setFormData(prev => {
+            let nextHeaderPartyCode = prev.partyCode;
+            const prevHeaderUpper = (prev.partyCode || '').trim().toUpperCase();
+
+            const nextItems = prev.items.map((item, idx) => {
                 if ((item._id || item.id) !== id) return item;
+                const oldItemParty = (item.partyCode || '').trim().toUpperCase();
                 const updated = { ...item, [field]: value };
+
+                if (field === 'partyCode' && idx === 0 && (!prevHeaderUpper || prevHeaderUpper === oldItemParty)) {
+                    nextHeaderPartyCode = value.toUpperCase();
+                    updated.partyCode = value.toUpperCase();
+                }
 
                 if (field === 'rudraCode') {
                     const cleanCode = value.toUpperCase();
@@ -1001,13 +1023,14 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     if (spec) {
                         if (!updated.size && spec.size) updated.size = spec.size;
                         if (!updated.finishing && spec.finishing) updated.finishing = spec.finishing;
-                        if (!updated.hsnSac && spec.hsnSac) updated.hsnSac = spec.hsnSac;
                     }
-                    if (formData.name || formData.partyCode) {
+                    if (!updated.partyCode && prev.partyCode) {
+                        updated.partyCode = prev.partyCode;
+                    } else if (prev.name || prev.partyCode) {
                         const pastOrder = orders.find(
                             o =>
-                                (o.partyCode && o.partyCode === formData.partyCode) ||
-                                o.name?.toLowerCase() === formData.name?.toLowerCase()
+                                (o.partyCode && o.partyCode === prev.partyCode) ||
+                                o.name?.toLowerCase() === prev.name?.toLowerCase()
                         );
                         const pastItem = pastOrder?.items?.find(i => i.rudraCode?.toUpperCase() === cleanCode);
                         if (pastItem?.partyCode && !updated.partyCode) {
@@ -1016,8 +1039,14 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     }
                 }
                 return updated;
-            })
-        }));
+            });
+
+            return {
+                ...prev,
+                partyCode: nextHeaderPartyCode,
+                items: nextItems
+            };
+        });
     };
 
     // Problem 2: Duplicate Row to Add Another Size Variant (e.g., 4mm, 6mm, 8mm)
@@ -1094,14 +1123,23 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 partyCode: newCustomer.partyCode.trim().toUpperCase() || `PC-${Math.floor(100 + Math.random() * 900)}`
             });
             const cust = created.data || created;
-            setFormData(prev => ({
-                ...prev,
-                partyCode: cust.partyCode,
-                name: cust.firmName,
-                brandName: cust.brandName || '',
-                box: cust.defaultBox || '',
-                city: cust.city || ''
-            }));
+            setFormData(prev => {
+                const prevCode = (prev.partyCode || '').trim().toUpperCase();
+                const nextCode = (cust.partyCode || '').trim().toUpperCase();
+                return {
+                    ...prev,
+                    partyCode: nextCode,
+                    name: cust.firmName,
+                    brandName: cust.brandName || '',
+                    box: cust.defaultBox || '',
+                    city: cust.city || '',
+                    items: (prev.items || []).map(it =>
+                        !it.partyCode || it.partyCode.trim().toUpperCase() === prevCode
+                            ? { ...it, partyCode: nextCode }
+                            : it
+                    )
+                };
+            });
             showToast(`Customer "${cust.firmName}" (${cust.partyCode}) created!`, 'success');
             setShowCustomerModal(false);
         } catch (e) {
@@ -1432,8 +1470,6 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                 <th className="p-3 w-44">Rudra Code (Factory)</th>
                                 <th className="p-3">Party Item Code</th>
                                 <th className="p-3">Finishing</th>
-                                <th className="p-3">Color</th>
-                                <th className="p-3 w-24">HSN/SAC</th>
                                 <th className="p-3 w-28">Size</th>
                                 <th className="p-3 w-28">Set (Qty)</th>
                                 <th className="p-3 w-40 text-center">Quick Actions</th>
@@ -1486,7 +1522,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                                 </button>
                                             </div>
                                         </td>
-                                        {['partyCode', 'finishing', 'color', 'hsnSac', 'size', 'qty'].map(col => (
+                                        {['partyCode', 'finishing', 'size', 'qty'].map(col => (
                                             <td key={col} className="p-2">
                                                 <input
                                                     type={col === 'qty' ? 'number' : 'text'}
@@ -1567,7 +1603,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                         onClick={() =>
                             setFormData(p => ({
                                 ...p,
-                                items: [...p.items, { ...INITIAL_ITEM, id: generateRowId() }]
+                                items: [...p.items, { ...INITIAL_ITEM, id: generateRowId(), partyCode: p.partyCode || '' }]
                             }))
                         }
                         className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-sm"

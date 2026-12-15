@@ -38,6 +38,13 @@ import {
 import { useCustomerList, useCreateCustomer, useUpdateCustomer } from "../hooks/useCustomerData";
 import { useFeedback } from "../context/FeedbackContext";
 import api from "../services/api/apiClient";
+import RouteCardView, { RouteCardPrintSheet } from "../components/process/RouteCardView";
+import {
+    loadRouteCardTemplates,
+    saveRouteCardTemplate,
+    inferGroupForStage,
+    ROUTE_CARD_DEFAULT_FIELDS
+} from "../config/routeCardTemplates";
 
 // ==========================================
 // CONSTANTS & HELPERS
@@ -60,6 +67,11 @@ const ALL_FIELDS = [
     { key: "finishing", label: "Finishing", type: "text" },
     { key: "piecesPerBox", label: "Pieces Per Box", type: "number" },
     { key: "totalBoxes", label: "Total Boxes", type: "number", calculated: true },
+    { key: "startDate", label: "Start Date", type: "date" },
+    { key: "batchNumber", label: "Batch No.", type: "text" },
+    { key: "qc", label: "QC", type: "text" },
+    { key: "rejectionReason", label: "Rejection Reason", type: "text" },
+    { key: "supSign", label: "Sup. Sign", type: "text" },
 ];
 
 const STANDARD_CUSTOMER_GROUPS = [
@@ -157,6 +169,27 @@ const DEFAULT_TEMPLATES = [
         processName: 'Packaging',
         activeFields: ['inputQty', 'pending', 'piecesPerBox', 'totalBoxes'],
         partyGroupFilter: 'packaging'
+    },
+    {
+        id: 'tpl-machining',
+        name: 'Route Card — Machining',
+        processName: 'MACHINING',
+        activeFields: ROUTE_CARD_DEFAULT_FIELDS,
+        partyGroupFilter: 'turning'
+    },
+    {
+        id: 'tpl-plating-pvd',
+        name: 'Route Card — PVD / Plating Finish',
+        processName: 'PVD',
+        activeFields: ROUTE_CARD_DEFAULT_FIELDS,
+        partyGroupFilter: 'plating'
+    },
+    {
+        id: 'tpl-assemble',
+        name: 'Route Card — Assemble',
+        processName: 'ASSEMBLE',
+        activeFields: ROUTE_CARD_DEFAULT_FIELDS,
+        partyGroupFilter: 'assembling'
     }
 ];
 
@@ -730,15 +763,20 @@ function ProcessDetail({ order, onBack }) {
 
     const [sequence, setSequence] = useState([]);
     const [rejectedUsage, setRejectedUsage] = useState([]);
+    const [routeCardMeta, setRouteCardMeta] = useState({});
+    const [viewMode, setViewMode] = useState('route_card');
+    const [routeCardTemplates, setRouteCardTemplates] = useState(() => loadRouteCardTemplates());
 
     // Sync local state when switching variants or loading remote data
     useEffect(() => {
         if (activeRemoteDoc) {
             setSequence(activeRemoteDoc.steps || []);
             setRejectedUsage(activeRemoteDoc.rejectedUsage || []);
+            setRouteCardMeta(activeRemoteDoc.routeCardMeta || {});
         } else {
             setSequence([]);
             setRejectedUsage([]);
+            setRouteCardMeta({});
         }
     }, [activeRemoteDoc, activeVariantKey]);
 
@@ -885,20 +923,26 @@ function ProcessDetail({ order, onBack }) {
             // Auto-carry Output -> Next Process inputQty when output-affecting fields change
             const OUTPUT_CASCADE_KEYS = ['inputQty', 'kg', 'weightPer1000', 'rejection', 'pending', 'extra'];
             if (changedIndex >= 0 && OUTPUT_CASCADE_KEYS.includes(fieldKey)) {
-                for (let i = changedIndex; i < updatedSeq.length - 1; i++) {
-                    const prevOut = Number(updatedSeq[i]?.fields?.output || 0);
-                    const nextStep = updatedSeq[i + 1];
+                const changedSection = String(updatedSeq[changedIndex]?.partSection || '').toUpperCase().trim();
+                let sourceIdx = changedIndex;
+                for (let i = changedIndex + 1; i < updatedSeq.length; i++) {
+                    const targetSection = String(updatedSeq[i]?.partSection || '').toUpperCase().trim();
+                    if (changedSection && targetSection !== changedSection) continue;
+
+                    const prevOut = Number(updatedSeq[sourceIdx]?.fields?.output || 0);
+                    const nextStep = updatedSeq[i];
                     const nextFields = calculateStepFields({
                         ...(nextStep.fields || {}),
                         inputQty: prevOut,
                         givenQty: prevOut,
                     }, 'inputQty');
-                    updatedSeq[i + 1] = {
+                    updatedSeq[i] = {
                         ...nextStep,
                         givenQty: prevOut,
                         pendingQty: Number(nextFields.pending || 0),
                         fields: nextFields
                     };
+                    sourceIdx = i;
                 }
             }
 
@@ -951,15 +995,146 @@ function ProcessDetail({ order, onBack }) {
         );
     };
 
-    const persistCurrentSequence = async (stepsToSave, rejectedToSave = rejectedUsage) => {
+    const persistCurrentSequence = async (
+        stepsToSave,
+        rejectedToSave = rejectedUsage,
+        metaToSave = routeCardMeta
+    ) => {
         return await saveMutation.mutateAsync({
             orderId: order._id,
             sequence: stepsToSave,
             orderItemId: activeVariant ? activeVariant.variantKey : undefined,
             sizeVariant: activeVariant ? activeVariant.size : undefined,
             priority: activeVariant ? activeVariant.priority : (order.orderPriority || 'normal'),
-            rejectedUsage: rejectedToSave
+            rejectedUsage: rejectedToSave,
+            routeCardMeta: metaToSave
         });
+    };
+
+    const handleApplyRouteCardTemplate = async (tplId, { singleSectionOnly = false } = {}) => {
+        const tpl = routeCardTemplates.find((t) => t.id === tplId);
+        if (!tpl) return;
+
+        const targetSections = singleSectionOnly
+            ? [{ section: 'GENERAL', steps: tpl.sections?.[0]?.steps || [] }]
+            : tpl.sections || [];
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        const generated = [];
+
+        targetSections.forEach((secObj) => {
+            const secName = secObj.section || 'GENERAL';
+            (secObj.steps || []).forEach((stageName, sIdx) => {
+                const startQty = sIdx === 0 ? defaultOrderQty : defaultOrderQty;
+                const fields = calculateStepFields({
+                    size: defaultOrderSize,
+                    startDate: sIdx === 0 ? todayStr : '',
+                    inputQty: startQty,
+                    givenQty: startQty,
+                    rejection: 0,
+                    pending: 0,
+                    partSection: secName
+                });
+                generated.push({
+                    stepId: generateId(),
+                    processName: stageName,
+                    processType: 'custom',
+                    partSection: secName,
+                    partyId: '',
+                    partyName: '',
+                    partyGroupFilter: inferGroupForStage(stageName),
+                    givenQty: startQty,
+                    receivedQty: 0,
+                    pendingQty: 0,
+                    inventoryUsage: [],
+                    activeFields: ROUTE_CARD_DEFAULT_FIELDS,
+                    fields
+                });
+            });
+        });
+
+        const nextMeta = {
+            ...routeCardMeta,
+            jobNo: routeCardMeta.jobNo || order.piNo || '',
+            logo: routeCardMeta.logo || order.brandName || '',
+            partyName: routeCardMeta.partyName || order.name || '',
+            partyCode: routeCardMeta.partyCode || activeVariant?.partyCode || order.partyCode || '',
+            partCode:
+                routeCardMeta.partCode ||
+                (activeVariant ? `${activeVariant.rudraCode} ${activeVariant.size || ''}`.trim() : order?.items?.[0]?.rudraCode || ''),
+            finish: tpl.finish || routeCardMeta.finish || activeVariant?.finishing || '',
+            startDate: routeCardMeta.startDate || todayStr,
+            rHallLabel: tpl.hallLabels?.rHall || routeCardMeta.rHallLabel || 'R-HALL',
+            kHallLabel: tpl.hallLabels?.kHall || routeCardMeta.kHallLabel || 'K-HALL',
+            planQty: routeCardMeta.planQty ?? defaultOrderQty
+        };
+
+        setSequence(generated);
+        setRouteCardMeta(nextMeta);
+        try {
+            await persistCurrentSequence(generated, rejectedUsage, nextMeta);
+            showToast(`Applied Route Card Template "${tpl.name}" (${generated.length} steps)!`, 'success');
+        } catch (e) {
+            showToast('Template loaded locally — click Save Process to sync: ' + e.message, 'warning');
+        }
+    };
+
+    const handleSaveRouteCardTemplate = (name, finishLabel) => {
+        const buckets = new Map();
+        sequence.forEach((step) => {
+            const sec = String(step.partSection || step.fields?.partSection || 'GENERAL').toUpperCase().trim() || 'GENERAL';
+            if (!buckets.has(sec)) buckets.set(sec, []);
+            buckets.get(sec).push(step.processName);
+        });
+        const sections = Array.from(buckets.entries()).map(([section, steps]) => ({ section, steps }));
+        const updated = saveRouteCardTemplate({
+            name,
+            finish: finishLabel || name,
+            hallLabels: {
+                rHall: routeCardMeta.rHallLabel || 'R-HALL',
+                kHall: routeCardMeta.kHallLabel || 'K-HALL'
+            },
+            sections
+        });
+        setRouteCardTemplates(updated);
+        showToast(`Saved "${name}" Route Card Template!`, 'success');
+    };
+
+    const handleAddSectionStep = (sectionName) => {
+        const cleanSec = String(sectionName || 'GENERAL').toUpperCase().trim();
+        const sectionSteps = sequence.filter(
+            (s) => String(s.partSection || s.fields?.partSection || 'GENERAL').toUpperCase().trim() === cleanSec
+        );
+        const prevOut =
+            sectionSteps.length > 0
+                ? Number(sectionSteps[sectionSteps.length - 1]?.fields?.output ?? defaultOrderQty)
+                : defaultOrderQty;
+
+        const newStep = {
+            stepId: generateId(),
+            processName: 'NEW PROCESS',
+            processType: 'custom',
+            partSection: cleanSec,
+            partyId: '',
+            partyName: '',
+            partyGroupFilter: 'all',
+            givenQty: prevOut,
+            receivedQty: 0,
+            pendingQty: 0,
+            inventoryUsage: [],
+            activeFields: ROUTE_CARD_DEFAULT_FIELDS,
+            fields: calculateStepFields({
+                size: defaultOrderSize,
+                inputQty: prevOut,
+                givenQty: prevOut,
+                partSection: cleanSec
+            })
+        };
+        setSequence((prev) => [...prev, newStep]);
+    };
+
+    const handleRemoveStep = (stepId) => {
+        setSequence((prev) => prev.filter((s) => s.stepId !== stepId));
     };
 
     const handleSyncFromBOM = async () => {
@@ -1290,6 +1465,7 @@ function ProcessDetail({ order, onBack }) {
             normalizedSeq.push({
                 ...existingStep,
                 ...step,
+                partSection: step.partSection ?? existingStep?.partSection ?? step.fields?.partSection ?? "",
                 partyId: step.partyId ?? existingStep?.partyId ?? "",
                 partyName: step.partyName ?? existingStep?.partyName ?? "",
                 partyGroupFilter: step.partyGroupFilter ?? existingStep?.partyGroupFilter ?? "all",
@@ -1347,7 +1523,16 @@ function ProcessDetail({ order, onBack }) {
 
     return (
         <div className="space-y-6 max-w-7xl mx-auto pb-24">
-            {/* Printable Process Summary (Visible only during window.print()) */}
+            {/* Printable View: Formal Excel Route Card OR Step-by-Step Summary */}
+            {viewMode === 'route_card' ? (
+                <RouteCardPrintSheet
+                    order={order}
+                    activeVariant={activeVariant}
+                    sequence={sequence}
+                    routeCardMeta={routeCardMeta}
+                    defaultOrderQty={defaultOrderQty}
+                />
+            ) : (
             <div className="print-only p-4 text-slate-900 space-y-4">
                 <div className="flex justify-between items-start border-b-2 border-slate-800 pb-3">
                     <div>
@@ -1402,6 +1587,7 @@ function ProcessDetail({ order, onBack }) {
                     <span>Total Boxes: {finalOutput}</span>
                 </div>
             </div>
+            )}
 
             {/* Top Header */}
             <div className="no-print flex flex-wrap justify-between items-center gap-4 pb-4 border-b border-slate-200">
@@ -1749,11 +1935,33 @@ function ProcessDetail({ order, onBack }) {
                 </div>
             )}
 
-            {/* Steps Section */}
-            <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-slate-800 uppercase tracking-wider">
-                    Process Execution Flow {activeVariant ? `— Size: ${activeVariant.size} (${activeVariant.qty} Pcs)` : ''}
-                </h2>
+            {/* Process View Mode Switcher: Excel Route Card vs Step-by-Step Pipeline */}
+            <div className="no-print flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex items-center p-1 rounded-xl bg-slate-200/70 border border-slate-300/60">
+                    <button
+                        type="button"
+                        onClick={() => setViewMode('route_card')}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            viewMode === 'route_card'
+                                ? 'bg-slate-900 text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        Route Card (Excel Sheet)
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setViewMode('steps')}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            viewMode === 'steps'
+                                ? 'bg-slate-900 text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        Step-by-Step Cards ({sequence.length})
+                    </button>
+                </div>
+
                 {totalPendingPieces > 0 && (
                     <span className="px-3 py-1 bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold flex items-center gap-1.5 animate-pulse">
                         <AlertTriangle className="w-4 h-4 text-amber-600" /> Total {totalPendingPieces} Pcs Pending Vendor Return
@@ -1761,38 +1969,69 @@ function ProcessDetail({ order, onBack }) {
                 )}
             </div>
 
-            <div className="no-print space-y-6">
-                {sequence.length === 0 ? (
-                    <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400">
-                        {canConfigureSteps
-                            ? `No process steps configured for ${activeVariant ? `Size ${activeVariant.size}` : 'this order'} yet. Click 'Configure Sequence' or 'Auto-Create Steps' above.`
-                            : "No process steps configured. Contact your Super Admin."}
+            {viewMode === 'route_card' ? (
+                <RouteCardView
+                    order={order}
+                    activeVariant={activeVariant}
+                    sequence={sequence}
+                    routeCardMeta={routeCardMeta}
+                    onUpdateMeta={(patch) => setRouteCardMeta((prev) => ({ ...prev, ...patch }))}
+                    onFieldChange={handleFieldChange}
+                    onStepUpdate={handleStepUpdate}
+                    onAddSectionStep={handleAddSectionStep}
+                    onRemoveStep={handleRemoveStep}
+                    routeCardTemplates={routeCardTemplates}
+                    onApplyRouteCardTemplate={handleApplyRouteCardTemplate}
+                    onSaveRouteCardTemplate={handleSaveRouteCardTemplate}
+                    onRefreshTemplates={() => setRouteCardTemplates(loadRouteCardTemplates())}
+                    customers={customers}
+                    defaultOrderQty={defaultOrderQty}
+                    isDispatched={isDispatched}
+                    canSave={canSave}
+                />
+            ) : (
+                <>
+                    {/* Steps Section */}
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-lg font-bold text-slate-800 uppercase tracking-wider">
+                            Process Execution Flow {activeVariant ? `— Size: ${activeVariant.size} (${activeVariant.qty} Pcs)` : ''}
+                        </h2>
                     </div>
-                ) : (
-                    sequence.map((step, index) => (
-                        <div key={step.stepId} className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-                            <DynamicProcessStep
-                                step={step}
-                                index={index}
-                                totalSteps={sequence.length}
-                                customers={customers}
-                                onFieldChange={handleFieldChange}
-                                onTrackingChange={handleTrackingChange}
-                                onStepUpdate={handleStepUpdate}
-                                onOpenPartyModal={(cust) => {
-                                    setPartyModalStep(step);
-                                    setPartyModalInitialCustomer(cust || null);
-                                }}
-                                onOpenInventoryModal={() => setInventoryModalStep(step)}
-                                onReleaseInventory={(usageItem, uIdx) =>
-                                    handleReleaseInventoryFromStep(step.stepId, usageItem, uIdx)
-                                }
-                                isDispatched={isDispatched}
-                            />
-                        </div>
-                    ))
-                )}
-            </div>
+
+                    <div className="no-print space-y-6">
+                        {sequence.length === 0 ? (
+                            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400">
+                                {canConfigureSteps
+                                    ? `No process steps configured for ${activeVariant ? `Size ${activeVariant.size}` : 'this order'} yet. Switch to 'Route Card (Excel Sheet)' or click 'Configure Sequence' above.`
+                                    : "No process steps configured. Contact your Super Admin."}
+                            </div>
+                        ) : (
+                            sequence.map((step, index) => (
+                                <div key={step.stepId} className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                                    <DynamicProcessStep
+                                        step={step}
+                                        index={index}
+                                        totalSteps={sequence.length}
+                                        customers={customers}
+                                        onFieldChange={handleFieldChange}
+                                        onTrackingChange={handleTrackingChange}
+                                        onStepUpdate={handleStepUpdate}
+                                        onOpenPartyModal={(cust) => {
+                                            setPartyModalStep(step);
+                                            setPartyModalInitialCustomer(cust || null);
+                                        }}
+                                        onOpenInventoryModal={() => setInventoryModalStep(step)}
+                                        onReleaseInventory={(usageItem, uIdx) =>
+                                            handleReleaseInventoryFromStep(step.stepId, usageItem, uIdx)
+                                        }
+                                        isDispatched={isDispatched}
+                                    />
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </>
+            )}
 
             {/* Summary Totals Footer */}
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
@@ -1878,6 +2117,8 @@ function ProcessDetail({ order, onBack }) {
                 }
                 initialSequence={sequence}
                 onSave={handleModalSave}
+                routeCardTemplates={routeCardTemplates}
+                onApplyRouteCardTemplate={handleApplyRouteCardTemplate}
                 showToast={showToast}
             />
 
@@ -2399,6 +2640,8 @@ function ProductProcessModal({
     productName,
     initialSequence,
     onSave,
+    routeCardTemplates = [],
+    onApplyRouteCardTemplate,
     showToast
 }) {
     const [sequence, setSequence] = useState([]);
@@ -2628,7 +2871,27 @@ function ProductProcessModal({
                             Step Templates:
                         </span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {onApplyRouteCardTemplate && routeCardTemplates.length > 0 && (
+                            <select
+                                onChange={(e) => {
+                                    if (e.target.value) {
+                                        onApplyRouteCardTemplate(e.target.value);
+                                        onClose();
+                                        e.target.value = "";
+                                    }
+                                }}
+                                defaultValue=""
+                                className="text-xs border border-slate-300 bg-white rounded-lg px-3 py-1.5 font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                            >
+                                <option value="" disabled>Apply Full Route Card Template...</option>
+                                {routeCardTemplates.map((rt) => (
+                                    <option key={rt.id} value={rt.id}>
+                                        {rt.name} ({rt.finish})
+                                    </option>
+                                ))}
+                            </select>
+                        )}
                         <select
                             onChange={(e) => {
                                 if (e.target.value) {

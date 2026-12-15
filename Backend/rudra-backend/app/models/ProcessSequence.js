@@ -4,6 +4,7 @@ const ProcessStepSchema = new mongoose.Schema({
     stepId: { type: String, required: true },
     processName: { type: String, required: true }, // e.g., "Cutting", "Polish"
     processType: { type: String, required: true },
+    partSection: { type: String, default: '' }, // Route Card section: HANDLE | DABBI | FACHRI | HANDLE/LEG
     partyId: { type: String },
     partyName: { type: String },
     partyGroupFilter: { type: String },
@@ -40,6 +41,7 @@ const ProcessSequenceSchema = new mongoose.Schema({
     priority: { type: String, enum: ['normal', 'urgent'], default: 'normal' },
     steps: [ProcessStepSchema],          // Array of dynamic process steps
     status: { type: String, default: 'In Progress' }, // In Progress → Completed → Dispatched
+    routeCardMeta: { type: mongoose.Schema.Types.Mixed, default: {} }, // Factory Route Card header metadata
     rejectedUsage: [RejectedUsageSchema], // Tracks rejected pieces pulled from inventory
     dispatchedAt: { type: Date }
 }, { timestamps: true });

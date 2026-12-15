@@ -35,14 +35,15 @@ export const useSaveProcessSequence = () => {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ orderId, sequence, orderItemId, sizeVariant, priority, rejectedUsage }) => {
+        mutationFn: async ({ orderId, sequence, orderItemId, sizeVariant, priority, rejectedUsage, routeCardMeta }) => {
             // Uses the centralized api client which auto-attaches the JWT auth token
             return api.post(`/process-sequence/${orderId}`, {
                 steps: sequence,
                 orderItemId,
                 sizeVariant,
                 priority,
-                rejectedUsage
+                rejectedUsage,
+                routeCardMeta
             });
         },
         onSuccess: (_, variables) => {

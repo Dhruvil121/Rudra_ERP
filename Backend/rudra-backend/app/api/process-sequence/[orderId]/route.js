@@ -229,6 +229,7 @@ export async function POST(req, { params }) {
             stepId: step.stepId || Math.random().toString(36).substring(2, 10),
             processName: String(step.processName || "Process Step").trim(),
             processType: step.processType || "custom",
+            partSection: step.partSection || step.fields?.partSection || "",
             partyName: step.partyName || "",
             partyId: step.partyId || "",
             partyGroupFilter: step.partyGroupFilter || "",
@@ -251,6 +252,7 @@ export async function POST(req, { params }) {
         if (orderItemId) updateData.orderItemId = orderItemId;
         if (sizeVariant) updateData.sizeVariant = sizeVariant;
         if (priority) updateData.priority = priority;
+        if (body.routeCardMeta !== undefined) updateData.routeCardMeta = body.routeCardMeta;
         if (rejectedUsage !== undefined) updateData.rejectedUsage = rejectedUsage;
 
         // Save the sequence safely (upsert: creates if doesn't exist)
