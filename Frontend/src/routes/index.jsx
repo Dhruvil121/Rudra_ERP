@@ -14,6 +14,11 @@ import MarketplaceLeads from "../pages/MarketplaceLeads";
 import { useAuth, ACTIONS } from "../context/AuthContext";
 import Login from "../pages/Login";
 import BOM from "../pages/BOM";
+import BillingModule from "../pages/Billing";
+import PurchaseModule from "../pages/Purchase";
+import LedgerModule from "../pages/Ledger";
+import NotesModule from "../pages/Notes";
+import GstBackupModule from "../pages/GstBackup";
 import { RouteErrorBoundary } from "../components/common/RouteErrorBoundary";
 
 const ProtectedRoute = ({ module }) => {
@@ -115,6 +120,31 @@ const router = createBrowserRouter([
                         path: "/bom",
                         element: <ProtectedRoute module="bom" />,
                         children: [{ index: true, element: <BOM /> }]
+                    },
+                    {
+                        path: "/billing",
+                        element: <ProtectedRoute />,
+                        children: [{ index: true, element: <BillingModule /> }]
+                    },
+                    {
+                        path: "/purchase",
+                        element: <ProtectedRoute />,
+                        children: [{ index: true, element: <PurchaseModule /> }]
+                    },
+                    {
+                        path: "/ledger",
+                        element: <ProtectedRoute />,
+                        children: [{ index: true, element: <LedgerModule /> }]
+                    },
+                    {
+                        path: "/notes",
+                        element: <ProtectedRoute />,
+                        children: [{ index: true, element: <NotesModule /> }]
+                    },
+                    {
+                        path: "/gst-backup",
+                        element: <ProtectedRoute />,
+                        children: [{ index: true, element: <GstBackupModule /> }]
                     },
                     {
                         path: "*",

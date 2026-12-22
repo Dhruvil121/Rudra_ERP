@@ -73,8 +73,8 @@ export default function Login() {
                         <span className="font-extrabold text-sm sm:text-base text-slate-900 tracking-tight block leading-none">
                             Rudra ERP
                         </span>
-                        <span className="text-[10px] font-extrabold text-blue-700 uppercase tracking-wider">
-                            Plus Cloud Suite
+                        <span className="text-[10px] font-extrabold text-[#0f766e] uppercase tracking-wider">
+                            Industrial Suite
                         </span>
                     </div>
                 </div>
@@ -202,7 +202,7 @@ export default function Login() {
             </main>
 
             <footer className="max-w-4xl w-full mx-auto text-center text-[11px] text-slate-500 py-1">
-                Rudra Hardware Enterprise • Plus Manufacturing Edition
+                Rudra Hardware Enterprise • Industrial ERP Suite
             </footer>
         </div>
     );
