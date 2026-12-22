@@ -1,4 +1,4 @@
-import InventoryGroup from "../models/Inventory";
+import InventoryGroup from "../app/models/Inventory";
 
 // Exact defaults from user's Excel sheets:
 // Photo 1: FITTINGN KIT (12 items, Total Rs 45.50 / set)
