@@ -8,10 +8,11 @@ import { useAllProcessStepNames } from '../hooks/useProcessData';
 import {
     Shield, User, Check, AlertCircle, Loader2, CheckCircle2,
     Trash2, UserPlus, Users as UsersIcon, Lock, Eye, EyeOff,
-    RefreshCw, X, Settings as SettingsIcon, Search, Plus
+    RefreshCw, X, Settings as SettingsIcon, Search, Plus, SlidersHorizontal
 } from 'lucide-react';
 import { ERP_MODULES } from '../config/modules';
 import { useFeedback } from '../context/FeedbackContext';
+import VoucherSetupTab from '../components/settings/VoucherSetupTab';
 
 // ==========================================
 // MAIN SETTINGS MODULE (Matches BOM Layout)
@@ -39,6 +40,7 @@ export default function SettingsModule() {
         { id: 'users', label: 'User Management', icon: UsersIcon },
         { id: 'modules', label: 'Module Access', icon: Shield },
         { id: 'process', label: 'Process Access', icon: SettingsIcon },
+        { id: 'vouchers', label: 'Voucher Setup', icon: SlidersHorizontal },
     ];
 
     return (
@@ -111,6 +113,7 @@ export default function SettingsModule() {
                 {activeTab === 'users' && <UserManagementTab searchTerm={searchTerm} />}
                 {activeTab === 'modules' && <ModuleAccessTab searchTerm={searchTerm} />}
                 {activeTab === 'process' && <ProcessAccessTab searchTerm={searchTerm} />}
+                {activeTab === 'vouchers' && <VoucherSetupTab />}
             </div>
         </div>
     );

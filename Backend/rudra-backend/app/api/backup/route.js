@@ -5,8 +5,11 @@ import Order from "../../models/Order";
 import Inventory from "../../models/Inventory";
 import BOM from "../../models/BOM";
 import Assembly from "../../models/Assembly";
+import ProcessSequence from "../../models/ProcessSequence";
 import CommercialDoc from "../../models/CommercialDoc";
 import LedgerVoucher from "../../models/LedgerVoucher";
+import StockLedger from "../../models/StockLedger";
+import VoucherSetup from "../../models/VoucherSetup";
 import { requireAuth } from "../../../lib/auth";
 
 export async function GET() {
@@ -17,16 +20,29 @@ export async function GET() {
         }
 
         await dbConnect();
-        const [customers, orders, inventory, boms, assemblies, commercialDocs, ledgerVouchers] =
-            await Promise.all([
-                Customer.find({}).lean(),
-                Order.find({}).lean(),
-                Inventory.find({}).lean(),
-                BOM.find({}).lean(),
-                Assembly.find({}).lean(),
-                CommercialDoc.find({}).lean(),
-                LedgerVoucher.find({}).lean(),
-            ]);
+        const [
+            customers,
+            orders,
+            inventory,
+            boms,
+            assemblies,
+            processSequences,
+            commercialDocs,
+            ledgerVouchers,
+            stockLedger,
+            voucherSetup,
+        ] = await Promise.all([
+            Customer.find({}).lean(),
+            Order.find({}).lean(),
+            Inventory.find({}).lean(),
+            BOM.find({}).lean(),
+            Assembly.find({}).lean(),
+            ProcessSequence.find({}).lean(),
+            CommercialDoc.find({}).lean(),
+            LedgerVoucher.find({}).lean(),
+            StockLedger.find({}).lean(),
+            VoucherSetup.find({}).lean(),
+        ]);
 
         return NextResponse.json(
             {
@@ -38,8 +54,11 @@ export async function GET() {
                     inventoryGroups: inventory.length,
                     boms: boms.length,
                     assemblies: assemblies.length,
+                    processSequences: processSequences.length,
                     commercialDocs: commercialDocs.length,
                     ledgerVouchers: ledgerVouchers.length,
+                    stockLedgerRows: stockLedger.length,
+                    voucherSetup: voucherSetup.length,
                 },
                 data: {
                     customers,
@@ -47,8 +66,11 @@ export async function GET() {
                     inventory,
                     boms,
                     assemblies,
+                    processSequences,
                     commercialDocs,
                     ledgerVouchers,
+                    stockLedger,
+                    voucherSetup,
                 },
             },
             { status: 200 }

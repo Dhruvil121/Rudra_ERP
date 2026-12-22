@@ -20,10 +20,12 @@ import {
     Database,
     Repeat,
     BarChart3,
-    Wrench
+    Wrench,
+    Calculator
 } from 'lucide-react';
 import { useAuth, ACTIONS } from '../context/AuthContext';
 import { ERP_MODULES } from '../config/modules';
+import FloatingCalculator from '../components/common/FloatingCalculator';
 
 const SHORT_LABELS = {
     dashboard: 'Dashboard',
@@ -138,6 +140,7 @@ export function AppLayout() {
     const [f10Query, setF10Query] = useState('');
     const [f10SelectedIdx, setF10SelectedIdx] = useState(0);
     const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+    const [showCalculator, setShowCalculator] = useState(false);
     const [installPrompt, setInstallPrompt] = useState(null);
     const [isInstalled, setIsInstalled] = useState(() => {
         if (typeof window === 'undefined') return false;
@@ -946,6 +949,14 @@ export function AppLayout() {
                 <div className="flex items-center gap-3 font-bold text-slate-800 tabular-nums">
                     <button
                         type="button"
+                        onClick={() => setShowCalculator((v) => !v)}
+                        className={`p-0.5 cursor-pointer ${showCalculator ? 'text-[#0d9488]' : 'text-slate-600 hover:text-slate-950'}`}
+                        title="Open Calculator"
+                    >
+                        <Calculator className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => setShowShortcutsModal(true)}
                         className="p-0.5 text-slate-600 hover:text-slate-950 cursor-pointer"
                         title="Keyboard Shortcuts"
@@ -967,6 +978,11 @@ export function AppLayout() {
                     </span>
                 </div>
             </footer>
+
+            {/* Floating Built-In ERP Calculator */}
+            {showCalculator && (
+                <FloatingCalculator onClose={() => setShowCalculator(false)} />
+            )}
 
             {/* Subtle Back-to-Top Helper Button */}
             {showScrollTop && (

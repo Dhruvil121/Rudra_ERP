@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
     Truck, Search, Printer, MapPin, Clock, CheckCircle2,
-    PackageCheck, Calendar, Edit3, X, Loader2, Layers, Package
+    PackageCheck, Calendar, Edit3, X, Loader2, Layers, Package, FileText
 } from 'lucide-react';
 import { useAssemblies, useDispatchAssembly } from '../hooks/useAssemblingData';
 import { useOrders } from '../hooks/useOrderData';
@@ -55,6 +56,7 @@ const formatDateTime = (val) => {
 };
 
 export default function DispatchModule() {
+    const navigate = useNavigate();
     const { data: assemblies = [], isLoading: asmLoading } = useAssemblies();
     const { data: orders = [], isLoading: ordLoading } = useOrders();
     const dispatchMutation = useDispatchAssembly();
@@ -552,7 +554,7 @@ export default function DispatchModule() {
                                                 <button
                                                     type="button"
                                                     onClick={() => openDispatchModal(item)}
-                                                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg transition-colors ${
+                                                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
                                                         item.status === 'Dispatched'
                                                             ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                                                             : 'bg-emerald-600 hover:bg-emerald-700 text-white'
@@ -565,6 +567,44 @@ export default function DispatchModule() {
                                                     )}
                                                 </button>
                                             )}
+                                            <button
+                                                type="button"
+                                                title="Create Sales Invoice pre-filled from this Dispatch"
+                                                onClick={() => navigate('/billing', {
+                                                    state: {
+                                                        orderId: item.orderId,
+                                                        docType: 'sales_invoice',
+                                                        city: item.resolvedCity,
+                                                        transportName: item.resolvedTransport,
+                                                        batchNo: item.batchNo,
+                                                        piNo: item.piNo,
+                                                        partyName: item.customerName,
+                                                        partyCode: item.partyCode,
+                                                    }
+                                                })}
+                                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold rounded-md bg-[#0f2942] hover:bg-[#173a5c] text-white cursor-pointer"
+                                            >
+                                                <FileText className="w-3 h-3 text-teal-300" /> Invoice
+                                            </button>
+                                            <button
+                                                type="button"
+                                                title="Create Delivery Challan pre-filled from this Dispatch"
+                                                onClick={() => navigate('/billing', {
+                                                    state: {
+                                                        orderId: item.orderId,
+                                                        docType: 'challan',
+                                                        city: item.resolvedCity,
+                                                        transportName: item.resolvedTransport,
+                                                        batchNo: item.batchNo,
+                                                        piNo: item.piNo,
+                                                        partyName: item.customerName,
+                                                        partyCode: item.partyCode,
+                                                    }
+                                                })}
+                                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold rounded-md bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                                            >
+                                                Challan
+                                            </button>
                                         </div>
                                     </td>
                                 </tr>

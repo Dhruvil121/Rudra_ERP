@@ -7,6 +7,8 @@ import {
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS } from '../context/AuthContext';
 import { useInventory, useSaveInventory, useDeleteInventory, useQuickAddInventoryItem } from '../hooks/useInventoryData';
+import { useStockLedger } from '../hooks/useAccountingData';
+import api from '../services/api/apiClient';
 import { useFeedback } from '../context/FeedbackContext';
 import { useBOMs } from '../hooks/useBOMMasterData';
 
@@ -168,6 +170,14 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
     const [inventoryTab, setInventoryTab] = useState('all'); // 'all' | 'aftermarket' | 'packaging' | 'process' | 'rejected'
     const [viewMode, setViewMode] = useState('excel'); // 'excel' (Image 2 & 4 style) or 'groups'
     const [excelFilter, setExcelFilter] = useState('all'); // 'all' | 'fitting' | 'packaging' | 'raw' | 'low_stock'
+    const [ledgerSubItemId, setLedgerSubItemId] = useState('');
+    const [ledgerFrom, setLedgerFrom] = useState('');
+    const [ledgerTo, setLedgerTo] = useState('');
+    const { data: stockLedgerData, isLoading: stockLedgerLoading, refetch: refetchStockLedger } = useStockLedger({
+        subItemId: ledgerSubItemId,
+        from: ledgerFrom,
+        to: ledgerTo,
+    });
     const quickAddMutation = useQuickAddInventoryItem();
     const saveGroupMutation = useSaveInventory();
     const { showConfirm, showToast } = useFeedback();
@@ -189,6 +199,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             row: item.row || '',
             mc: item.mc || '',
             unitCost: item.unitCost || 0,
+            salesRate: item.salesRate || 0,
             packType: item.packType || '',
             fitCapacity: item.fitCapacity || 0,
             weightPer1000: item.weightPer1000 || 0,
@@ -213,6 +224,30 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                 return sub;
             });
             await saveGroupMutation.mutateAsync({ ...grp, subItems: updatedSubItems });
+            // Log manual stock movement to Stock Ledger (In/Out)
+            try {
+                const updatedSub = updatedSubItems.find(
+                    s => (s._id || s.id) === (item._id || item.id) || s.itemCode === item.itemCode
+                );
+                await api.post('/stock-ledger', {
+                    date: new Date().toISOString(),
+                    itemCode: item.itemCode || '',
+                    itemName: item.name || '',
+                    inventoryGroupId: String(grp._id || ''),
+                    inventorySubItemId: String(item._id || item.id || ''),
+                    refType: moveQty > 0 ? 'manual_in' : 'manual_out',
+                    refNo: moveQty > 0 ? 'MANUAL-IN' : 'MANUAL-OUT',
+                    partyName: 'Inventory Adjustment',
+                    inQty: moveQty > 0 ? moveQty : 0,
+                    outQty: moveQty < 0 ? Math.abs(moveQty) : 0,
+                    closingQty: Number(updatedSub?.stock ?? item.stock ?? 0),
+                    rate: Number(item.unitCost || 0),
+                    note: 'Quick +IN / -OUT adjustment from Master Inventory',
+                });
+                refetchStockLedger();
+            } catch {
+                // Non-blocking audit log
+            }
             showToast(`${moveQty > 0 ? '+' : ''}${moveQty} ${item.uom || 'Pcs'} ${moveQty > 0 ? 'IN' : 'OUT'} for ${item.name}`, 'success');
         } catch (err) {
             showToast(err.message || 'Failed to update stock', 'error');
@@ -246,6 +281,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         row: editingFlatItem.row || '',
                         mc: editingFlatItem.mc || '',
                         unitCost: Number(editingFlatItem.unitCost) || 0,
+                        salesRate: Number(editingFlatItem.salesRate) || 0,
                         packType: editingFlatItem.packType || '',
                         fitCapacity: Number(editingFlatItem.fitCapacity) || 0,
                         weightPer1000: perPcWt,
@@ -580,6 +616,17 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         <Layers className="w-3.5 h-3.5" />
                         All Groups ({groups.length})
                     </button>
+
+                    <button
+                        onClick={() => setInventoryTab('stock_ledger')}
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${inventoryTab === 'stock_ledger'
+                                ? 'bg-[#0f2942] text-white shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-800'
+                            }`}
+                    >
+                        <FileSpreadsheet className="w-3.5 h-3.5" />
+                        Stock Ledger (In/Out)
+                    </button>
                 </div>
 
                 <div className="relative w-full lg:w-72 shrink-0">
@@ -615,8 +662,149 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                     {inventoryTab === 'all' && (
                         <span>Showing all Master Inventory groups across Process and After-Market stores.</span>
                     )}
+                    {inventoryTab === 'stock_ledger' && (
+                        <span>
+                            <strong className="text-slate-800">Stock Movement Ledger (In/Out):</strong> Every Purchase Bill (+IN), Sales Invoice / Challan (−OUT), Sales Return (+IN) &amp; Manual +IN/−OUT move synced in real time.
+                        </span>
+                    )}
                 </div>
             </div>
+
+            {/* Dedicated Stock Ledger (In/Out) Tab */}
+            {inventoryTab === 'stock_ledger' && (
+                <div className="bg-white rounded-md border border-slate-300 overflow-hidden shadow-2xs">
+                    <div className="no-print p-3 bg-[#cfd6de] border-b border-slate-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <select
+                                value={ledgerSubItemId}
+                                onChange={(e) => setLedgerSubItemId(e.target.value)}
+                                className="px-2.5 py-1.5 bg-white border border-slate-400 rounded font-bold text-[#0f2942] max-w-[260px]"
+                            >
+                                <option value="">All Items ({allFlatItems.length})</option>
+                                {allFlatItems.map((it) => (
+                                    <option key={String(it._id || it.itemCode)} value={String(it._id || '')}>
+                                        {it.itemCode} — {it.name} (Stk: {it.stock})
+                                    </option>
+                                ))}
+                            </select>
+                            <input
+                                type="date"
+                                value={ledgerFrom}
+                                onChange={(e) => setLedgerFrom(e.target.value)}
+                                className="px-2 py-1 bg-white border border-slate-400 rounded"
+                            />
+                            <span className="font-bold text-slate-700">To</span>
+                            <input
+                                type="date"
+                                value={ledgerTo}
+                                onChange={(e) => setLedgerTo(e.target.value)}
+                                className="px-2 py-1 bg-white border border-slate-400 rounded"
+                            />
+                            {(ledgerSubItemId || ledgerFrom || ledgerTo) && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setLedgerSubItemId(''); setLedgerFrom(''); setLedgerTo(''); }}
+                                    className="px-2 py-1 text-rose-700 font-bold hover:bg-rose-50 rounded cursor-pointer"
+                                >
+                                    Clear
+                                </button>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => refetchStockLedger()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0f2942] text-white rounded font-bold cursor-pointer"
+                        >
+                            <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                        </button>
+                    </div>
+                    {stockLedgerLoading ? (
+                        <div className="p-10 flex justify-center">
+                            <Loader2 className="w-6 h-6 animate-spin text-[#0d9488]" />
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse text-xs">
+                                <thead>
+                                    <tr className="bg-[#4b5563] text-white text-[11px] font-bold uppercase">
+                                        <th className="p-2.5 border-r border-slate-500">Date</th>
+                                        <th className="p-2.5 border-r border-slate-500">Ref No</th>
+                                        <th className="p-2.5 border-r border-slate-500">Type</th>
+                                        <th className="p-2.5 border-r border-slate-500">Item</th>
+                                        <th className="p-2.5 border-r border-slate-500">Party</th>
+                                        <th className="p-2.5 border-r border-slate-500 text-right">In Qty</th>
+                                        <th className="p-2.5 border-r border-slate-500 text-right">Out Qty</th>
+                                        <th className="p-2.5 border-r border-slate-500 text-right">Closing</th>
+                                        <th className="p-2.5 border-r border-slate-500 text-right">Rate</th>
+                                        <th className="p-2.5 text-right">Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200">
+                                    {(stockLedgerData?.rows || []).map((row) => (
+                                        <tr key={row._id} className="hover:bg-teal-50/40">
+                                            <td className="p-2 border-r border-slate-100 whitespace-nowrap tabular-nums">
+                                                {new Date(row.date).toLocaleDateString('en-IN')}
+                                            </td>
+                                            <td className="p-2 border-r border-slate-100 font-bold text-[#0f2942] whitespace-nowrap">
+                                                {row.refNo || '-'}
+                                            </td>
+                                            <td className="p-2 border-r border-slate-100 whitespace-nowrap">
+                                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                                    Number(row.inQty) > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                                                }`}>
+                                                    {String(row.refType || '').replace(/_/g, ' ')}
+                                                </span>
+                                            </td>
+                                            <td className="p-2 border-r border-slate-100">
+                                                <div className="font-semibold text-slate-900">{row.itemName}</div>
+                                                {row.itemCode && <div className="text-[10px] font-mono text-slate-500">{row.itemCode}</div>}
+                                            </td>
+                                            <td className="p-2 border-r border-slate-100 text-slate-600">{row.partyName || '-'}</td>
+                                            <td className="p-2 border-r border-slate-100 text-right font-bold text-emerald-700 tabular-nums">
+                                                {Number(row.inQty) > 0 ? Number(row.inQty).toLocaleString('en-IN') : '-'}
+                                            </td>
+                                            <td className="p-2 border-r border-slate-100 text-right font-bold text-rose-700 tabular-nums">
+                                                {Number(row.outQty) > 0 ? Number(row.outQty).toLocaleString('en-IN') : '-'}
+                                            </td>
+                                            <td className="p-2 border-r border-slate-100 text-right font-black text-slate-900 tabular-nums">
+                                                {Number(row.closingQty || 0).toLocaleString('en-IN')}
+                                            </td>
+                                            <td className="p-2 border-r border-slate-100 text-right tabular-nums">
+                                                ₹{Number(row.rate || 0).toFixed(2)}
+                                            </td>
+                                            <td className="p-2 text-right font-semibold tabular-nums">
+                                                ₹{Number(row.amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {(stockLedgerData?.rows || []).length === 0 && (
+                                        <tr>
+                                            <td colSpan={10} className="p-10 text-center text-slate-400">
+                                                No stock movements logged yet. Create a Purchase Bill, Sales Invoice, Sales Return, or use +IN / -OUT!
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                                <tfoot>
+                                    <tr className="bg-slate-200 font-black border-t-2 border-slate-400 text-slate-900">
+                                        <td colSpan={5} className="p-2.5 uppercase">Total Movement Summary</td>
+                                        <td className="p-2.5 text-right text-emerald-800 tabular-nums">
+                                            +{Number(stockLedgerData?.summary?.totalIn || 0).toLocaleString('en-IN')}
+                                        </td>
+                                        <td className="p-2.5 text-right text-rose-800 tabular-nums">
+                                            −{Number(stockLedgerData?.summary?.totalOut || 0).toLocaleString('en-IN')}
+                                        </td>
+                                        <td colSpan={3} className="p-2.5 text-right text-[#0f2942] tabular-nums">
+                                            Net: {Number(stockLedgerData?.summary?.netMovement || 0) >= 0 ? '+' : ''}
+                                            {Number(stockLedgerData?.summary?.netMovement || 0).toLocaleString('en-IN')}
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* Dedicated Table View when on Rejected / Rework Pool Tab */}
             {inventoryTab === 'rejected' && (
@@ -728,7 +916,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             )}
 
             {/* EXCEL SHEET VIEW (IMAGE 2 & 4 FORMAT) */}
-            {viewMode === 'excel' && (
+            {inventoryTab !== 'stock_ledger' && viewMode === 'excel' && (
                 <div className="space-y-4">
                     {/* Fast Inline Add Item (No Group Required!) */}
                     <div className="erp-form bg-slate-50 p-3.5 rounded-md border border-slate-300 shadow-2xs">
@@ -1228,7 +1416,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             )}
 
             {/* Groups Grid (When viewMode === 'groups') */}
-            {viewMode === 'groups' && (
+            {inventoryTab !== 'stock_ledger' && viewMode === 'groups' && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {filteredGroups.map(group => {
                     const itemsToCount = group.displaySubItems || group.subItems || [];
@@ -1357,7 +1545,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                     </select>
                                 </div>
                             </div>
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                 <div>
                                     <label className="font-bold text-slate-700 block mb-1">Quantity / Stock</label>
                                     <input
@@ -1380,13 +1568,24 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                     />
                                 </div>
                                 <div>
-                                    <label className="font-bold text-slate-700 block mb-1">Unit Cost / Pc (₹)</label>
+                                    <label className="font-bold text-slate-700 block mb-1">Purchase Rate (₹)</label>
                                     <input
                                         type="number"
                                         step="0.01"
                                         min="0"
                                         value={editingFlatItem.unitCost}
                                         onChange={(e) => setEditingFlatItem(p => ({ ...p, unitCost: e.target.value }))}
+                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="font-bold text-slate-700 block mb-1">Sales Rate (₹)</label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        value={editingFlatItem.salesRate ?? 0}
+                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, salesRate: e.target.value }))}
                                         className="w-full px-3 py-2 border border-slate-200 rounded-lg font-bold text-emerald-700 outline-none"
                                     />
                                 </div>
@@ -2242,21 +2441,37 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         />
                                     </div>
 
-                                    <div className="xl:col-span-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50/50">
-                                        <label className="text-[10px] font-bold text-slate-600 uppercase block mb-1">
-                                            Unit Cost (₹)
-                                        </label>
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            value={item.unitCost}
-                                            onChange={(e) =>
-                                                handleSubItemChange(rowId, 'unitCost', Number(e.target.value))
-                                            }
-                                            className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-md outline-none focus:ring-1 focus:ring-indigo-500 font-bold text-slate-700 bg-white"
-                                        />
+                                    <div className="xl:col-span-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50/50 space-y-1.5">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-slate-600 uppercase block mb-0.5">
+                                                Pur. Rate (₹)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                value={item.unitCost}
+                                                onChange={(e) =>
+                                                    handleSubItemChange(rowId, 'unitCost', Number(e.target.value))
+                                                }
+                                                className="w-full px-2 py-1 text-xs border border-slate-200 rounded-md outline-none focus:ring-1 focus:ring-indigo-500 font-bold text-slate-700 bg-white"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-emerald-700 uppercase block mb-0.5">
+                                                Sales Rate (₹)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                value={item.salesRate ?? 0}
+                                                onChange={(e) =>
+                                                    handleSubItemChange(rowId, 'salesRate', Number(e.target.value))
+                                                }
+                                                className="w-full px-2 py-1 text-xs border border-emerald-200 rounded-md outline-none focus:ring-1 focus:ring-emerald-500 font-bold text-emerald-700 bg-white"
+                                            />
+                                        </div>
                                         {itemTotalCost > 0 && (
-                                            <div className="text-[10px] text-indigo-600 font-bold mt-1">
+                                            <div className="text-[10px] text-indigo-600 font-bold">
                                                 Total: ₹{itemTotalCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                                             </div>
                                         )}
