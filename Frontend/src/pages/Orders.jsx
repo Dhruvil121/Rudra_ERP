@@ -1065,6 +1065,28 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
         return Array.from(map.values());
     }, [boms, inventory]);
 
+    // Lookup past item mapping for this client so Party Code (header) and Party Item Code (row) stay distinct yet smart-synced
+    const findPastItemMapping = (clientCode, clientName, { rudraCode, itemPartyCode } = {}) => {
+        const cCode = (clientCode || '').trim().toUpperCase();
+        const cName = (clientName || '').trim().toLowerCase();
+        const rCode = (rudraCode || '').trim().toUpperCase();
+        const iCode = (itemPartyCode || '').trim().toUpperCase();
+        if (!cCode && !cName) return null;
+        if (!rCode && !iCode) return null;
+
+        for (const o of orders) {
+            const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
+            const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
+            if (!matchCode && !matchName) continue;
+            const found = (o.items || []).find((i) => {
+                if (rCode) return (i.rudraCode || '').trim().toUpperCase() === rCode;
+                return (i.partyCode || '').trim().toUpperCase() === iCode;
+            });
+            if (found) return found;
+        }
+        return null;
+    };
+
     const handleSelectCustomer = (value, byField = 'partyCode') => {
         const match = customers.find(c =>
             byField === 'partyCode'
@@ -1073,24 +1095,32 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
         );
 
         setFormData(prev => {
-            const prevCode = (prev.partyCode || '').trim();
+            const prevCode = (prev.partyCode || '').trim().toUpperCase();
             const nextCode = match
                 ? (match.partyCode || prev.partyCode || '').trim().toUpperCase()
                 : (byField === 'partyCode' ? value.toUpperCase() : prev.partyCode || '');
+            const nextName = match ? (match.firmName || prev.name) : (byField !== 'partyCode' ? value : prev.name);
 
             const syncedItems = (prev.items || []).map(item => {
-                const curItemCode = (item.partyCode || '').trim();
-                if (!curItemCode || curItemCode.toUpperCase() === prevCode.toUpperCase()) {
-                    return { ...item, partyCode: nextCode };
+                const curItemCode = (item.partyCode || '').trim().toUpperCase();
+                // Keep any custom Party Item Code that already differs from the old header Party Code
+                if (curItemCode && curItemCode !== prevCode) {
+                    return item;
                 }
-                return item;
+                const past = item.rudraCode
+                    ? findPastItemMapping(nextCode, nextName, { rudraCode: item.rudraCode })
+                    : null;
+                return {
+                    ...item,
+                    partyCode: past?.partyCode ? past.partyCode.toUpperCase() : nextCode
+                };
             });
 
             if (match) {
                 return {
                     ...prev,
                     partyCode: nextCode,
-                    name: match.firmName || prev.name,
+                    name: nextName,
                     brandName: match.brandName || prev.brandName,
                     box: match.defaultBox || prev.box,
                     city: match.city || prev.city,
@@ -1109,17 +1139,28 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
 
     const handleItemChange = (id, field, value) => {
         setFormData(prev => {
-            let nextHeaderPartyCode = prev.partyCode;
-            const prevHeaderUpper = (prev.partyCode || '').trim().toUpperCase();
+            const headerCodeUpper = (prev.partyCode || '').trim().toUpperCase();
 
-            const nextItems = prev.items.map((item, idx) => {
+            const nextItems = prev.items.map(item => {
                 if ((item._id || item.id) !== id) return item;
                 const oldItemParty = (item.partyCode || '').trim().toUpperCase();
                 const updated = { ...item, [field]: value };
 
-                if (field === 'partyCode' && idx === 0 && (!prevHeaderUpper || prevHeaderUpper === oldItemParty)) {
-                    nextHeaderPartyCode = value.toUpperCase();
-                    updated.partyCode = value.toUpperCase();
+                if (field === 'partyCode') {
+                    // Party Item Code stays strictly separate from header Party Code (Client Code)
+                    const cleanItemParty = value.toUpperCase();
+                    updated.partyCode = cleanItemParty;
+                    // Reverse-sync Rudra Code/Size/Finish from this client's past order history when blank
+                    if (cleanItemParty && !updated.rudraCode) {
+                        const pastByItem = findPastItemMapping(headerCodeUpper, prev.name, {
+                            itemPartyCode: cleanItemParty
+                        });
+                        if (pastByItem?.rudraCode) {
+                            updated.rudraCode = pastByItem.rudraCode.toUpperCase();
+                            if (!updated.size && pastByItem.size) updated.size = pastByItem.size;
+                            if (!updated.finishing && pastByItem.finishing) updated.finishing = pastByItem.finishing;
+                        }
+                    }
                 }
 
                 if (field === 'rudraCode') {
@@ -1130,17 +1171,16 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                         if (!updated.size && spec.size) updated.size = spec.size;
                         if (!updated.finishing && spec.finishing) updated.finishing = spec.finishing;
                     }
-                    if (!updated.partyCode && prev.partyCode) {
-                        updated.partyCode = prev.partyCode;
-                    } else if (prev.name || prev.partyCode) {
-                        const pastOrder = orders.find(
-                            o =>
-                                (o.partyCode && o.partyCode === prev.partyCode) ||
-                                o.name?.toLowerCase() === prev.name?.toLowerCase()
-                        );
-                        const pastItem = pastOrder?.items?.find(i => i.rudraCode?.toUpperCase() === cleanCode);
-                        if (pastItem?.partyCode && !updated.partyCode) {
-                            updated.partyCode = pastItem.partyCode;
+                    // Prefer this client's saved Party Item Code for this Rudra Code; else fall back to header Party Code
+                    const pastByRudra = findPastItemMapping(headerCodeUpper, prev.name, {
+                        rudraCode: cleanCode
+                    });
+                    const isDefaultOrEmpty = !oldItemParty || oldItemParty === headerCodeUpper;
+                    if (isDefaultOrEmpty) {
+                        if (pastByRudra?.partyCode) {
+                            updated.partyCode = pastByRudra.partyCode.toUpperCase();
+                        } else if (!oldItemParty && headerCodeUpper) {
+                            updated.partyCode = headerCodeUpper;
                         }
                     }
                 }
@@ -1149,7 +1189,6 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
 
             return {
                 ...prev,
-                partyCode: nextHeaderPartyCode,
                 items: nextItems
             };
         });
@@ -1379,6 +1418,9 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                 <Plus className="w-4 h-4" />
                             </button>
                         </div>
+                        <p className="text-[10px] text-slate-400 mt-1">
+                            Default for blank rows; custom 1. Party Item Code won&apos;t overwrite this.
+                        </p>
                     </div>
 
                     <div>
@@ -1494,14 +1536,23 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                                     <div className="grid grid-cols-2 gap-2">
                                         <div>
-                                            <label className="font-bold text-slate-500 block mb-1">1. Party Code</label>
+                                            <label className="font-bold text-slate-500 block mb-1">1. Party Item Code</label>
                                             <input
                                                 type="text"
                                                 value={item.partyCode || ''}
-                                                placeholder="e.g. 178332"
+                                                placeholder={formData.partyCode || 'e.g. 178332'}
                                                 onChange={(e) => handleItemChange(rowId, 'partyCode', e.target.value.toUpperCase())}
                                                 className="w-full px-2.5 py-1.5 text-xs font-bold border border-slate-200 rounded-sm uppercase"
                                             />
+                                            {formData.partyCode && item.partyCode && item.partyCode.toUpperCase() !== formData.partyCode.toUpperCase() && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleItemChange(rowId, 'partyCode', formData.partyCode)}
+                                                    className="mt-0.5 text-[10px] font-semibold text-teal-700 hover:underline cursor-pointer"
+                                                >
+                                                    Custom (↺ Sync {formData.partyCode})
+                                                </button>
+                                            )}
                                         </div>
                                         <div>
                                             <label className="font-bold text-slate-500 block mb-1">2. (Company / Rudra) *</label>
@@ -1629,10 +1680,20 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                             <input
                                                 type="text"
                                                 value={item.partyCode || ''}
-                                                placeholder="e.g. 178332"
+                                                placeholder={formData.partyCode || 'e.g. 178332'}
                                                 onChange={(e) => handleItemChange(rowId, 'partyCode', e.target.value.toUpperCase())}
                                                 className="w-full px-2 py-1.5 text-sm font-bold text-slate-800 bg-white border border-slate-200 rounded-sm focus:outline-none uppercase"
                                             />
+                                            {formData.partyCode && item.partyCode && item.partyCode.toUpperCase() !== formData.partyCode.toUpperCase() && (
+                                                <button
+                                                    type="button"
+                                                    title={`Header Party Code is ${formData.partyCode}. Click to sync this row back.`}
+                                                    onClick={() => handleItemChange(rowId, 'partyCode', formData.partyCode)}
+                                                    className="mt-0.5 text-[10px] font-semibold text-teal-700 hover:underline cursor-pointer block"
+                                                >
+                                                    ↺ Sync {formData.partyCode}
+                                                </button>
+                                            )}
                                         </td>
                                         <td className="p-2">
                                             <div className="flex items-center gap-1">

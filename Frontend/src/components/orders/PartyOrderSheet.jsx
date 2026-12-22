@@ -448,25 +448,67 @@ export default function PartyOrderSheet({
         });
     };
 
+    const findPastPartyItemMapping = (clientCode, clientName, { rudraCode, itemPartyCode } = {}) => {
+        const cCode = (clientCode || '').trim().toUpperCase();
+        const cName = (clientName || '').trim().toLowerCase();
+        const rCode = (rudraCode || '').trim().toUpperCase();
+        const iCode = (itemPartyCode || '').trim().toUpperCase();
+        if (!cCode && !cName) return null;
+        if (!rCode && !iCode) return null;
+        for (const o of orders) {
+            const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
+            const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
+            if (!matchCode && !matchName) continue;
+            const found = (o.items || []).find((i) =>
+                rCode
+                    ? (i.rudraCode || '').trim().toUpperCase() === rCode
+                    : (i.partyCode || '').trim().toUpperCase() === iCode
+            );
+            if (found) return found;
+        }
+        return null;
+    };
+
     const handleQuickCustomerPick = (firmName) => {
         const match = customers.find((c) => c.firmName?.toLowerCase() === firmName.toLowerCase());
-        setQuickOrderModal((prev) => ({
-            ...prev,
-            customerName: firmName,
-            partyCode: match?.partyCode || prev.partyCode,
-            itemPartyCode: prev.itemPartyCode || match?.partyCode || ''
-        }));
+        setQuickOrderModal((prev) => {
+            const prevHeader = (prev.partyCode || '').trim().toUpperCase();
+            const nextHeader = (match?.partyCode || prev.partyCode || '').trim().toUpperCase();
+            const curItemParty = (prev.itemPartyCode || '').trim().toUpperCase();
+            // Default-sync only if blank or still matching previous header Party Code
+            const shouldSync = !curItemParty || curItemParty === prevHeader;
+            const past = prev.rudraCode
+                ? findPastPartyItemMapping(nextHeader, firmName, { rudraCode: prev.rudraCode })
+                : null;
+            return {
+                ...prev,
+                customerName: firmName,
+                partyCode: nextHeader,
+                itemPartyCode: shouldSync
+                    ? (past?.partyCode ? past.partyCode.toUpperCase() : nextHeader)
+                    : curItemParty
+            };
+        });
     };
 
     const handleQuickRudraChange = (val) => {
         const upper = val.toUpperCase();
         const spec = rudraSuggestions.find((p) => p.code === upper);
-        setQuickOrderModal((prev) => ({
-            ...prev,
-            rudraCode: upper,
-            size: prev.size || spec?.size || '',
-            finishing: prev.finishing || spec?.finishing || ''
-        }));
+        setQuickOrderModal((prev) => {
+            const headerCode = (prev.partyCode || '').trim().toUpperCase();
+            const curItem = (prev.itemPartyCode || '').trim().toUpperCase();
+            const past = findPastPartyItemMapping(headerCode, prev.customerName, { rudraCode: upper });
+            const shouldSync = !curItem || curItem === headerCode;
+            return {
+                ...prev,
+                rudraCode: upper,
+                itemPartyCode: shouldSync
+                    ? (past?.partyCode ? past.partyCode.toUpperCase() : curItem || headerCode)
+                    : curItem,
+                size: prev.size || past?.size || spec?.size || '',
+                finishing: prev.finishing || past?.finishing || spec?.finishing || ''
+            };
+        });
     };
 
     const handleSaveQuickOrder = async (e) => {
@@ -1111,24 +1153,38 @@ export default function PartyOrderSheet({
                                 </div>
                             </div>
 
-                            {/* Format Flow: 1. Party Code -> 2. (Rudra Code) -> 3. Pieces / Set -> 4. Finish */}
+                            {/* Format Flow: 1. Party Item Code -> 2. (Rudra Code) -> 3. Pieces / Set -> 4. Finish */}
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                                 <div>
                                     <label className="font-bold text-slate-600 block mb-1">
-                                        1. Party Code
+                                        1. Party Item Code
                                     </label>
                                     <input
                                         type="text"
                                         value={quickOrderModal.itemPartyCode}
-                                        onChange={(e) =>
-                                            setQuickOrderModal((p) => ({
-                                                ...p,
-                                                itemPartyCode: e.target.value.toUpperCase()
-                                            }))
-                                        }
-                                        placeholder="e.g. 178332"
+                                        onChange={(e) => {
+                                            const val = e.target.value.toUpperCase();
+                                            setQuickOrderModal((p) => {
+                                                const past = !p.rudraCode
+                                                    ? findPastPartyItemMapping(p.partyCode, p.customerName, { itemPartyCode: val })
+                                                    : null;
+                                                return {
+                                                    ...p,
+                                                    itemPartyCode: val,
+                                                    rudraCode: p.rudraCode || past?.rudraCode?.toUpperCase() || '',
+                                                    size: p.size || past?.size || '',
+                                                    finishing: p.finishing || past?.finishing || ''
+                                                };
+                                            });
+                                        }}
+                                        placeholder={quickOrderModal.partyCode || 'e.g. 178332'}
                                         className="w-full px-3 py-1.5 border border-slate-300 rounded-md font-bold uppercase outline-none focus:border-blue-500"
                                     />
+                                    {quickOrderModal.partyCode && (
+                                        <span className="block text-[10px] text-slate-500 mt-0.5">
+                                            Header Party Code: <strong>{quickOrderModal.partyCode}</strong>
+                                        </span>
+                                    )}
                                 </div>
                                 <div>
                                     <label className="font-bold text-slate-600 block mb-1">
