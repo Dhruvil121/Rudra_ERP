@@ -15,6 +15,7 @@ import { useInventory, useQuickAddInventoryItem } from '../hooks/useInventoryDat
 import { useCustomerList, useCreateCustomer } from '../hooks/useCustomerData';
 import { useFeedback } from '../context/FeedbackContext';
 import PartyOrderSheet from '../components/orders/PartyOrderSheet';
+import { generatePartyCode } from '../utils/partyCode';
 import {
     FINISH_SUGGESTIONS,
     OPTION_SUGGESTIONS,
@@ -1020,6 +1021,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
     });
 
     const [showCustomerModal, setShowCustomerModal] = useState(false);
+    const [isQuickCodeManual, setIsQuickCodeManual] = useState(false);
     const [newCustomer, setNewCustomer] = useState({
         partyCode: '',
         firmName: '',
@@ -1029,6 +1031,30 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
         city: '',
         group: 'sundry_debtors'
     });
+
+    const openQuickCustomerModal = () => {
+        const currentCode = (formData.partyCode || '').trim().toUpperCase();
+        const codeBelongsToExisting = currentCode && customers.some(
+            c => (c.partyCode || '').trim().toUpperCase() === currentCode
+        );
+        const seedFirm = codeBelongsToExisting ? '' : (formData.name || '');
+        const seedCity = codeBelongsToExisting ? '' : (formData.city || '');
+        const seedBrand = codeBelongsToExisting ? '' : (formData.brandName || '');
+        const seedBox = codeBelongsToExisting ? '' : (formData.box || '');
+        const manualCode = codeBelongsToExisting ? '' : currentCode;
+
+        setIsQuickCodeManual(Boolean(manualCode));
+        setNewCustomer({
+            partyCode: manualCode || generatePartyCode({ firmName: seedFirm, city: seedCity, existingCustomers: customers }),
+            firmName: seedFirm,
+            brandName: seedBrand,
+            defaultBox: seedBox,
+            mobileNo: '',
+            city: seedCity,
+            group: 'sundry_debtors'
+        });
+        setShowCustomerModal(true);
+    };
 
     const [productModal, setProductModal] = useState({
         open: false,
@@ -1351,9 +1377,16 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             return;
         }
         try {
+            const resolvedPartyCode = newCustomer.partyCode.trim().toUpperCase()
+                || generatePartyCode({
+                    firmName: newCustomer.firmName,
+                    city: newCustomer.city,
+                    existingCustomers: customers,
+                    fallbackPrefix: 'P'
+                });
             const created = await createCustomerMutation.mutateAsync({
                 ...newCustomer,
-                partyCode: newCustomer.partyCode.trim().toUpperCase() || `PC-${Math.floor(100 + Math.random() * 900)}`
+                partyCode: resolvedPartyCode
             });
             const cust = created.data || created;
             setFormData(prev => ({
@@ -1463,18 +1496,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     </h2>
                     <button
                         type="button"
-                        onClick={() => {
-                            setNewCustomer({
-                                partyCode: formData.partyCode || `PC-${Math.floor(100 + Math.random() * 900)}`,
-                                firmName: formData.name || '',
-                                brandName: formData.brandName || '',
-                                defaultBox: formData.box || '',
-                                mobileNo: '',
-                                city: formData.city || '',
-                                group: 'sundry_debtors'
-                            });
-                            setShowCustomerModal(true);
-                        }}
+                        onClick={openQuickCustomerModal}
                         className="flex items-center gap-1 text-xs font-bold text-blue-600 hover:bg-blue-50 px-2.5 py-1 rounded"
                     >
                         <Plus className="w-3.5 h-3.5" /> New Party / Customer Code
@@ -1502,7 +1524,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                             </datalist>
                             <button
                                 type="button"
-                                onClick={() => setShowCustomerModal(true)}
+                                onClick={openQuickCustomerModal}
                                 title="Create New Customer Code"
                                 className="px-2.5 py-1.5 bg-blue-50 text-blue-600 rounded-sm hover:bg-blue-100"
                             >
@@ -2093,16 +2115,56 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                             </button>
                         </div>
                         <div className="p-6 space-y-3">
-                            <FormInput
-                                label="Unique Party Code *"
-                                value={newCustomer.partyCode}
-                                onChange={(e) => setNewCustomer(p => ({ ...p, partyCode: e.target.value.toUpperCase() }))}
-                                placeholder="e.g. PC-105"
-                            />
+                            <div>
+                                <div className="flex items-end gap-2">
+                                    <div className="flex-1">
+                                        <FormInput
+                                            label="Unique Party Code *"
+                                            value={newCustomer.partyCode}
+                                            onChange={(e) => {
+                                                setIsQuickCodeManual(true);
+                                                setNewCustomer(p => ({ ...p, partyCode: e.target.value.toUpperCase() }));
+                                            }}
+                                            placeholder="Auto: Firm initials + City + No."
+                                        />
+                                    </div>
+                                    {isQuickCodeManual && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setIsQuickCodeManual(false);
+                                                setNewCustomer(p => ({
+                                                    ...p,
+                                                    partyCode: generatePartyCode({
+                                                        firmName: p.firmName,
+                                                        city: p.city,
+                                                        existingCustomers: customers
+                                                    })
+                                                }));
+                                            }}
+                                            className="px-2.5 py-1.5 mb-0.5 text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-sm hover:bg-indigo-100"
+                                        >
+                                            Auto
+                                        </button>
+                                    )}
+                                </div>
+                                <p className="text-[10px] text-slate-400 mt-1">
+                                    Auto: Firm words 1st letter + City 1st letter + next Party No.
+                                </p>
+                            </div>
                             <FormInput
                                 label="Firm / Customer Name *"
                                 value={newCustomer.firmName}
-                                onChange={(e) => setNewCustomer(p => ({ ...p, firmName: e.target.value }))}
+                                onChange={(e) => {
+                                    const firmName = e.target.value;
+                                    setNewCustomer(p => ({
+                                        ...p,
+                                        firmName,
+                                        partyCode: !isQuickCodeManual
+                                            ? generatePartyCode({ firmName, city: p.city, existingCustomers: customers })
+                                            : p.partyCode
+                                    }));
+                                }}
                             />
                             <FormInput
                                 label="Mobile No. *"
@@ -2124,7 +2186,16 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                             <FormInput
                                 label="City"
                                 value={newCustomer.city}
-                                onChange={(e) => setNewCustomer(p => ({ ...p, city: e.target.value }))}
+                                onChange={(e) => {
+                                    const city = e.target.value;
+                                    setNewCustomer(p => ({
+                                        ...p,
+                                        city,
+                                        partyCode: !isQuickCodeManual
+                                            ? generatePartyCode({ firmName: p.firmName, city, existingCustomers: customers })
+                                            : p.partyCode
+                                    }));
+                                }}
                             />
                             <div className="pt-3 flex justify-end gap-2">
                                 <button

@@ -4,6 +4,7 @@ import { Search, Plus, Edit2, Trash2, ArrowLeft, Building2, Check, X, Loader2, P
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS } from '../context/AuthContext';
 import { useCustomerList, useCreateCustomer, useUpdateCustomer, useDeleteCustomer } from '../hooks/useCustomerData';
+import { generatePartyCode } from '../utils/partyCode';
 import { useLedgerData } from '../hooks/useAccountingData';
 import { useFeedback } from '../context/FeedbackContext';
 
@@ -357,6 +358,8 @@ function CustomerForm({ customer, onNavigate }) {
     const isEditing = !!customer;
     const createCustomer = useCreateCustomer();
     const updateCustomer = useUpdateCustomer();
+    const { data: existingCustomers = [] } = useCustomerList();
+    const [isManualPartyCode, setIsManualPartyCode] = useState(Boolean(isEditing && customer?.partyCode));
     const [error, setError] = useState('');
 
     const [formData, setFormData] = useState({
@@ -374,8 +377,30 @@ function CustomerForm({ customer, onNavigate }) {
         state: customer?.state || '',
     });
 
+    const resolvedPartyCode = (!isEditing && !isManualPartyCode)
+        ? generatePartyCode({
+            firmName: formData.firmName,
+            city: formData.city,
+            existingCustomers,
+        })
+        : formData.partyCode;
+
+    const handleResetAutoPartyCode = () => {
+        setIsManualPartyCode(false);
+        setFormData(prev => ({
+            ...prev,
+            partyCode: '',
+        }));
+    };
+
     const handleChange = (e) => {
-        setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
+        const { name, value } = e.target;
+        if (name === 'partyCode') {
+            setIsManualPartyCode(true);
+            setFormData(prev => ({ ...prev, partyCode: value.toUpperCase() }));
+            return;
+        }
+        setFormData(prev => ({ ...prev, [name]: value }));
     };
 
     const [groups, setGroups] = useState([
@@ -413,10 +438,14 @@ function CustomerForm({ customer, onNavigate }) {
         }
 
         try {
+            const payload = {
+                ...formData,
+                partyCode: resolvedPartyCode.trim().toUpperCase(),
+            };
             if (isEditing) {
-                await updateCustomer.mutateAsync({ id: customer._id, ...formData });
+                await updateCustomer.mutateAsync({ id: customer._id, ...payload });
             } else {
-                await createCustomer.mutateAsync(formData);
+                await createCustomer.mutateAsync(payload);
             }
             onNavigate('list');
         } catch (err) {
@@ -466,14 +495,35 @@ function CustomerForm({ customer, onNavigate }) {
                     </div>
                     <div className="p-6 max-w-2xl mx-auto">
                         <FormRow label="Party Code">
-                            <input
-                                type="text"
-                                name="partyCode"
-                                value={formData.partyCode}
-                                onChange={handleChange}
-                                placeholder="e.g. PC-001 (Auto-generated if blank)"
-                                className="w-full px-3 py-1.5 text-sm font-bold uppercase border border-slate-200 rounded-sm focus:outline-none focus:border-indigo-500"
-                            />
+                            <div className="space-y-1">
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        name="partyCode"
+                                        value={resolvedPartyCode}
+                                        onChange={handleChange}
+                                        placeholder="Auto: Firm initials + City + No."
+                                        className="w-full px-3 py-1.5 text-sm font-bold uppercase border border-slate-200 rounded-sm focus:outline-none focus:border-indigo-500 bg-slate-50/40"
+                                    />
+                                    {!isEditing && isManualPartyCode && (
+                                        <button
+                                            type="button"
+                                            onClick={handleResetAutoPartyCode}
+                                            className="px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-sm hover:bg-indigo-100 whitespace-nowrap"
+                                            title="Reset to auto-generated Party Code"
+                                        >
+                                            Auto
+                                        </button>
+                                    )}
+                                </div>
+                                {!isEditing && (
+                                    <p className="text-[11px] text-slate-400 font-medium">
+                                        {isManualPartyCode
+                                            ? 'Manual override active — click Auto to sync from Firm Name + City.'
+                                            : 'Auto-generated from each word 1st letter in Firm Name + City 1st letter + next Party No.'}
+                                    </p>
+                                )}
+                            </div>
                         </FormRow>
                         <FormRow label="Firm Name" required>
                             <input type="text" name="firmName" value={formData.firmName} onChange={handleChange} className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-sm focus:outline-none focus:border-slate-400" />
