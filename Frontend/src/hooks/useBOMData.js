@@ -1,14 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import api from '../services/api/apiClient';
 
-export const calculateBOM = async (finishedItemCode, quantity) => {
-    const res = await api.post('/bom/calculate', { finishedItemCode, quantity });
+export const calculateBOM = async (finishedItemCode, quantity, opts = {}) => {
+    const res = await api.post('/bom/calculate', {
+        finishedItemCode,
+        quantity,
+        partyCode: opts.partyCode || '',
+        partyItemCode: opts.partyItemCode || '',
+    });
     return res.data || res;
 };
 
 export const useCalculateOrderBOM = (order) => {
     return useQuery({
-        queryKey: ['order-bom', order?._id, order?.items],
+        queryKey: ['order-bom', order?._id, order?.partyCode, order?.items],
         queryFn: async () => {
             if (!order || !order.items || order.items.length === 0) {
                 return { inHouseParts: [], afterMarketItems: [], packagingItems: [], shortageItems: [], hasShortage: false };
@@ -17,7 +22,10 @@ export const useCalculateOrderBOM = (order) => {
             const results = await Promise.all(
                 order.items.map(async (item) => {
                     try {
-                        return await calculateBOM(item.rudraCode, Number(item.qty || 0));
+                        return await calculateBOM(item.rudraCode, Number(item.qty || 0), {
+                            partyCode: order.partyCode || '',
+                            partyItemCode: item.partyCode || '',
+                        });
                     } catch {
                         return { explodedInHouse: [], explodedBOM: [], explodedPackaging: [] };
                     }

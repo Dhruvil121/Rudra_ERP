@@ -834,13 +834,19 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
         );
     }, [allSubItems]);
 
-    // Find matching BOM recipe for the selected Rudra Code
+    // Find matching BOM recipe for the selected Rudra Code (+ Party preference if party-specific BOM exists)
     const matchedBOM = useMemo(() => {
         if (!formData.finishedItemCode) return null;
-        return boms.find(
-            b => b.finishedItemCode?.toUpperCase() === formData.finishedItemCode.trim().toUpperCase()
+        const codeUpper = formData.finishedItemCode.trim().toUpperCase();
+        const pCodeUpper = (formData.partyCode || '').trim().toUpperCase();
+        const matches = boms.filter(b => b.finishedItemCode?.toUpperCase() === codeUpper);
+        return (
+            matches.find(b => pCodeUpper && (b.partyCode || '').toUpperCase() === pCodeUpper) ||
+            matches.find(b => !b.partyCode && !b.partyItemCode) ||
+            matches[0] ||
+            null
         );
-    }, [boms, formData.finishedItemCode]);
+    }, [boms, formData.finishedItemCode, formData.partyCode]);
 
     // Calculate required In-House Factory Parts & After-Market Materials for this Assembly Quantity
     const explodedRequirements = useMemo(() => {

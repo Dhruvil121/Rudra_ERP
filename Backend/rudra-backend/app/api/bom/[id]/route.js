@@ -44,6 +44,10 @@ export async function PUT(req, { params }) {
         const { id } = await params;
         const rawBody = await req.json();
         const body = sanitizeBomPayload(rawBody);
+        if (body.finishedItemCode !== undefined) body.finishedItemCode = String(body.finishedItemCode || "").trim().toUpperCase();
+        if (body.partyCode !== undefined) body.partyCode = String(body.partyCode || "").trim().toUpperCase();
+        if (body.partyItemCode !== undefined) body.partyItemCode = String(body.partyItemCode || "").trim().toUpperCase();
+        if (body.partyName !== undefined) body.partyName = String(body.partyName || "").trim();
 
         const updatedBom = await BOM.findByIdAndUpdate(id, body, { new: true });
 

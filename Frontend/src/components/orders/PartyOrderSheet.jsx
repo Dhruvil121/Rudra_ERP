@@ -221,6 +221,18 @@ export default function PartyOrderSheet({
         const cName = (quickOrderModal.customerName || '').trim().toLowerCase();
         if (!cCode && !cName) return [];
         const map = new Map();
+        (boms || []).forEach((b) => {
+            const matchCode = cCode && (b.partyCode || '').trim().toUpperCase() === cCode;
+            const matchName = cName && (b.partyName || '').trim().toLowerCase() === cName;
+            const ic = (b.partyItemCode || '').trim().toUpperCase();
+            if ((!matchCode && !matchName) || !ic || ic === cCode) return;
+            map.set(ic, {
+                code: ic,
+                rudraCode: (b.finishedItemCode || '').trim().toUpperCase(),
+                size: b.defaultSize || '',
+                finishing: b.defaultFinishing || ''
+            });
+        });
         (orders || []).forEach((o) => {
             const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
             const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
@@ -239,7 +251,7 @@ export default function PartyOrderSheet({
             });
         });
         return Array.from(map.values());
-    }, [orders, quickOrderModal.partyCode, quickOrderModal.customerName]);
+    }, [boms, orders, quickOrderModal.partyCode, quickOrderModal.customerName]);
 
     // Product suggestions from BOM + Inventory + Past Orders
     const rudraSuggestions = useMemo(() => {
@@ -497,8 +509,25 @@ export default function PartyOrderSheet({
         const cName = (clientName || '').trim().toLowerCase();
         const rCode = (rudraCode || '').trim().toUpperCase();
         const iCode = (itemPartyCode || '').trim().toUpperCase();
-        if (!cCode && !cName) return null;
+        if (!cCode && !cName && !iCode) return null;
         if (!rCode && !iCode) return null;
+        const bomMatch = (boms || []).find((b) => {
+            const matchClient =
+                (cCode && (b.partyCode || '').trim().toUpperCase() === cCode) ||
+                (cName && (b.partyName || '').trim().toLowerCase() === cName);
+            const bRudra = (b.finishedItemCode || '').trim().toUpperCase();
+            const bItemCode = (b.partyItemCode || '').trim().toUpperCase();
+            if (rCode) return matchClient && bRudra === rCode && bItemCode && bItemCode !== cCode;
+            return bItemCode === iCode && bItemCode !== cCode && (matchClient || (!b.partyCode && !b.partyName));
+        });
+        if (bomMatch) {
+            return {
+                partyCode: bomMatch.partyItemCode || '',
+                rudraCode: bomMatch.finishedItemCode || '',
+                size: bomMatch.defaultSize || '',
+                finishing: bomMatch.defaultFinishing || ''
+            };
+        }
         for (const o of orders) {
             const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
             const matchName = cName && (o.name || '').trim().toLowerCase() === cName;

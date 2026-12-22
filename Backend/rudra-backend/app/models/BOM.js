@@ -36,7 +36,11 @@ const PackagingItemSchema = new mongoose.Schema({
 });
 
 const BOMSchema = new mongoose.Schema({
-    finishedItemCode: { type: String, required: true, unique: true, uppercase: true, trim: true },
+    finishedItemCode: { type: String, required: true, uppercase: true, trim: true, index: true },
+    partyId: { type: String, default: '' },
+    partyName: { type: String, default: '' },
+    partyCode: { type: String, uppercase: true, trim: true, default: '' },
+    partyItemCode: { type: String, uppercase: true, trim: true, default: '' },
     productName: { type: String },
     defaultSize: { type: String },
     defaultFinishing: { type: String },

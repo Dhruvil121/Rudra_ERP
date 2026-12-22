@@ -9,6 +9,7 @@ import { ACTIONS } from '../context/AuthContext';
 import { useBOMs, useSaveBOM, useDeleteBOM } from '../hooks/useBOMMasterData';
 import { useInventory, useQuickAddInventoryItem } from '../hooks/useInventoryData';
 import { useOrders } from '../hooks/useOrderData';
+import { useCustomerList } from '../hooks/useCustomerData';
 import { useFeedback } from '../context/FeedbackContext';
 import { STANDARD_FITTING_KIT_PRESETS, STANDARD_PACKAGING_PRESETS } from '../utils/defaultKitPresets';
 
@@ -78,10 +79,16 @@ function BOMList({ boms, onNavigate, onDelete }) {
     const [searchTerm, setSearchTerm] = useState('');
     const { showConfirm, showToast } = useFeedback();
 
-    const filteredBOMs = boms.filter(b =>
-        b.finishedItemCode?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        b.productName?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredBOMs = boms.filter(b => {
+        const q = searchTerm.toLowerCase();
+        return (
+            b.finishedItemCode?.toLowerCase().includes(q) ||
+            b.productName?.toLowerCase().includes(q) ||
+            b.partyCode?.toLowerCase().includes(q) ||
+            b.partyName?.toLowerCase().includes(q) ||
+            b.partyItemCode?.toLowerCase().includes(q)
+        );
+    });
 
     const handleDelete = async (bom) => {
         const ok = await showConfirm({
@@ -137,7 +144,7 @@ function BOMList({ boms, onNavigate, onDelete }) {
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
                         type="text"
-                        placeholder="Search Finished Rudra Code or Name..."
+                        placeholder="Search Rudra Code, Party Code, Party Item Code or Name..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
@@ -155,8 +162,20 @@ function BOMList({ boms, onNavigate, onDelete }) {
 
                         return (
                             <div key={bom._id} className="p-3.5 space-y-2.5 hover:bg-slate-50/60 transition-colors">
-                                <div className="flex items-center justify-between">
-                                    <span className="font-bold text-indigo-600 text-sm">{bom.finishedItemCode}</span>
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                        {bom.partyItemCode && (
+                                            <span className="px-1.5 py-0.5 bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold rounded">
+                                                {bom.partyItemCode}
+                                            </span>
+                                        )}
+                                        <span className="font-bold text-indigo-600 text-sm">({bom.finishedItemCode})</span>
+                                        {bom.partyCode && (
+                                            <span className="px-1.5 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-bold rounded">
+                                                {bom.partyCode}
+                                            </span>
+                                        )}
+                                    </div>
                                     <div className="flex items-center gap-1.5">
                                         <span className="text-[10px] text-slate-400 font-semibold">v{bom.version}</span>
                                         <span
@@ -173,6 +192,7 @@ function BOMList({ boms, onNavigate, onDelete }) {
 
                                 <div className="text-xs font-semibold text-slate-800">
                                     {bom.productName || 'Recipe Item'}
+                                    {bom.partyName && <span className="ml-1.5 text-[11px] font-normal text-slate-500">• {bom.partyName}</span>}
                                 </div>
 
                                 {(bom.defaultSize || bom.defaultFinishing) && (
@@ -234,6 +254,7 @@ function BOMList({ boms, onNavigate, onDelete }) {
                     <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
                             <th className="p-4">Rudra Code</th>
+                            <th className="p-4">Party &amp; Party Item Code</th>
                             <th className="p-4">Product Name / Specs</th>
                             <th className="p-4 text-center">In-House Parts</th>
                             <th className="p-4 text-center">Fitting Kit (AM)</th>
@@ -253,6 +274,27 @@ function BOMList({ boms, onNavigate, onDelete }) {
                             return (
                                 <tr key={bom._id} className="hover:bg-slate-50">
                                     <td className="p-4 font-bold text-indigo-600">{bom.finishedItemCode}</td>
+                                    <td className="p-4">
+                                        {bom.partyName || bom.partyCode || bom.partyItemCode ? (
+                                            <div>
+                                                <div className="text-xs font-bold text-slate-800">
+                                                    {bom.partyCode && (
+                                                        <span className="mr-1.5 px-1.5 py-0.5 bg-slate-100 text-slate-800 rounded font-mono">
+                                                            {bom.partyCode}
+                                                        </span>
+                                                    )}
+                                                    {bom.partyName || ''}
+                                                </div>
+                                                {bom.partyItemCode && (
+                                                    <div className="text-[11px] font-bold text-teal-700 mt-0.5">
+                                                        Item Code: {bom.partyItemCode}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <span className="text-xs text-slate-400">Generic (All Parties)</span>
+                                        )}
+                                    </td>
                                     <td className="p-4">
                                         <div className="text-sm font-semibold text-slate-800">{bom.productName || '-'}</div>
                                         <div className="text-xs text-slate-400">
@@ -313,7 +355,7 @@ function BOMList({ boms, onNavigate, onDelete }) {
                         })}
                         {filteredBOMs.length === 0 && (
                             <tr>
-                                <td colSpan="9" className="p-8 text-center text-slate-400">
+                                <td colSpan="10" className="p-8 text-center text-slate-400">
                                     No BOM recipes found matching your search.
                                 </td>
                             </tr>
@@ -337,6 +379,7 @@ function BOMList({ boms, onNavigate, onDelete }) {
                         <tr className="bg-slate-100 font-bold uppercase text-slate-700">
                             <th className="p-2 border border-slate-300">#</th>
                             <th className="p-2 border border-slate-300">Rudra Code</th>
+                            <th className="p-2 border border-slate-300">Party / Item Code</th>
                             <th className="p-2 border border-slate-300">Product Name</th>
                             <th className="p-2 border border-slate-300">Size / Finish</th>
                             <th className="p-2 border border-slate-300 text-center">In-House Parts</th>
@@ -355,6 +398,9 @@ function BOMList({ boms, onNavigate, onDelete }) {
                                 <tr key={bom._id || idx}>
                                     <td className="p-2 border border-slate-300">{idx + 1}</td>
                                     <td className="p-2 border border-slate-300 font-bold">{bom.finishedItemCode}</td>
+                                    <td className="p-2 border border-slate-300">
+                                        {[bom.partyCode, bom.partyName, bom.partyItemCode ? `Item: ${bom.partyItemCode}` : ''].filter(Boolean).join(' • ') || 'Generic'}
+                                    </td>
                                     <td className="p-2 border border-slate-300">{bom.productName || '-'}</td>
                                     <td className="p-2 border border-slate-300">{[bom.defaultSize, bom.defaultFinishing].filter(Boolean).join(' • ') || '-'}</td>
                                     <td className="p-2 border border-slate-300 text-center">{bom.inHouseParts?.length || 0}</td>
@@ -414,8 +460,14 @@ function BOMForm({ initialData, onNavigate, onSave }) {
     const isEditing = !!initialData;
     const { data: inventory = [] } = useInventory();
     const { data: orders = [] } = useOrders();
+    const { data: customers = [] } = useCustomerList();
     const quickAddItemMutation = useQuickAddInventoryItem();
     const { showToast } = useFeedback();
+
+    const clientList = useMemo(
+        () => customers.filter((c) => !c.group || c.group === 'sundry_debtors'),
+        [customers]
+    );
 
     const allSubItems = useMemo(() => {
         return inventory.flatMap(group =>
@@ -439,6 +491,10 @@ function BOMForm({ initialData, onNavigate, onSave }) {
         if (initialData) {
             return {
                 ...initialData,
+                partyId: initialData.partyId || '',
+                partyName: initialData.partyName || '',
+                partyCode: initialData.partyCode || '',
+                partyItemCode: initialData.partyItemCode || '',
                 inHouseParts:
                     initialData.inHouseParts?.length > 0
                         ? initialData.inHouseParts
@@ -463,6 +519,10 @@ function BOMForm({ initialData, onNavigate, onSave }) {
         }
         return {
             finishedItemCode: '',
+            partyId: '',
+            partyName: '',
+            partyCode: '',
+            partyItemCode: '',
             productName: '',
             defaultSize: '',
             defaultFinishing: '',
@@ -763,7 +823,11 @@ function BOMForm({ initialData, onNavigate, onSave }) {
 
         const cleanInHouse = formData.inHouseParts
             .filter(p => p.fieldName && p.fieldName.trim() !== '')
-            .map(({ id, ...rest }) => rest);
+            .map((part) => {
+                const rest = { ...part };
+                delete rest.id;
+                return rest;
+            });
 
         const cleanComponents = formData.components
             .filter(c => c.inventorySubItemId || (c.fieldName && c.fieldName.trim() !== ''))
@@ -808,6 +872,10 @@ function BOMForm({ initialData, onNavigate, onSave }) {
             await onSave({
                 ...formData,
                 finishedItemCode: formData.finishedItemCode.trim().toUpperCase(),
+                partyCode: (formData.partyCode || '').trim().toUpperCase(),
+                partyItemCode: (formData.partyItemCode || '').trim().toUpperCase(),
+                partyName: (formData.partyName || '').trim(),
+                partyId: formData.partyId || '',
                 inHouseParts: cleanInHouse,
                 components: cleanComponents,
                 packaging: cleanPackaging
@@ -968,6 +1036,86 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                             />
                             Active
                         </label>
+                    </div>
+                </div>
+
+                {/* Party (Customer), Client Party Code & Party Item Code */}
+                <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-6 gap-4 items-end">
+                    <div className="md:col-span-2">
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
+                            Party (Customer Master)
+                        </label>
+                        <input
+                            list="bom-party-list"
+                            type="text"
+                            value={formData.partyName || ''}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                const match = clientList.find(
+                                    (c) => (c.firmName || '').toLowerCase() === val.trim().toLowerCase()
+                                );
+                                setFormData((p) => ({
+                                    ...p,
+                                    partyName: match ? match.firmName : val,
+                                    partyId: match ? match._id : '',
+                                    partyCode: match ? (match.partyCode || '').toUpperCase() : p.partyCode
+                                }));
+                            }}
+                            placeholder="Select or search created customer..."
+                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-indigo-500 outline-none font-semibold"
+                        />
+                        <datalist id="bom-party-list">
+                            {clientList.map((c) => (
+                                <option key={c._id} value={c.firmName}>
+                                    {c.partyCode ? `${c.partyCode} • ` : ''}{c.city || ''}
+                                </option>
+                            ))}
+                        </datalist>
+                    </div>
+
+                    <div className="md:col-span-2">
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
+                            Party Code (Client Code)
+                        </label>
+                        <input
+                            list="bom-party-code-list"
+                            type="text"
+                            value={formData.partyCode || ''}
+                            onChange={(e) => {
+                                const codeVal = e.target.value.toUpperCase();
+                                const match = clientList.find(
+                                    (c) => (c.partyCode || '').toUpperCase() === codeVal.trim()
+                                );
+                                setFormData((p) => ({
+                                    ...p,
+                                    partyCode: codeVal,
+                                    partyId: match ? match._id : p.partyId,
+                                    partyName: match ? match.firmName : p.partyName
+                                }));
+                            }}
+                            placeholder="Auto from Customer e.g. PC-D681"
+                            className="w-full px-3 py-2 text-sm font-bold text-indigo-700 border border-slate-200 rounded-lg focus:border-indigo-500 outline-none uppercase"
+                        />
+                        <datalist id="bom-party-code-list">
+                            {clientList.filter((c) => c.partyCode).map((c) => (
+                                <option key={c._id} value={c.partyCode}>
+                                    {c.firmName}
+                                </option>
+                            ))}
+                        </datalist>
+                    </div>
+
+                    <div className="md:col-span-2">
+                        <label className="text-xs font-bold text-teal-800 uppercase tracking-wider block mb-1.5">
+                            Party Item Code (Product Code for Party)
+                        </label>
+                        <input
+                            type="text"
+                            value={formData.partyItemCode || ''}
+                            onChange={(e) => setFormData((p) => ({ ...p, partyItemCode: e.target.value.toUpperCase() }))}
+                            placeholder="e.g. 178332 (separate from Client Code)"
+                            className="w-full px-3 py-2 text-sm font-bold text-teal-900 bg-teal-50/40 border border-teal-300 rounded-lg focus:border-teal-600 outline-none uppercase"
+                        />
                     </div>
                 </div>
 

@@ -10,6 +10,17 @@ import {
     ensureDefaultKitInventory,
 } from "../../../lib/defaultKitPresets";
 
+let bomIndexChecked = false;
+async function ensureMultiPartyBomIndex() {
+    if (bomIndexChecked) return;
+    try {
+        await BOM.collection.dropIndex("finishedItemCode_1");
+    } catch {
+        // Ignore if index already dropped or missing
+    }
+    bomIndexChecked = true;
+}
+
 export async function GET() {
     try {
         let auth = await checkPermission("BOM", ACTIONS.VIEW);
@@ -24,6 +35,7 @@ export async function GET() {
         }
 
         await dbConnect();
+        await ensureMultiPartyBomIndex();
         const { existingByName } = await ensureDefaultKitInventory();
         const boms = await BOM.find({}).sort({ createdAt: -1 });
 
@@ -59,9 +71,16 @@ export async function POST(req) {
         }
 
         await dbConnect();
+        await ensureMultiPartyBomIndex();
         const { existingByName } = await ensureDefaultKitInventory();
         const rawBody = await req.json();
         const body = sanitizeBomPayload(rawBody);
+
+        body.finishedItemCode = String(body.finishedItemCode || "").trim().toUpperCase();
+        body.partyCode = String(body.partyCode || "").trim().toUpperCase();
+        body.partyItemCode = String(body.partyItemCode || "").trim().toUpperCase();
+        body.partyName = String(body.partyName || "").trim();
+        body.partyId = String(body.partyId || "").trim();
 
         if (!Array.isArray(body.components) || body.components.length === 0) {
             body.components = buildBomPresetRows(STANDARD_FITTING_KIT, existingByName);
@@ -83,12 +102,18 @@ export async function POST(req) {
         }
 
         const existingBom = await BOM.findOne({
-            finishedItemCode: { $regex: new RegExp(`^${body.finishedItemCode.trim()}$`, "i") }
+            finishedItemCode: body.finishedItemCode,
+            partyCode: body.partyCode || "",
+            partyItemCode: body.partyItemCode || "",
         });
 
         if (existingBom) {
             return NextResponse.json(
-                { error: "A BOM for this Rudra Code already exists." },
+                {
+                    error: body.partyCode || body.partyItemCode
+                        ? "A BOM for this Rudra Code & Party / Party Item Code already exists."
+                        : "A generic BOM for this Rudra Code already exists (select a Party to create a customer-specific recipe).",
+                },
                 { status: 400 }
             );
         }

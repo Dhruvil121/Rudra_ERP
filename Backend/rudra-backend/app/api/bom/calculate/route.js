@@ -22,17 +22,25 @@ export async function POST(req) {
         }
 
         await dbConnect();
-        const { finishedItemCode, quantity } = await req.json();
+        const { finishedItemCode, quantity, partyCode = '', partyItemCode = '' } = await req.json();
 
         if (!finishedItemCode || !quantity) {
             return NextResponse.json({ error: "finishedItemCode and quantity are required" }, { status: 400 });
         }
 
         const { existingByName } = await ensureDefaultKitInventory();
-        const bom = await BOM.findOne({
+        const matchingBoms = await BOM.find({
             finishedItemCode: { $regex: new RegExp(`^${finishedItemCode.trim()}$`, 'i') },
             isActive: true
         });
+        const pCodeUpper = String(partyCode || '').trim().toUpperCase();
+        const pItemUpper = String(partyItemCode || '').trim().toUpperCase();
+        const bom =
+            matchingBoms.find((b) => pItemUpper && (b.partyItemCode || '').toUpperCase() === pItemUpper && (!pCodeUpper || (b.partyCode || '').toUpperCase() === pCodeUpper)) ||
+            matchingBoms.find((b) => pCodeUpper && (b.partyCode || '').toUpperCase() === pCodeUpper) ||
+            matchingBoms.find((b) => !b.partyCode && !b.partyItemCode) ||
+            matchingBoms[0] ||
+            null;
 
         const activeBom = bom || {
             inHouseParts: [],
