@@ -120,7 +120,8 @@ export default function Dashboard() {
                 categoryMap[catKey].stock += stock;
                 categoryMap[catKey].value += val;
 
-                if (stock <= 10) {
+                const minQty = Number(item.minStockQty ?? 50);
+                if (stock <= minQty) {
                     lowStockCount += 1;
                     lowStockList.push({
                         _id: item._id,
@@ -170,12 +171,30 @@ export default function Dashboard() {
             { key: 'dispatched', label: 'Dispatched', count: dispatchedOrders.length, sets: sumSets(dispatchedOrders), color: 'bg-emerald-600', text: 'text-emerald-700', bg: 'bg-emerald-50' }
         ];
 
-        const totalOrdersCount = Math.max(orders.length, 1);
+        const totalOrdersCount = orders.length;
+        const computedStages = stages.map((st) => ({
+            ...st,
+            pct: totalOrdersCount > 0 ? Math.round((st.count / totalOrdersCount) * 100) : 0
+        }));
+        if (totalOrdersCount > 0) {
+            const pctSum = computedStages.reduce((acc, s) => acc + s.pct, 0);
+            const diff = 100 - pctSum;
+            if (diff !== 0) {
+                let bestIdx = -1;
+                let maxCount = -1;
+                computedStages.forEach((s, i) => {
+                    if (s.count > maxCount) {
+                        maxCount = s.count;
+                        bestIdx = i;
+                    }
+                });
+                if (bestIdx >= 0) {
+                    computedStages[bestIdx].pct = Math.max(0, computedStages[bestIdx].pct + diff);
+                }
+            }
+        }
         return {
-            stages: stages.map((st) => ({
-                ...st,
-                pct: Math.round((st.count / totalOrdersCount) * 100)
-            })),
+            stages: computedStages,
             totalOrders: orders.length,
             totalSets: sumSets(orders)
         };
@@ -287,8 +306,8 @@ export default function Dashboard() {
 
     // Donut Segments Math for Inventory Breakdown
     const donutData = useMemo(() => {
-        const total = metrics.categoryBreakdown.reduce((s, c) => s + (c.value > 0 ? c.value : c.count), 0);
         const useVal = metrics.categoryBreakdown.some((c) => c.value > 0);
+        const total = metrics.categoryBreakdown.reduce((s, c) => s + (useVal ? c.value : c.count), 0);
         const radius = 42;
         const circumference = 2 * Math.PI * radius;
         const segments = metrics.categoryBreakdown.slice(0, 6).reduce((acc, cat) => {
@@ -448,7 +467,7 @@ export default function Dashboard() {
                 <KpiCard
                     title="Low Stock"
                     value={metrics.lowStockCount}
-                    subtitle="SKUs ≤ 10 Qty"
+                    subtitle="SKUs ≤ Min Qty"
                     valueClass="text-rose-700"
                     toneClass="bg-rose-50 text-rose-600 border-rose-200"
                     onClick={() => {
@@ -472,7 +491,7 @@ export default function Dashboard() {
                             </div>
                             <div className="min-w-0">
                                 <h2 className="text-sm font-black text-slate-800">Order & Manufacturing Pipeline</h2>
-                                <p className="text-xs text-slate-500">Live progression from PI entry to final dispatch ({pipeline.totalOrders} Orders • {pipeline.totalSets} Sets)</p>
+                                <p className="text-xs text-slate-500">Live progression from PI entry to final dispatch ({pipeline.totalOrders} {pipeline.totalOrders === 1 ? 'Order' : 'Orders'} • {pipeline.totalSets} Sets)</p>
                             </div>
                         </div>
                         <button
@@ -504,7 +523,7 @@ export default function Dashboard() {
                             <div key={st.key} className={`p-3 rounded-xl ${st.bg} border border-slate-200/60 flex items-center justify-between gap-2`}>
                                 <div className="min-w-0">
                                     <div className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase truncate">{st.label}</div>
-                                    <div className={`text-base sm:text-lg font-black ${st.text}`}>{st.count} Orders</div>
+                                    <div className={`text-base sm:text-lg font-black ${st.text}`}>{st.count} {st.count === 1 ? 'Order' : 'Orders'}</div>
                                     <div className="text-[11px] font-semibold text-slate-600">{st.sets} Sets</div>
                                 </div>
                                 <div className="text-xs font-black text-slate-700 bg-white/80 px-2 py-1 rounded-lg border border-slate-200/70 shrink-0">
@@ -605,7 +624,7 @@ export default function Dashboard() {
                                                 textAnchor="middle"
                                                 className="fill-slate-600 text-[10px] font-bold"
                                             >
-                                                {b.piNo.length > 10 ? `${b.piNo.slice(0, 9)}…` : b.piNo}
+                                                {b.piNo.length > 14 ? `${b.piNo.slice(0, 13)}…` : b.piNo}
                                             </text>
                                         </g>
                                     );
@@ -681,7 +700,7 @@ export default function Dashboard() {
                                             </span>
                                         </div>
                                         <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                            <div className={`${seg.bar} h-full rounded-full`} style={{ width: `${Math.max(seg.pct, 4)}%` }} />
+                                            <div className={`${seg.bar} h-full rounded-full`} style={{ width: seg.pct > 0 ? `${Math.max(seg.pct, 4)}%` : '0%' }} />
                                         </div>
                                     </div>
                                 ))}

@@ -287,7 +287,9 @@ export default function DispatchModule() {
                             {stats.totalSets} <span className="text-xs font-medium text-slate-500">Sets</span>
                         </div>
                         <div className="text-[11px] text-slate-500">
-                            {stats.totalBoxes} Box • {stats.totalCartons} Ctn
+                            {stats.totalBoxes > 0 || stats.totalCartons > 0
+                                ? `${stats.totalBoxes} ${stats.totalBoxes === 1 ? 'Box' : 'Boxes'} • ${stats.totalCartons} Ctn`
+                                : 'Includes direct order dispatches'}
                         </div>
                     </div>
                 </div>
@@ -356,15 +358,15 @@ export default function DispatchModule() {
                         </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex items-center gap-2">
-                        <div className="relative sm:w-64">
-                            <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+                    <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 flex-1 lg:justify-end">
+                        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[260px] sm:max-w-sm">
+                            <Search className="w-4 h-4 absolute left-3 top-2 text-slate-400" />
                             <input
                                 type="text"
                                 placeholder="Search PI, Customer, City, Transport..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-500"
+                                className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:border-emerald-500"
                             />
                         </div>
 
@@ -488,31 +490,35 @@ export default function DispatchModule() {
                             {filteredRecords.map((item) => (
                                 <tr key={item._id} className="hover:bg-slate-50/70 transition-colors">
                                     <td className="p-4">
-                                        <div className="font-bold text-indigo-600 text-sm">{item.batchNo}</div>
-                                        <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
-                                            <Clock className="w-3 h-3 text-slate-400" />
+                                        <div className="font-bold text-indigo-600 text-sm whitespace-nowrap">{item.batchNo}</div>
+                                        <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1 whitespace-nowrap">
+                                            <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                                             {item.status === 'Dispatched' ? formatDateTime(item.resolvedDate) : 'Awaiting dispatch'}
                                         </div>
                                     </td>
                                     <td className="p-4">
-                                        <div className="text-sm font-bold text-slate-800">{item.piNo}</div>
+                                        <div className="text-sm font-bold text-slate-800 whitespace-nowrap">{item.piNo}</div>
                                         <div className="text-xs text-slate-500">
-                                            {item.customerName}{item.partyCode && item.partyCode !== '-' ? ` (${item.partyCode})` : ''}
+                                            {item.customerName}
+                                            {item.partyCode && item.partyCode !== '-' && (
+                                                <span className="whitespace-nowrap font-semibold text-slate-600"> ({item.partyCode})</span>
+                                            )}
                                         </div>
                                     </td>
                                     <td className="p-4">
-                                        <div className="text-sm font-bold text-blue-600">{item.finishedItemCode}</div>
+                                        <div className="text-sm font-bold text-blue-600 whitespace-nowrap">{item.finishedItemCode}</div>
                                         {item.boxTypeName && (
-                                            <div className="text-[11px] text-slate-400">{item.boxTypeName}</div>
+                                            <div className="text-[11px] text-slate-400 whitespace-nowrap">Box: {item.boxTypeName}</div>
                                         )}
                                     </td>
-                                    <td className="p-4 text-center">
+                                    <td className="p-4 text-center whitespace-nowrap">
                                         <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full">
                                             {item.assembledSets} Sets
                                         </span>
                                         {item.totalBoxes > 0 && (
                                             <div className="text-[11px] text-slate-600 font-medium mt-1">
-                                                {item.totalBoxes} Box{item.totalCartons > 0 ? ` • ${item.totalCartons} Ctn` : ''}
+                                                {item.totalBoxes} {Number(item.totalBoxes) === 1 ? 'Box' : 'Boxes'}
+                                                {item.totalCartons > 0 ? ` • ${item.totalCartons} Ctn` : ''}
                                             </div>
                                         )}
                                     </td>

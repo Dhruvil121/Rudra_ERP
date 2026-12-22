@@ -271,16 +271,16 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                 </div>
             )}
 
-            <div className="no-print flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-white p-3 rounded-xl shadow-sm border border-slate-200 w-full">
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
-                    <div className="relative w-full sm:w-72">
+            <div className="no-print flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-white p-2.5 rounded-md shadow-2xs border border-slate-300 w-full">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+                    <div className="relative w-full sm:w-80 lg:w-96">
                         <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                         <input
                             type="text"
                             placeholder="Search PI No, Party Code, Rudra Code..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
+                            className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                         />
                     </div>
                     <div className="flex gap-2">
@@ -364,8 +364,9 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                                 <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-50">
                                     <div className="flex items-center gap-1.5 flex-wrap">
                                         {urgentQty > 0 && (
-                                            <span className="px-2 py-0.5 bg-red-50 border border-red-200/60 text-red-700 text-[10px] font-bold rounded-full">
-                                                🔴 {urgentQty} Urgent
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-50 border border-red-200/80 text-red-700 text-[10px] font-bold rounded-full">
+                                                <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                                                {urgentQty} Urgent
                                             </span>
                                         )}
                                         {normalQty > 0 && (
@@ -436,8 +437,9 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                                     <td className="py-3 px-3 text-center whitespace-nowrap">
                                         <div className="flex items-center justify-center gap-1.5 flex-wrap">
                                             {urgentQty > 0 && (
-                                                <span className="px-2 py-0.5 bg-red-50 border border-red-200/60 text-red-700 text-[11px] font-bold rounded-full">
-                                                    🔴 {urgentQty} Urgent
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-50 border border-red-200/80 text-red-700 text-[11px] font-bold rounded-full">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                                                    {urgentQty} Urgent
                                                 </span>
                                             )}
                                             {normalQty > 0 && (

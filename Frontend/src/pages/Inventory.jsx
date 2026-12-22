@@ -474,15 +474,15 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         </p>
                     </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                     {/* View Switch: Excel Sheet vs Grouped Cards */}
                     <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-300">
                         <button
                             type="button"
                             onClick={() => setViewMode('excel')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                                 viewMode === 'excel'
-                                    ? 'bg-white text-indigo-700 shadow-sm'
+                                    ? 'bg-white text-indigo-700 shadow-2xs'
                                     : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
@@ -491,9 +491,9 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         <button
                             type="button"
                             onClick={() => setViewMode('groups')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                                 viewMode === 'groups'
-                                    ? 'bg-white text-slate-800 shadow-sm'
+                                    ? 'bg-white text-slate-800 shadow-2xs'
                                     : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
@@ -504,65 +504,65 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                     <button
                         type="button"
                         onClick={() => onOpenCalc && onOpenCalc(null, null)}
-                        className="flex items-center gap-2 px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-900 text-sm font-bold rounded-lg shadow-sm transition-colors"
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-md shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
                         title="Open Weight to Pieces Conversion Calculator"
                     >
-                        <Scale className="w-4 h-4" /> ⚖️ Weight ⇄ Pieces Calculator
+                        <Scale className="w-3.5 h-3.5" /> Weight ⇄ Pcs Calc
                     </button>
 
                     <button
                         type="button"
                         onClick={() => window.print()}
-                        className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-lg hover:bg-slate-50 shadow-xs transition-colors"
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
                     >
-                        <Printer className="w-4 h-4 text-slate-500" /> Print List
+                        <Printer className="w-3.5 h-3.5 text-slate-500" /> Print List
                     </button>
 
                     <PermissionGuard module="inventory" action={ACTIONS.ADD}>
                         <button
                             onClick={() => onNavigate('form')}
-                            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm transition-colors"
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-md hover:bg-blue-700 shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
                         >
-                            <Plus className="w-4 h-4" /> New Group
+                            <Plus className="w-3.5 h-3.5" /> New Group
                         </button>
                     </PermissionGuard>
                 </div>
             </div>
 
-            {/* Inventory Type Tabs (Problem 4: Process vs After-Market + Problem 3: Rejected Pool) */}
-            <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4">
-                <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100 rounded-xl">
+            {/* Inventory Type Tabs */}
+            <div className="bg-white p-2.5 rounded-md shadow-2xs border border-slate-300 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-2.5">
+                <div className="flex flex-wrap gap-1 p-0.5 bg-slate-100 rounded-md border border-slate-200">
                     <button
                         onClick={() => setInventoryTab('process')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${inventoryTab === 'process'
-                                ? 'bg-blue-600 text-white shadow-sm'
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${inventoryTab === 'process'
+                                ? 'bg-blue-600 text-white shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-800'
                             }`}
                     >
-                        <Factory className="w-4 h-4" />
-                        1. Process Inventory ({tabStats.processItems})
+                        <Factory className="w-3.5 h-3.5" />
+                        Process Store ({tabStats.processItems})
                     </button>
 
                     <button
                         onClick={() => setInventoryTab('aftermarket')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${inventoryTab === 'aftermarket'
-                                ? 'bg-emerald-600 text-white shadow-sm'
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${inventoryTab === 'aftermarket'
+                                ? 'bg-emerald-600 text-white shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-800'
                             }`}
                     >
-                        <ShoppingBag className="w-4 h-4" />
-                        2. After-Market Inventory ({tabStats.aftermarketItems})
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        After-Market ({tabStats.aftermarketItems})
                     </button>
 
                     <button
                         onClick={() => setInventoryTab('rejected')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${inventoryTab === 'rejected'
-                                ? 'bg-amber-600 text-white shadow-sm'
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${inventoryTab === 'rejected'
+                                ? 'bg-amber-600 text-white shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-800'
                             }`}
                     >
-                        <RotateCcw className="w-4 h-4" />
-                        Rejected / Rework Pool ({tabStats.rejectedItems})
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Rejected / Rework ({tabStats.rejectedItems})
                         {tabStats.reservedTotal > 0 && (
                             <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded-full text-[10px]">
                                 {tabStats.reservedTotal} Reserved
@@ -572,44 +572,44 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
 
                     <button
                         onClick={() => setInventoryTab('all')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${inventoryTab === 'all'
-                                ? 'bg-slate-800 text-white shadow-sm'
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${inventoryTab === 'all'
+                                ? 'bg-slate-800 text-white shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-800'
                             }`}
                     >
-                        <Layers className="w-4 h-4" />
+                        <Layers className="w-3.5 h-3.5" />
                         All Groups ({groups.length})
                     </button>
                 </div>
 
-                <div className="relative w-full md:w-80">
-                    <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+                <div className="relative w-full lg:w-72 shrink-0">
+                    <Search className="w-4 h-4 absolute left-3 top-2 text-slate-400" />
                     <input
                         type="text"
                         placeholder="Search Group, SKU Code, or Item Name..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                     />
                 </div>
             </div>
 
             {/* Category Legend Banner */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-md text-xs text-slate-600">
                 <div>
                     {inventoryTab === 'process' && (
                         <span>
-                            <strong>🏭 Process Inventory (Factory Store):</strong> Raw Materials, In-House Semi-Finished Parts, Components, Consumables & Rejected Rework Stock used inside manufacturing.
+                            <strong className="text-slate-800">Process Inventory (Factory Store):</strong> Raw Materials, In-House Semi-Finished Parts, Components, Consumables &amp; Rejected Rework Stock used inside manufacturing.
                         </span>
                     )}
                     {inventoryTab === 'aftermarket' && (
                         <span>
-                            <strong>🛒 After-Market Inventory (Market Store):</strong> Bought-out hardware items (screws, springs, packing boxes) & Finished Goods ready for dispatch.
+                            <strong className="text-slate-800">After-Market Inventory (Market Store):</strong> Bought-out hardware items (screws, springs, packing boxes) &amp; Finished Goods ready for dispatch.
                         </span>
                     )}
                     {inventoryTab === 'rejected' && (
                         <span>
-                            <strong>🔄 Rejected / Rework Stock:</strong> Pieces reserved in an active Process stay in stock as <em>"Reserved (In Process)"</em> and are permanently deducted only when the order is <strong>Dispatched</strong>.
+                            <strong className="text-slate-800">Rejected / Rework Stock:</strong> Pieces reserved in an active Process stay in stock as <em>&ldquo;Reserved (In Process)&rdquo;</em> and are permanently deducted only when the order is <strong>Dispatched</strong>.
                         </span>
                     )}
                     {inventoryTab === 'all' && (
@@ -731,60 +731,60 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             {viewMode === 'excel' && (
                 <div className="space-y-4">
                     {/* Fast Inline Add Item (No Group Required!) */}
-                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 shadow-xs">
+                    <div className="erp-form bg-slate-50 p-3.5 rounded-md border border-slate-300 shadow-2xs">
                         <div className="flex items-center justify-between mb-2">
                             <span className="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
-                                <Plus className="w-4 h-4 text-slate-700" />
+                                <Plus className="w-3.5 h-3.5 text-blue-600" />
                                 Direct Item Quick-Add
                             </span>
                             <span className="text-[11px] text-slate-500 font-medium">
                                 Automatically assigns to Common Inventory Store
                             </span>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-6 lg:grid-cols-12 gap-2 items-center">
-                            <div className="sm:col-span-3 lg:col-span-3">
+                        <div className="flex flex-wrap lg:flex-nowrap gap-2 items-center">
+                            <div className="w-full sm:w-auto sm:flex-1 min-w-[200px]">
                                 <input
                                     type="text"
                                     value={inlineItem.name}
                                     onChange={(e) => setInlineItem(p => ({ ...p, name: e.target.value }))}
                                     placeholder="Particulars (e.g. PVC RING, CLOTH BAG, SPRING)..."
-                                    className="w-full px-3 py-2 text-xs font-semibold border border-indigo-200 rounded-lg bg-white outline-none focus:ring-1 focus:ring-indigo-500 uppercase"
+                                    className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-md bg-white outline-none focus:border-blue-500 uppercase"
                                 />
                             </div>
-                            <div className="sm:col-span-3 lg:col-span-2">
+                            <div className="w-full sm:w-44 shrink-0">
                                 <select
                                     value={inlineItem.category}
                                     onChange={(e) => setInlineItem(p => ({ ...p, category: e.target.value }))}
-                                    className="w-full px-2.5 py-2 text-xs font-bold border border-indigo-200 rounded-lg bg-white outline-none text-slate-700"
+                                    className="w-full px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded-md bg-white outline-none text-slate-700"
                                 >
-                                    <option value="After-Market">Bolt & Fitting (AM)</option>
-                                    <option value="Packaging">Packaging (Paking)</option>
+                                    <option value="After-Market">Bolt &amp; Fitting (AM)</option>
+                                    <option value="Packaging">Packaging (Packing)</option>
                                     <option value="Raw Material">Raw Material</option>
                                     <option value="Semi-Finished">Semi-Finished</option>
                                 </select>
                             </div>
-                            <div className="sm:col-span-2 lg:col-span-2">
+                            <div className="w-[calc(50%-0.25rem)] sm:w-28 shrink-0">
                                 <input
                                     type="number"
                                     min="0"
                                     value={inlineItem.stock || ''}
                                     onChange={(e) => setInlineItem(p => ({ ...p, stock: e.target.value }))}
-                                    placeholder="Qty / Stock (Pcs)"
-                                    className="w-full px-2.5 py-2 text-xs font-bold text-center border border-indigo-200 rounded-lg bg-white outline-none"
+                                    placeholder="Qty (Pcs)"
+                                    className="w-full px-2.5 py-1.5 text-xs font-bold text-center border border-slate-300 rounded-md bg-white outline-none"
                                 />
                             </div>
-                            <div className="sm:col-span-2 lg:col-span-2">
+                            <div className="w-[calc(50%-0.25rem)] sm:w-28 shrink-0">
                                 <input
                                     type="number"
                                     step="0.01"
                                     min="0"
                                     value={inlineItem.unitCost || ''}
                                     onChange={(e) => setInlineItem(p => ({ ...p, unitCost: e.target.value }))}
-                                    placeholder="Unit Cost / Pc (₹)"
-                                    className="w-full px-2 py-2 text-xs font-semibold text-right border border-indigo-200 rounded-lg bg-white outline-none"
+                                    placeholder="Cost / Pc (₹)"
+                                    className="w-full px-2.5 py-1.5 text-xs font-semibold text-right border border-slate-300 rounded-md bg-white outline-none"
                                 />
                             </div>
-                            <div className="sm:col-span-2 lg:col-span-1">
+                            <div className="w-[calc(50%-0.25rem)] sm:w-28 shrink-0">
                                 <input
                                     type="number"
                                     step="0.001"
@@ -793,18 +793,18 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                     onChange={(e) => setInlineItem(p => ({ ...p, weightPer1000: e.target.value }))}
                                     placeholder="Wt/Pc (KG)"
                                     title="Per Piece Weight in KG (multiplied by Quantity)"
-                                    className="w-full px-2 py-2 text-xs text-center border border-amber-300 rounded-lg bg-amber-50/50 outline-none font-bold text-amber-900"
+                                    className="w-full px-2.5 py-1.5 text-xs text-center border border-amber-300 rounded-md bg-amber-50/60 outline-none font-bold text-amber-900"
                                 />
                             </div>
-                            <div className="sm:col-span-6 lg:col-span-2">
+                            <div className="w-[calc(50%-0.25rem)] sm:w-32 shrink-0">
                                 <button
                                     type="button"
                                     disabled={quickAddMutation.isPending}
                                     onClick={handleFastInlineAdd}
-                                    className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black rounded-lg shadow-sm transition-all"
+                                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-md shadow-2xs transition-all whitespace-nowrap cursor-pointer"
                                 >
                                     {quickAddMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                                    + Add Item
+                                    Add Item
                                 </button>
                             </div>
                         </div>
@@ -851,14 +851,14 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                     </div>
 
                     {/* Excel Table Filter Tabs */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white p-2.5 rounded-md border border-slate-300 shadow-2xs">
                         <div className="flex flex-wrap gap-1.5">
                             <button
                                 type="button"
                                 onClick={() => setExcelFilter('all')}
-                                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                                className={`px-2.5 py-1.5 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer ${
                                     excelFilter === 'all'
-                                        ? 'bg-slate-800 text-white shadow-xs'
+                                        ? 'bg-slate-800 text-white shadow-2xs'
                                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                 }`}
                             >
@@ -867,46 +867,47 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                             <button
                                 type="button"
                                 onClick={() => setExcelFilter('fitting')}
-                                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                                className={`px-2.5 py-1.5 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer ${
                                     excelFilter === 'fitting'
-                                        ? 'bg-emerald-600 text-white shadow-xs'
+                                        ? 'bg-emerald-600 text-white shadow-2xs'
                                         : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                                 }`}
                             >
-                                Bolt & Fitting Kit ({allFlatItems.filter(i => i.category === 'After-Market').length})
+                                Bolt &amp; Fitting Kit ({allFlatItems.filter(i => i.category === 'After-Market').length})
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setExcelFilter('packaging')}
-                                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                                className={`px-2.5 py-1.5 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer ${
                                     excelFilter === 'packaging'
-                                        ? 'bg-amber-600 text-white shadow-xs'
+                                        ? 'bg-amber-600 text-white shadow-2xs'
                                         : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
                                 }`}
                             >
-                                Packaging - Paking ({allFlatItems.filter(i => i.category === 'Packaging').length})
+                                Packaging - Packing ({allFlatItems.filter(i => i.category === 'Packaging').length})
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setExcelFilter('raw')}
-                                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                                className={`px-2.5 py-1.5 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer ${
                                     excelFilter === 'raw'
-                                        ? 'bg-blue-600 text-white shadow-xs'
+                                        ? 'bg-blue-600 text-white shadow-2xs'
                                         : 'bg-blue-50 text-blue-800 hover:bg-blue-100'
                                 }`}
                             >
-                                Raw Materials & Factory ({allFlatItems.filter(i => ['Raw Material', 'Semi-Finished', 'Component'].includes(i.category)).length})
+                                Raw Materials &amp; Factory ({allFlatItems.filter(i => ['Raw Material', 'Semi-Finished', 'Component'].includes(i.category)).length})
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setExcelFilter('low_stock')}
-                                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer ${
                                     excelFilter === 'low_stock'
-                                        ? 'bg-red-600 text-white shadow-xs'
+                                        ? 'bg-red-600 text-white shadow-2xs'
                                         : 'bg-red-50 text-red-800 hover:bg-red-100'
                                 }`}
                             >
-                                ⚠️ Low / Out of Stock ({allFlatItems.filter(i => Number(i.stock || 0) <= Number(i.minStockQty ?? 50)).length})
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                                Low / Out of Stock ({allFlatItems.filter(i => Number(i.stock || 0) <= Number(i.minStockQty ?? 50)).length})
                             </button>
                         </div>
 
@@ -1029,19 +1030,19 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
 
                         {/* Spreadsheet Table (Matches Image 2 & 4) — Desktop View */}
                         <div className="hidden xl:block overflow-x-auto">
-                            <table className="w-full text-left border-collapse">
+                            <table className="w-full text-left border-collapse min-w-[960px]">
                             <thead>
                                 <tr className="bg-slate-100 border-b border-slate-300 text-xs font-black text-slate-700 uppercase tracking-wider">
-                                    <th className="p-3 w-12 text-center">NO.</th>
-                                    <th className="p-3 min-w-[200px]">Particulars (Item Name)</th>
-                                    <th className="p-3 w-28">WH / Loc / M/C</th>
-                                    <th className="p-3 w-32">Category</th>
-                                    <th className="p-3 w-28 text-center">QTY / Stock</th>
-                                    <th className="p-3 w-28 text-right">Unit Cost (₹)</th>
-                                    <th className="p-3 w-32 text-right">Total Cost (₹)</th>
-                                    <th className="p-3 w-28 text-center">Weight (KG)</th>
-                                    <th className="p-3 w-24 text-center">Status</th>
-                                    <th className="p-3 w-28 text-center">IN / OUT / Act</th>
+                                    <th className="py-2.5 px-2.5 w-10 text-center whitespace-nowrap">NO.</th>
+                                    <th className="py-2.5 px-2.5 min-w-[190px]">Particulars (Item Name)</th>
+                                    <th className="py-2.5 px-2.5 whitespace-nowrap">WH / Loc / M/C</th>
+                                    <th className="py-2.5 px-2.5 whitespace-nowrap">Category</th>
+                                    <th className="py-2.5 px-2.5 text-center whitespace-nowrap">QTY / Stock</th>
+                                    <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Unit Cost (₹)</th>
+                                    <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Total Cost (₹)</th>
+                                    <th className="py-2.5 px-2.5 text-center whitespace-nowrap">Weight (KG)</th>
+                                    <th className="py-2.5 px-2.5 text-center whitespace-nowrap">Status</th>
+                                    <th className="py-2.5 px-2.5 text-center whitespace-nowrap">IN / OUT / Act</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
@@ -1083,26 +1084,26 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                     <span className="text-slate-300">-</span>
                                                 )}
                                             </td>
-                                            <td className="p-3">
-                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                            <td className="py-2.5 px-2.5 whitespace-nowrap">
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase whitespace-nowrap inline-block ${
                                                     CATEGORY_BADGE_STYLES[item.category] || 'bg-slate-100 text-slate-600'
                                                 }`}>
                                                     {item.category}
                                                 </span>
                                             </td>
-                                            <td className="p-3 text-center">
+                                            <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
                                                 <span className="text-sm font-black text-slate-800">
                                                     {stock.toLocaleString('en-IN')}
                                                 </span>
                                                 <span className="text-[10px] text-slate-400 font-normal ml-1">{item.uom || 'Pcs'}</span>
                                             </td>
-                                            <td className="p-3 text-right text-sm font-semibold text-slate-700">
+                                            <td className="py-2.5 px-2.5 text-right text-sm font-semibold text-slate-700 whitespace-nowrap">
                                                 ₹{rate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                             </td>
-                                            <td className="p-3 text-right text-sm font-black text-indigo-700">
+                                            <td className="py-2.5 px-2.5 text-right text-sm font-black text-indigo-700 whitespace-nowrap">
                                                 ₹{total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                             </td>
-                                            <td className="p-3 text-center text-xs">
+                                            <td className="py-2.5 px-2.5 text-center text-xs whitespace-nowrap">
                                                 {(() => {
                                                     const perPcWt = Number(item.weightPer1000 || 0);
                                                     const totWt = Number(item.totalWeightKg) > 0
@@ -1124,30 +1125,30 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                     return <span className="text-slate-300 font-mono">-</span>;
                                                 })()}
                                             </td>
-                                            <td className="p-3 text-center">
+                                            <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
                                                 {isOutOfStock ? (
-                                                    <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-black rounded-full">
+                                                    <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-black rounded-full whitespace-nowrap inline-block">
                                                         Out of Stock
                                                     </span>
                                                 ) : isLow ? (
-                                                    <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-black rounded-full">
+                                                    <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-black rounded-full whitespace-nowrap inline-block">
                                                         Low Stock
                                                     </span>
                                                 ) : (
-                                                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-black rounded-full">
+                                                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-black rounded-full whitespace-nowrap inline-block">
                                                         In Stock
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="p-3 text-center">
-                                                <div className="flex items-center justify-center gap-1">
+                                            <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
+                                                <div className="flex items-center justify-center gap-1 whitespace-nowrap shrink-0">
                                                     <button
                                                         type="button"
                                                         onClick={() => {
                                                             const q = window.prompt(`Add IN QTY for ${item.name}:`, '10');
                                                             if (q && Number(q) > 0) handleQuickStockMove(item, Number(q));
                                                         }}
-                                                        className="px-1.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black rounded"
+                                                        className="px-1.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black rounded whitespace-nowrap shrink-0"
                                                         title="Stock IN (+)"
                                                     >
                                                         +IN
@@ -1158,7 +1159,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                             const q = window.prompt(`Deduct OUT QTY for ${item.name}:`, '10');
                                                             if (q && Number(q) > 0) handleQuickStockMove(item, -Number(q));
                                                         }}
-                                                        className="px-1.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-black rounded"
+                                                        className="px-1.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-black rounded whitespace-nowrap shrink-0"
                                                         title="Stock OUT (-)"
                                                     >
                                                         -OUT
@@ -1335,8 +1336,8 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                         onChange={(e) => setEditingFlatItem(p => ({ ...p, category: e.target.value }))}
                                         className="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white font-semibold outline-none"
                                     >
-                                        <option value="After-Market">Bolt & Fitting (AM)</option>
-                                        <option value="Packaging">Packaging (Paking)</option>
+                                        <option value="After-Market">Bolt &amp; Fitting (AM)</option>
+                                        <option value="Packaging">Packaging (Packing)</option>
                                         <option value="Raw Material">Raw Material</option>
                                         <option value="Semi-Finished">Semi-Finished</option>
                                         <option value="Finished Good">Finished Good</option>
@@ -2118,7 +2119,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                             </optgroup>
                                             <optgroup label="After-Market Inventory">
                                                 <option value="After-Market">After-Market (Bought-Out)</option>
-                                                <option value="Packaging">Packaging (Paking)</option>
+                                                <option value="Packaging">Packaging (Packing)</option>
                                                 <option value="Finished Good">Finished Good</option>
                                             </optgroup>
                                         </select>

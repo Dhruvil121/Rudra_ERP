@@ -197,7 +197,7 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
 
     return (
         <div className="space-y-3.5 max-w-7xl mx-auto pb-10 w-full max-w-full min-w-0">
-            <div className="no-print space-y-3.5">
+            <div className="no-print space-y-3.5 w-full">
             {/* Top Header — Plus Hybrid Density */}
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-slate-300">
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -257,7 +257,9 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                         </h3>
                         <span className="text-base sm:text-2xl font-bold text-slate-800">
                             {Number(totalBoxesPacked.toFixed(2))}{' '}
-                            <span className="text-[10px] sm:text-xs font-medium text-slate-400">Boxes</span>
+                            <span className="text-[10px] sm:text-xs font-medium text-slate-400">
+                                {Number(totalBoxesPacked.toFixed(2)) === 1 ? 'Box' : 'Boxes'}
+                            </span>
                         </span>
                     </div>
                 </div>
@@ -317,9 +319,9 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                 </div>
             </div>
 
-            {/* Full-Width Table — Matches BOM Layout */}
+            {/* Full-Width Table */}
             {activeTab === 'orders' ? (
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+                <div className="bg-white rounded-md border border-slate-300 overflow-hidden shadow-2xs w-full">
                     {/* Mobile & Tablet Cards View (xl:hidden) */}
                     <div className="block xl:hidden divide-y divide-slate-100">
                         {filteredOrders.map((order) => {
@@ -366,9 +368,13 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                                         <PermissionGuard module="assembling" action={ACTIONS.ADD}>
                                             <button
                                                 onClick={() => onOpenForm(order)}
-                                                className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors shadow-xs"
+                                                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                                    order.inventorySynced
+                                                        ? 'bg-white border border-slate-300 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                                                        : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs'
+                                                }`}
                                             >
-                                                Start Assembly
+                                                {order.inventorySynced ? 'Add Batch' : 'Start Assembly'}
                                             </button>
                                         </PermissionGuard>
                                     </div>
@@ -384,8 +390,8 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                     </div>
 
                     {/* Desktop Table View (hidden xl:block) */}
-                    <div className="hidden xl:block overflow-x-auto">
-                        <table className="w-full text-left border-collapse min-w-[700px]">
+                    <div className="hidden xl:block overflow-x-auto w-full">
+                        <table className="w-full text-left border-collapse min-w-[700px]" style={{ width: '100%' }}>
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
                                     <th className="p-4">Order ID (PI No.)</th>
@@ -435,13 +441,17 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="p-4 text-right">
+                                            <td className="p-4 text-right whitespace-nowrap">
                                                 {canAdd && (
                                                     <button
                                                         onClick={() => onOpenForm(order)}
-                                                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-colors shadow-sm"
+                                                        className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                                                            order.inventorySynced
+                                                                ? 'bg-white border border-slate-300 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                                                                : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs'
+                                                        }`}
                                                     >
-                                                        Start Assembly
+                                                        {order.inventorySynced ? 'Add Batch' : 'Start Assembly'}
                                                     </button>
                                                 )}
                                             </td>
@@ -509,8 +519,8 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                     </div>
 
                     {/* Desktop History Table View (hidden xl:block) */}
-                    <div className="hidden xl:block overflow-x-auto">
-                        <table className="w-full text-left border-collapse min-w-[700px]">
+                    <div className="hidden xl:block overflow-x-auto w-full">
+                        <table className="w-full text-left border-collapse min-w-[700px]" style={{ width: '100%' }}>
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
                                     <th className="p-4">Batch No.</th>
@@ -536,10 +546,12 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                                                 {asm.assembledSets} Sets
                                             </span>
                                         </td>
-                                        <td className="p-4 text-center font-bold text-slate-700">
-                                            <div>{asm.totalBoxes} Boxes</div>
+                                        <td className="p-4 text-center font-bold text-slate-700 whitespace-nowrap">
+                                            <div>{asm.totalBoxes} {Number(asm.totalBoxes) === 1 ? 'Box' : 'Boxes'}</div>
                                             {asm.totalCartons > 0 && (
-                                                <div className="text-xs text-amber-700 font-semibold">{asm.totalCartons} Cartons</div>
+                                                <div className="text-xs text-amber-700 font-semibold">
+                                                    {asm.totalCartons} {Number(asm.totalCartons) === 1 ? 'Carton' : 'Cartons'}
+                                                </div>
                                             )}
                                         </td>
                                         <td className="p-4 text-xs">

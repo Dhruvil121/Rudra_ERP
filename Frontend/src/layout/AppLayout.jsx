@@ -26,13 +26,27 @@ import { useAuth, ACTIONS } from '../context/AuthContext';
 import { ERP_MODULES } from '../config/modules';
 
 const SHORT_LABELS = {
-    dashboard: 'Home',
-    customer: 'Parties',
+    dashboard: 'Dashboard',
+    customer: 'Customers',
     order: 'Orders',
-    inventory: 'Stock',
+    inventory: 'Inventory',
     process: 'Process',
-    assembling: 'Assem.',
+    assembling: 'Assembling',
     dispatch: 'Dispatch',
+    reports: 'Reports',
+    leads: 'Leads',
+    BOM: 'BOM',
+    settings: 'Settings'
+};
+
+const MOBILE_LABELS = {
+    dashboard: 'Dashboard',
+    order: 'Orders',
+    process: 'Process',
+    assembling: 'Assembly',
+    dispatch: 'Dispatch',
+    inventory: 'Inventory',
+    customer: 'Parties',
     reports: 'Reports',
     leads: 'Leads',
     BOM: 'BOM',
@@ -53,7 +67,7 @@ const DOCK_PRIORITY = [
     'settings'
 ];
 
-const LEFT_TILE_IDS = ['dashboard', 'order', 'process', 'assembling', 'dispatch', 'inventory', 'customer'];
+const LEFT_TILE_IDS = ['dashboard', 'order', 'process', 'assembling', 'dispatch', 'inventory', 'customer', 'BOM'];
 
 const MENU_GROUPS = [
     {
@@ -72,7 +86,7 @@ const MENU_GROUPS = [
         id: 'report',
         label: 'Report',
         icon: BarChart3,
-        items: ['dashboard', 'reports']
+        items: ['reports']
     }
 ];
 
@@ -122,7 +136,6 @@ export function AppLayout() {
     const [nowClock, setNowClock] = useState(() => new Date());
 
     const [openTabs, setOpenTabs] = useState(['/']);
-    const [recentPaths, setRecentPaths] = useState(['/orders', '/process', '/assembling', '/dispatch']);
 
     const menuBarRef = useRef(null);
     const f10InputRef = useRef(null);
@@ -175,9 +188,6 @@ export function AppLayout() {
             setIsMobileOpen(false);
             setIsQuickSheetOpen(false);
             setOpenTabs((prev) => (prev.includes(norm) ? prev : [...prev.slice(-7), norm]));
-            if (norm !== '/') {
-                setRecentPaths((prev) => [norm, ...prev.filter((p) => p !== norm)].slice(0, 5));
-            }
             navigate(targetPath);
         },
         [navigate]
@@ -342,20 +352,14 @@ export function AppLayout() {
         return groups;
     }, [navById]);
 
-    // Right "Last Options & Quick Shortcuts" stack
+    // Stable Right "Last Options & Quick Shortcuts" stack (no jarring button jumping on click)
     const rightOptionLinks = useMemo(() => {
-        const recent = recentPaths
-            .map((p) => navByPath.get(p))
-            .filter(Boolean);
-        const defaults = navItems.filter((it) => it.id !== 'dashboard');
-        const combined = [...recent, ...defaults];
-        const seen = new Set();
-        return combined.filter((item) => {
-            if (seen.has(item.path)) return false;
-            seen.add(item.path);
-            return true;
-        }).slice(0, 9);
-    }, [recentPaths, navByPath, navItems]);
+        const orderIds = ['order', 'process', 'assembling', 'dispatch', 'inventory', 'customer', 'BOM', 'reports', 'leads'];
+        const ordered = orderIds.map((id) => navById.get(id)).filter(Boolean);
+        const remaining = navItems.filter((it) => it.id !== 'dashboard' && !orderIds.includes(it.id));
+        const combined = [...ordered, ...remaining];
+        return combined.slice(0, 10);
+    }, [navById, navItems]);
 
     // Mobile Bottom 5-Dock items
     const orderedDockCandidates = DOCK_PRIORITY.map((id) => navById.get(id)).filter(Boolean);
@@ -443,6 +447,9 @@ export function AppLayout() {
 
     const { dateStr, timeStr } = formatFooterClock(nowClock);
     const fyLabel = getIndianFinancialYear(nowClock);
+    const displayName = (user?.name || 'User').trim();
+    const displayRole = user?.role === 'super_admin' ? 'Super Admin' : user?.role || 'Staff';
+    const showRoleParen = displayRole.toLowerCase() !== displayName.toLowerCase();
 
     return (
         <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#eef3f8] text-slate-900">
@@ -791,48 +798,83 @@ export function AppLayout() {
                 </nav>
             </aside>
 
-            {/* MAIN 3-ZONE PLUS WORKSPACE (Left Tiles + Center Canvas + Right Last Options Stack) */}
-            <div className="flex-1 flex w-full max-w-full min-w-0">
-                {/* ZONE 1: Left Vertical Icon Tiles Dock (Desktop lg+) */}
+            {/* MAIN 3-ZONE PLUS WORKSPACE (Sticky Left 2-Col Tiles + Center Canvas + Sticky Right Last Options Stack) */}
+            <div className="flex-1 flex w-full max-w-full min-w-0 items-start">
+                {/* ZONE 1: Plus 2.0 2-Column Sticky Left Tile Dock (Desktop lg+) */}
                 <nav
                     aria-label="Quick Module Tiles"
-                    className="plus-shell-chrome no-print hidden lg:flex flex-col items-center gap-1.5 w-[82px] shrink-0 p-1.5 pt-2.5 bg-[#e8eef6] border-r border-slate-300 select-none"
+                    className="plus-shell-chrome no-print hidden lg:flex flex-col justify-between w-[144px] xl:w-[152px] shrink-0 lg:sticky lg:top-[105px] lg:h-[calc(100vh-133px)] overflow-y-auto p-1.5 pt-2.5 bg-[#e6ecf4] border-r border-slate-300 select-none"
                 >
-                    {leftDockTiles.map((item) => {
-                        const Icon = item.icon;
-                        const active = normalizedPath === item.path;
-                        return (
-                            <button
-                                key={item.id}
-                                type="button"
-                                onClick={() => goToPath(item.path)}
-                                className={`w-full py-2 px-1 rounded-md border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                                    active
-                                        ? 'bg-blue-600 border-blue-700 text-white shadow-xs'
-                                        : 'bg-white border-slate-300/90 text-slate-700 hover:border-blue-400 hover:bg-blue-50/50'
-                                }`}
-                            >
-                                <Icon className={`w-5 h-5 ${active ? 'text-white' : 'text-slate-700'}`} strokeWidth={1.75} />
-                                <span className="text-[10px] font-bold leading-tight text-center truncate w-full px-0.5">
-                                    {SHORT_LABELS[item.id] || item.title}
-                                </span>
-                            </button>
-                        );
-                    })}
+                    <div className="grid grid-cols-2 gap-1.5">
+                        {leftDockTiles.map((item) => {
+                            const Icon = item.icon;
+                            const active = normalizedPath === item.path;
+                            return (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => goToPath(item.path)}
+                                    title={item.title}
+                                    className={`py-2 px-1 rounded-md border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                                        active
+                                            ? 'bg-blue-600 border-blue-700 text-white shadow-xs'
+                                            : 'bg-white border-slate-300/90 text-slate-800 hover:border-blue-400 hover:bg-blue-50/70'
+                                    }`}
+                                >
+                                    <Icon className={`w-5 h-5 ${active ? 'text-white' : 'text-slate-800'}`} strokeWidth={1.75} />
+                                    <span className="text-[10px] font-bold leading-tight text-center truncate w-full px-0.5">
+                                        {SHORT_LABELS[item.id] || item.title}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {/* Bottom Plus Mini Utility Row */}
+                    <div className="grid grid-cols-3 gap-1 pt-2 mt-2 border-t border-slate-300/80">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setF10Query('');
+                                setF10SelectedIdx(0);
+                                setShowF10Modal(true);
+                            }}
+                            title="Quick Search (F10)"
+                            className="p-1.5 rounded border border-slate-300 bg-white hover:bg-blue-50 text-slate-700 flex items-center justify-center cursor-pointer"
+                        >
+                            <Search className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setShowShortcutsModal(true)}
+                            title="Keyboard Shortcuts"
+                            className="p-1.5 rounded border border-slate-300 bg-white hover:bg-blue-50 text-slate-700 flex items-center justify-center cursor-pointer"
+                        >
+                            <Keyboard className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => window.print()}
+                            title="Print Screen (Ctrl+P)"
+                            className="p-1.5 rounded border border-slate-300 bg-white hover:bg-blue-50 text-slate-700 flex items-center justify-center cursor-pointer"
+                        >
+                            <Printer className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
                 </nav>
 
                 {/* ZONE 2: Center Main Page Workspace */}
-                <main className="plus-workspace flex-1 min-w-0 p-2 sm:p-3 lg:p-3.5 pb-24 lg:pb-10 flex flex-col">
+                <main className="plus-workspace flex-1 min-w-0 p-2 sm:p-3 lg:p-3.5 pb-24 lg:pb-12 flex flex-col">
                     <Outlet />
                 </main>
 
-                {/* ZONE 3: Right "Last Options & Quick Shortcuts" Vertical Button Stack (Desktop xl+) */}
+                {/* ZONE 3: Sticky Right "Last Options & Quick Shortcuts" Vertical Button Stack (Desktop xl+) */}
                 {showRightPanel && (
                     <aside
                         aria-label="Quick Options"
-                        className="plus-shell-chrome no-print hidden xl:flex flex-col w-[166px] shrink-0 p-2 pt-2.5 bg-[#e8eef6] border-l border-slate-300 select-none gap-1.5"
+                        className="plus-shell-chrome no-print hidden xl:flex flex-col w-[166px] shrink-0 xl:sticky xl:top-[105px] xl:h-[calc(100vh-133px)] overflow-y-auto p-2 pt-2.5 bg-[#e6ecf4] border-l border-slate-300 select-none gap-1.5"
                     >
-                        <div className="px-2 py-1.5 rounded-md bg-slate-200/80 border border-slate-300 text-center text-[11px] font-extrabold text-slate-600">
+                        <div className="px-2 py-1.5 rounded-md bg-slate-200/90 border border-slate-300 text-center text-[11px] font-extrabold text-slate-700">
                             Last Options
                         </div>
                         {rightOptionLinks.map((item) => {
@@ -857,7 +899,7 @@ export function AppLayout() {
                         <button
                             type="button"
                             onClick={() => window.print()}
-                            className="mt-1 w-full px-2.5 py-2 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-900 hover:text-white text-[11px] font-bold text-slate-700 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                            className="mt-auto w-full px-2.5 py-2 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-900 hover:text-white text-[11px] font-bold text-slate-700 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                             <Printer className="w-3.5 h-3.5" />
                             Print (Ctrl+P)
@@ -880,13 +922,21 @@ export function AppLayout() {
                 </div>
 
                 <div className="font-bold text-slate-800">
-                    {user?.name || 'User'}{' '}
-                    <span className="text-slate-400 font-semibold">
-                        ({user?.role === 'super_admin' ? 'Super Admin' : user?.role || 'Staff'})
-                    </span>
+                    {displayName}
+                    {showRoleParen && (
+                        <span className="text-slate-400 font-semibold"> ({displayRole})</span>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-3 font-bold text-slate-800 tabular-nums">
+                    <button
+                        type="button"
+                        onClick={() => setShowShortcutsModal(true)}
+                        className="p-0.5 text-slate-600 hover:text-slate-950 cursor-pointer"
+                        title="Keyboard Shortcuts"
+                    >
+                        <Keyboard className="w-3.5 h-3.5" />
+                    </button>
                     <button
                         type="button"
                         onClick={() => window.print()}
@@ -950,7 +1000,7 @@ export function AppLayout() {
                                             <Icon className="w-[18px] h-[18px]" strokeWidth={1.75} />
                                         </div>
                                         <span className="text-[10px] leading-tight mt-0.5 truncate max-w-full">
-                                            {SHORT_LABELS[item.id] || item.title}
+                                            {MOBILE_LABELS[item.id] || SHORT_LABELS[item.id] || item.title}
                                         </span>
                                     </>
                                 )}
@@ -994,7 +1044,7 @@ export function AppLayout() {
                                             <Icon className="w-[18px] h-[18px]" strokeWidth={1.75} />
                                         </div>
                                         <span className="text-[10px] leading-tight mt-0.5 truncate max-w-full">
-                                            {SHORT_LABELS[item.id] || item.title}
+                                            {MOBILE_LABELS[item.id] || SHORT_LABELS[item.id] || item.title}
                                         </span>
                                     </>
                                 )}

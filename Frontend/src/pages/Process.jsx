@@ -6,7 +6,7 @@ import {
     X, GripVertical, Loader2, Plus, Pencil, Lock, ShieldAlert, Check,
     AlertTriangle, Truck, RotateCcw, Search, UserCheck, UserPlus, Building2,
     Phone, MapPin, Boxes, BookmarkPlus, Layers, ArrowRight, CheckCircle2,
-    ChevronDown, RefreshCw, Hash, Tag, PlusCircle, Scale, Printer
+    ChevronDown, RefreshCw, Hash, Tag, PlusCircle, Scale, Printer, Clock
 } from "lucide-react";
 import {
     DndContext, closestCenter, KeyboardSensor, PointerSensor,
@@ -293,12 +293,13 @@ const PROCESS_STATUS_STYLES = {
 };
 
 function ProcessOrdersList({ orders, loading, onOpen }) {
-    const [statusTab, setStatusTab] = useState("all"); // 'all' | 'pending' | 'in_progress' | 'dispatched'
+    const [statusTab, setStatusTab] = useState("all"); // 'all' | 'pending' | 'in_progress' | 'ready_assembly' | 'dispatched'
 
     // Status Counts for Tab Badges
     const counts = useMemo(() => {
         let pending = 0;
         let inProgress = 0;
+        let readyAssembly = 0;
         let dispatched = 0;
 
         orders.forEach((o) => {
@@ -307,6 +308,8 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                 pending++;
             } else if (st === 'approved' || st === 'in progress') {
                 inProgress++;
+            } else if (st === 'ready for assembly') {
+                readyAssembly++;
             } else if (st === 'dispatched') {
                 dispatched++;
             }
@@ -316,6 +319,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
             all: orders.length,
             pending,
             inProgress,
+            readyAssembly,
             dispatched
         };
     }, [orders]);
@@ -326,6 +330,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
             const st = (order.status || '').toLowerCase();
             if (statusTab === 'pending') return st === 'pending';
             if (statusTab === 'in_progress') return st === 'approved' || st === 'in progress';
+            if (statusTab === 'ready_assembly') return st === 'ready for assembly';
             if (statusTab === 'dispatched') return st === 'dispatched';
             return true; // 'all'
         });
@@ -363,20 +368,20 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                 </button>
             </div>
 
-            {/* Feature A: Status Filter Tabs */}
-            <div className="no-print flex items-center gap-2 overflow-x-auto pb-1">
+            {/* Status Filter Tabs */}
+            <div className="no-print flex items-center gap-1.5 overflow-x-auto pb-1">
                 <button
                     type="button"
                     onClick={() => setStatusTab("all")}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                         statusTab === "all"
-                            ? "bg-slate-800 text-white shadow-sm"
-                            : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+                            ? "bg-slate-800 text-white shadow-2xs"
+                            : "bg-white text-slate-600 border border-slate-300 hover:bg-slate-50"
                     }`}
                 >
                     <span>All Orders</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] ${
-                        statusTab === "all" ? "bg-slate-700 text-white" : "bg-slate-100 text-slate-600"
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] ${
+                        statusTab === "all" ? "bg-slate-700 text-white" : "bg-slate-100 text-slate-700"
                     }`}>
                         {counts.all}
                     </span>
@@ -385,14 +390,15 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                 <button
                     type="button"
                     onClick={() => setStatusTab("pending")}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                         statusTab === "pending"
-                            ? "bg-orange-600 text-white shadow-sm"
-                            : "bg-white text-slate-600 border border-slate-200 hover:bg-orange-50 hover:text-orange-700"
+                            ? "bg-orange-600 text-white shadow-2xs"
+                            : "bg-white text-slate-600 border border-slate-300 hover:bg-orange-50 hover:text-orange-700"
                     }`}
                 >
-                    <span>⏳ Pending</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] ${
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Pending</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] ${
                         statusTab === "pending" ? "bg-orange-700 text-white" : "bg-orange-100 text-orange-700"
                     }`}>
                         {counts.pending}
@@ -402,14 +408,15 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                 <button
                     type="button"
                     onClick={() => setStatusTab("in_progress")}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                         statusTab === "in_progress"
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "bg-white text-slate-600 border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700"
+                            ? "bg-indigo-600 text-white shadow-2xs"
+                            : "bg-white text-slate-600 border border-slate-300 hover:bg-indigo-50 hover:text-indigo-700"
                     }`}
                 >
-                    <span>⚙️ In Progress</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] ${
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>In Progress</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] ${
                         statusTab === "in_progress" ? "bg-indigo-700 text-white" : "bg-indigo-100 text-indigo-700"
                     }`}>
                         {counts.inProgress}
@@ -418,15 +425,34 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
 
                 <button
                     type="button"
-                    onClick={() => setStatusTab("dispatched")}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                        statusTab === "dispatched"
-                            ? "bg-blue-600 text-white shadow-sm"
-                            : "bg-white text-slate-600 border border-slate-200 hover:bg-blue-50 hover:text-blue-700"
+                    onClick={() => setStatusTab("ready_assembly")}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                        statusTab === "ready_assembly"
+                            ? "bg-purple-600 text-white shadow-2xs"
+                            : "bg-white text-slate-600 border border-slate-300 hover:bg-purple-50 hover:text-purple-700"
                     }`}
                 >
-                    <span>🚚 Dispatched</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] ${
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Ready for Assembly</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] ${
+                        statusTab === "ready_assembly" ? "bg-purple-700 text-white" : "bg-purple-100 text-purple-700"
+                    }`}>
+                        {counts.readyAssembly}
+                    </span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => setStatusTab("dispatched")}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                        statusTab === "dispatched"
+                            ? "bg-blue-600 text-white shadow-2xs"
+                            : "bg-white text-slate-600 border border-slate-300 hover:bg-blue-50 hover:text-blue-700"
+                    }`}
+                >
+                    <Truck className="w-3.5 h-3.5" />
+                    <span>Dispatched</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] ${
                         statusTab === "dispatched" ? "bg-blue-700 text-white" : "bg-blue-100 text-blue-700"
                     }`}>
                         {counts.dispatched}
@@ -443,8 +469,9 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                     {/* Mobile & Tablet Cards View (xl:hidden) */}
                     <div className="block xl:hidden divide-y divide-slate-100">
                         {filteredOrders.map((order) => {
-                            const isUrgent = order.orderPriority === 'urgent';
-                            const isMixed = order.orderPriority === 'mixed';
+                            const isCompleted = ['dispatched', 'ready for assembly'].includes((order.status || '').toLowerCase());
+                            const isUrgent = !isCompleted && order.orderPriority === 'urgent';
+                            const isMixed = !isCompleted && order.orderPriority === 'mixed';
                             const urgentQty = (order.items || [])
                                 .filter((i) => i.priority === 'urgent')
                                 .reduce((a, i) => a + Number(i.qty || 0), 0);
@@ -465,7 +492,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                 >
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-1.5">
-                                            {isUrgent && <AlertTriangle className="w-3.5 h-3.5 text-red-500 animate-pulse" />}
+                                            {isUrgent && <AlertTriangle className="w-3.5 h-3.5 text-red-500" />}
                                             {isMixed && <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />}
                                             <span className="font-bold text-indigo-600 text-sm">{order.piNo}</span>
                                         </div>
@@ -490,8 +517,9 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                     <div className="flex items-center justify-between pt-2 border-t border-slate-50 text-xs">
                                         <div className="flex items-center gap-1.5 flex-wrap">
                                             {urgentQty > 0 && (
-                                                <span className="px-2 py-0.5 bg-red-50 border border-red-200/60 text-red-700 text-[10px] font-bold rounded-full">
-                                                    🔴 {urgentQty} Urgent
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-50 border border-red-200/80 text-red-700 text-[10px] font-bold rounded-full">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                                                    {urgentQty} Urgent
                                                 </span>
                                             )}
                                             {normalQty > 0 && (
@@ -534,8 +562,9 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-xs">
                                 {filteredOrders.map((order) => {
-                                    const isUrgent = order.orderPriority === 'urgent';
-                                    const isMixed = order.orderPriority === 'mixed';
+                                    const isCompleted = ['dispatched', 'ready for assembly'].includes((order.status || '').toLowerCase());
+                                    const isUrgent = !isCompleted && order.orderPriority === 'urgent';
+                                    const isMixed = !isCompleted && order.orderPriority === 'mixed';
                                     const urgentQty = (order.items || [])
                                         .filter((i) => i.priority === 'urgent')
                                         .reduce((a, i) => a + Number(i.qty || 0), 0);
@@ -555,7 +584,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                             }`}
                                         >
                                             <td className="py-3 px-3 text-center">
-                                                {isUrgent && <AlertTriangle className="w-4 h-4 text-red-500 animate-pulse inline" />}
+                                                {isUrgent && <AlertTriangle className="w-4 h-4 text-red-500 inline" />}
                                                 {isMixed && <AlertTriangle className="w-4 h-4 text-amber-500 inline" />}
                                             </td>
                                             <td className="py-3 px-3.5 font-bold text-indigo-600 whitespace-nowrap">{order.piNo}</td>
@@ -571,8 +600,9 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                             <td className="py-3 px-3 text-center whitespace-nowrap">
                                                 <div className="flex items-center justify-center gap-1.5 flex-wrap">
                                                     {urgentQty > 0 && (
-                                                        <span className="px-2 py-0.5 bg-red-50 border border-red-200/60 text-red-700 text-[11px] font-bold rounded-full">
-                                                            🔴 {urgentQty} Urgent
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-50 border border-red-200/80 text-red-700 text-[11px] font-bold rounded-full">
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                                                            {urgentQty} Urgent
                                                         </span>
                                                     )}
                                                     {normalQty > 0 && (

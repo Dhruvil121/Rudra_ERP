@@ -593,56 +593,56 @@ export default function PartyOrderSheet({
     };
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-3 w-full">
             {/* TOOLBAR & FILTERS */}
-            <div className="no-print bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-2xs space-y-3">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="no-print bg-white rounded-md border border-slate-300 p-2.5 sm:p-3 shadow-2xs space-y-2.5 w-full">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
                     {/* Search + Date Filters */}
-                    <div className="flex flex-wrap items-center gap-2 flex-1">
-                        <div className="relative flex-1 min-w-[200px] max-w-xs">
-                            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+                    <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+                        <div className="relative flex-1 min-w-[180px] sm:max-w-[230px]">
+                            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
                             <input
                                 type="text"
-                                placeholder="Search party code, (rudra), finish..."
+                                placeholder="Search party, code, finish..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
+                                className="w-full pl-8 pr-2.5 py-1 text-xs bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                             />
                         </div>
 
-                        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs">
+                        <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-2 py-0.5 text-xs shrink-0">
                             <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span className="text-[10px] font-bold text-slate-500 uppercase">From</span>
                             <input
                                 type="date"
                                 value={fromDate}
                                 onChange={(e) => setFromDate(e.target.value)}
-                                className="bg-transparent font-semibold text-slate-700 outline-none text-xs"
+                                className="bg-transparent font-semibold text-slate-700 outline-none text-[11px]"
                             />
-                            <span className="text-[10px] font-bold text-slate-500 uppercase ml-1">To</span>
+                            <span className="text-[10px] font-bold text-slate-500 uppercase ml-0.5">To</span>
                             <input
                                 type="date"
                                 value={toDate}
                                 onChange={(e) => setToDate(e.target.value)}
-                                className="bg-transparent font-semibold text-slate-700 outline-none text-xs"
+                                className="bg-transparent font-semibold text-slate-700 outline-none text-[11px]"
                             />
                             {(fromDate || toDate) && (
                                 <button
                                     type="button"
                                     onClick={clearDates}
                                     title="Show All Dates"
-                                    className="text-slate-400 hover:text-slate-700 ml-1"
+                                    className="text-slate-400 hover:text-slate-700 ml-0.5"
                                 >
                                     <RotateCcw className="w-3 h-3" />
                                 </button>
                             )}
                         </div>
 
-                        <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs">
+                        <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-md border border-slate-300 text-xs shrink-0">
                             <button
                                 type="button"
                                 onClick={() => setMatrixMode('order')}
-                                className={`px-2.5 py-1 rounded-md font-bold transition-colors cursor-pointer ${
+                                className={`px-2 py-1 rounded font-bold transition-colors cursor-pointer whitespace-nowrap ${
                                     matrixMode === 'order'
                                         ? 'bg-slate-900 text-white'
                                         : 'text-slate-600 hover:text-slate-900'
@@ -653,7 +653,7 @@ export default function PartyOrderSheet({
                             <button
                                 type="button"
                                 onClick={() => setMatrixMode('dispatch')}
-                                className={`px-2.5 py-1 rounded-md font-bold transition-colors cursor-pointer ${
+                                className={`px-2 py-1 rounded font-bold transition-colors cursor-pointer whitespace-nowrap ${
                                     matrixMode === 'dispatch'
                                         ? 'bg-emerald-700 text-white'
                                         : 'text-slate-600 hover:text-slate-900'
@@ -663,12 +663,12 @@ export default function PartyOrderSheet({
                             </button>
                         </div>
 
-                        <div className="flex items-center gap-1 text-xs">
+                        <div className="flex items-center gap-1 text-xs shrink-0">
                             <Filter className="w-3.5 h-3.5 text-slate-400" />
                             <select
                                 value={pendingFilter}
                                 onChange={(e) => setPendingFilter(e.target.value)}
-                                className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-semibold text-slate-700 outline-none cursor-pointer"
+                                className="px-2 py-1 bg-slate-50 border border-slate-300 rounded-md font-semibold text-slate-700 outline-none cursor-pointer"
                             >
                                 <option value="all">All Rows</option>
                                 <option value="pending">Pending &gt; 0</option>
@@ -678,11 +678,11 @@ export default function PartyOrderSheet({
                     </div>
 
                     {/* Sheet Actions */}
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                         <button
                             type="button"
                             onClick={() => window.print()}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer whitespace-nowrap"
                         >
                             <Printer className="w-3.5 h-3.5" /> Print Sheet
                         </button>
@@ -690,7 +690,7 @@ export default function PartyOrderSheet({
                             <button
                                 type="button"
                                 onClick={() => openQuickOrder()}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-2xs cursor-pointer whitespace-nowrap"
                             >
                                 <Plus className="w-3.5 h-3.5" /> Add Dated Order
                             </button>
@@ -766,21 +766,21 @@ export default function PartyOrderSheet({
             </div>
 
             {/* EXCEL MATRIX TABLE (Screen) */}
-            <div className="no-print bg-white rounded-xl border-2 border-slate-800 shadow-sm overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full border-collapse text-xs text-left">
+            <div className="no-print bg-white rounded-md border border-slate-400 shadow-2xs overflow-hidden w-full">
+                <div className="overflow-x-auto w-full">
+                    <table className="w-full border-collapse text-xs text-left" style={{ width: '100%' }}>
                         <thead>
-                            <tr className="bg-[#fff200] text-slate-950 font-black uppercase text-[11px] border-b-2 border-slate-800">
-                                <th className="sticky left-0 z-20 bg-[#fff200] px-3 py-2 border-r border-slate-500 min-w-[260px] sm:min-w-[320px]">
+                            <tr className="bg-amber-100 text-slate-900 font-black uppercase text-[11px] border-b-2 border-slate-400">
+                                <th className="sticky left-0 z-20 bg-amber-100 px-3 py-2 border-r border-slate-300 min-w-[240px]">
                                     PRODUCT NAME ({activePartyLabel})
                                 </th>
-                                <th className="px-3 py-2 border-r border-slate-500 text-right w-20">
+                                <th className="px-3 py-2 border-r border-slate-300 text-right w-20 whitespace-nowrap">
                                     ORDER
                                 </th>
-                                <th className="px-3 py-2 border-r border-slate-500 text-right w-24">
+                                <th className="px-3 py-2 border-r border-slate-300 text-right w-24 whitespace-nowrap">
                                     DISPATCH
                                 </th>
-                                <th className="px-3 py-2 border-r-2 border-slate-800 text-right w-24">
+                                <th className="px-3 py-2 border-r-2 border-slate-400 text-right w-24 whitespace-nowrap">
                                     PENDING
                                 </th>
                                 {dateColumns.length === 0 ? (
@@ -791,7 +791,7 @@ export default function PartyOrderSheet({
                                     dateColumns.map((d) => (
                                         <th
                                             key={d}
-                                            className="px-2.5 py-2 border-r border-slate-400 text-center min-w-[82px] whitespace-nowrap"
+                                            className="px-2.5 py-2 border-r border-slate-300 text-center min-w-[88px] whitespace-nowrap"
                                         >
                                             {formatSheetDate(d)}
                                         </th>
@@ -874,7 +874,7 @@ export default function PartyOrderSheet({
                                                     </div>
                                                 </td>
                                                 <td
-                                                    className={`px-3 py-1.5 border-r-2 border-slate-800 text-right font-black tabular-nums ${
+                                                    className={`px-3 py-1.5 border-r-2 border-slate-400 text-right font-black tabular-nums ${
                                                         row.pendingQty > 0
                                                             ? 'bg-amber-50/70 text-amber-800'
                                                             : 'text-emerald-700'
@@ -952,17 +952,17 @@ export default function PartyOrderSheet({
                         </tbody>
                         {visibleRows.length > 0 && (
                             <tfoot>
-                                <tr className="bg-slate-900 text-white font-black text-xs border-t-2 border-slate-900">
-                                    <td className="sticky left-0 z-10 bg-slate-900 px-3 py-2 border-r border-slate-700">
+                                <tr className="bg-slate-800 text-white font-black text-xs border-t-2 border-slate-400">
+                                    <td className="sticky left-0 z-10 bg-slate-800 px-3 py-2 border-r border-slate-600">
                                         TOTAL ({visibleRows.length} Products)
                                     </td>
-                                    <td className="px-3 py-2 border-r border-slate-700 text-right tabular-nums">
+                                    <td className="px-3 py-2 border-r border-slate-600 text-right tabular-nums">
                                         {grandTotals.orderQty}
                                     </td>
-                                    <td className="px-3 py-2 border-r border-slate-700 text-right text-emerald-300 tabular-nums">
+                                    <td className="px-3 py-2 border-r border-slate-600 text-right text-emerald-300 tabular-nums">
                                         {grandTotals.dispatchQty}
                                     </td>
-                                    <td className="px-3 py-2 border-r-2 border-slate-700 text-right text-amber-300 tabular-nums">
+                                    <td className="px-3 py-2 border-r-2 border-slate-600 text-right text-amber-300 tabular-nums">
                                         {grandTotals.pendingQty}
                                     </td>
                                     {dateColumns.length === 0 ? (
@@ -971,7 +971,7 @@ export default function PartyOrderSheet({
                                         dateColumns.map((d) => (
                                             <td
                                                 key={d}
-                                                className="px-2 py-2 border-r border-slate-800 text-right tabular-nums"
+                                                className="px-2 py-2 border-r border-slate-700 text-right tabular-nums"
                                             >
                                                 {grandTotals.byDate[d] || 0}
                                             </td>

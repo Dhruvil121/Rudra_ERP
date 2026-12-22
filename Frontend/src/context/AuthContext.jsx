@@ -64,7 +64,9 @@ export function AuthProvider({ children }) {
                 const savedToken = localStorage.getItem('rudra_token');
                 if (savedUser && savedToken) {
                     setUser(JSON.parse(savedUser));
-                    await refreshUser();
+                    if (window.location.pathname !== '/login') {
+                        await refreshUser();
+                    }
                 }
             } catch {
                 localStorage.removeItem('rudra_user');
@@ -78,7 +80,7 @@ export function AuthProvider({ children }) {
 
     useEffect(() => {
         const handleFocus = () => {
-            if (localStorage.getItem('rudra_token')) {
+            if (localStorage.getItem('rudra_token') && window.location.pathname !== '/login') {
                 refreshUser();
             }
         };

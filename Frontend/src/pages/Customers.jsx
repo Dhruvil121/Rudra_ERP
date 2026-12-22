@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Search, Plus, Edit2, Trash2, ArrowLeft, Building2, Check, X, Loader2, Printer } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, ArrowLeft, Building2, Check, X, Loader2, Printer, Tag, Phone, Mail, MapPin } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS } from '../context/AuthContext';
 import { useCustomerList, useCreateCustomer, useUpdateCustomer, useDeleteCustomer } from '../hooks/useCustomerData';
@@ -73,19 +73,22 @@ function CustomerList({ onNavigate }) {
                 </div>
             </div>
 
-            <div className="no-print flex justify-between items-center bg-white p-2.5 rounded-md shadow-2xs border border-slate-300 w-full">
-                <div className="flex items-center gap-4 flex-1 w-full">
-                    <div className="relative w-full sm:w-80">
+            <div className="no-print flex flex-wrap justify-between items-center gap-3 bg-white p-2.5 rounded-md shadow-2xs border border-slate-300 w-full">
+                <div className="flex items-center gap-3 flex-1 w-full">
+                    <div className="relative w-full sm:w-96 lg:max-w-md">
                         <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                         <input
                             type="text"
                             placeholder="Search Party Code, Firm, Brand, Mobile..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded focus:outline-none focus:border-slate-400"
+                            className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                         />
                     </div>
                 </div>
+                <span className="text-xs font-semibold text-slate-500 px-2">
+                    Showing <strong className="text-slate-800">{filteredCustomers.length}</strong> parties
+                </span>
             </div>
 
             {isLoading && (
@@ -127,13 +130,15 @@ function CustomerList({ onNavigate }) {
 
                                 <div className="space-y-1 pl-10 text-xs text-slate-500">
                                     {customer.brandName && (
-                                        <p className="font-medium text-slate-700 truncate">
-                                            🏷️ Brand: <span className="font-semibold text-slate-800">{customer.brandName}</span>
+                                        <p className="font-medium text-slate-700 truncate flex items-center gap-1.5">
+                                            <Tag className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                            <span>Brand: <span className="font-semibold text-slate-800">{customer.brandName}</span></span>
                                         </p>
                                     )}
                                     {customer.mobileNo && (
-                                        <p className="truncate text-slate-500">
-                                            📞 {customer.mobileNo}
+                                        <p className="truncate text-slate-500 flex items-center gap-1.5">
+                                            <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                            <span>{customer.mobileNo}</span>
                                         </p>
                                     )}
                                 </div>
@@ -280,10 +285,10 @@ function CustomerDetail({ customer, onNavigate }) {
                         <InfoRow label="Brand Name" value={customer.brandName} />
                         <InfoRow label="Default Box" value={customer.defaultBox} />
                         <InfoRow label="Personal Name" value={customer.personalName} />
-                        <InfoRow label="Mobile" value={customer.mobileNo} icon="📞" />
-                        <InfoRow label="Email" value={customer.email} icon="✉️" />
+                        <InfoRow label="Mobile" value={customer.mobileNo} icon={<Phone className="w-3.5 h-3.5 text-slate-400" />} />
+                        <InfoRow label="Email" value={customer.email} icon={<Mail className="w-3.5 h-3.5 text-slate-400" />} />
                         <InfoRow label="GST No." value={customer.gstNo} />
-                        <InfoRow label="Address" value={`${customer.address || ''}, ${customer.city || ''}, ${customer.state || ''}`} icon="📍" />
+                        <InfoRow label="Address" value={`${customer.address || ''}, ${customer.city || ''}, ${customer.state || ''}`} icon={<MapPin className="w-3.5 h-3.5 text-slate-400" />} />
                         <InfoRow label="Group" value={customer.group?.replace('_', ' ').toUpperCase()} />
                     </div>
                 </div>
