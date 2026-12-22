@@ -22,6 +22,7 @@ import {
     normalizeUnitType,
     toIsoDateStr
 } from '../../utils/orderFormat';
+import { collectClientItemSuggestions, findClientProductMapping } from '../../utils/bomParty';
 
 const inDateRange = (isoDate, fromDate, toDate) => {
     if (!fromDate && !toDate) return true;
@@ -217,40 +218,12 @@ export default function PartyOrderSheet({
     const [cellDetail, setCellDetail] = useState(null);
 
     const quickPartyItemSuggestions = useMemo(() => {
-        const cCode = (quickOrderModal.partyCode || '').trim().toUpperCase();
-        const cName = (quickOrderModal.customerName || '').trim().toLowerCase();
-        if (!cCode && !cName) return [];
-        const map = new Map();
-        (boms || []).forEach((b) => {
-            const matchCode = cCode && (b.partyCode || '').trim().toUpperCase() === cCode;
-            const matchName = cName && (b.partyName || '').trim().toLowerCase() === cName;
-            const ic = (b.partyItemCode || '').trim().toUpperCase();
-            if ((!matchCode && !matchName) || !ic || ic === cCode) return;
-            map.set(ic, {
-                code: ic,
-                rudraCode: (b.finishedItemCode || '').trim().toUpperCase(),
-                size: b.defaultSize || '',
-                finishing: b.defaultFinishing || ''
-            });
+        return collectClientItemSuggestions({
+            boms,
+            orders,
+            partyCode: quickOrderModal.partyCode,
+            partyName: quickOrderModal.customerName
         });
-        (orders || []).forEach((o) => {
-            const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
-            const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
-            if (!matchCode && !matchName) return;
-            (o.items || []).forEach((i) => {
-                const ic = (i.partyCode || '').trim().toUpperCase();
-                if (!ic || ic === cCode) return;
-                if (!map.has(ic)) {
-                    map.set(ic, {
-                        code: ic,
-                        rudraCode: (i.rudraCode || '').trim().toUpperCase(),
-                        size: i.size || '',
-                        finishing: i.finishing || ''
-                    });
-                }
-            });
-        });
-        return Array.from(map.values());
     }, [boms, orders, quickOrderModal.partyCode, quickOrderModal.customerName]);
 
     // Product suggestions from BOM + Inventory + Past Orders
@@ -505,57 +478,35 @@ export default function PartyOrderSheet({
     };
 
     const findPastPartyItemMapping = (clientCode, clientName, { rudraCode, itemPartyCode } = {}) => {
-        const cCode = (clientCode || '').trim().toUpperCase();
-        const cName = (clientName || '').trim().toLowerCase();
-        const rCode = (rudraCode || '').trim().toUpperCase();
-        const iCode = (itemPartyCode || '').trim().toUpperCase();
-        if (!cCode && !cName && !iCode) return null;
-        if (!rCode && !iCode) return null;
-        const bomMatch = (boms || []).find((b) => {
-            const matchClient =
-                (cCode && (b.partyCode || '').trim().toUpperCase() === cCode) ||
-                (cName && (b.partyName || '').trim().toLowerCase() === cName);
-            const bRudra = (b.finishedItemCode || '').trim().toUpperCase();
-            const bItemCode = (b.partyItemCode || '').trim().toUpperCase();
-            if (rCode) return matchClient && bRudra === rCode && bItemCode && bItemCode !== cCode;
-            return bItemCode === iCode && bItemCode !== cCode && (matchClient || (!b.partyCode && !b.partyName));
+        return findClientProductMapping({
+            boms,
+            orders,
+            partyCode: clientCode,
+            partyName: clientName,
+            rudraCode,
+            partyItemCode: itemPartyCode
         });
-        if (bomMatch) {
-            return {
-                partyCode: bomMatch.partyItemCode || '',
-                rudraCode: bomMatch.finishedItemCode || '',
-                size: bomMatch.defaultSize || '',
-                finishing: bomMatch.defaultFinishing || ''
-            };
-        }
-        for (const o of orders) {
-            const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
-            const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
-            if (!matchCode && !matchName) continue;
-            const found = (o.items || []).find((i) => {
-                const ic = (i.partyCode || '').trim().toUpperCase();
-                return rCode
-                    ? (i.rudraCode || '').trim().toUpperCase() === rCode && ic && ic !== cCode
-                    : ic === iCode && ic !== cCode;
-            });
-            if (found) return found;
-        }
-        return null;
     };
 
     const handleQuickCustomerPick = (firmName) => {
         const match = customers.find((c) => c.firmName?.toLowerCase() === firmName.toLowerCase());
         setQuickOrderModal((prev) => {
             const nextHeader = (match?.partyCode || prev.partyCode || '').trim().toUpperCase();
+            const currentItemParty = (prev.itemPartyCode || '').trim().toUpperCase();
+            const prevAutoMapped = prev.rudraCode && currentItemParty
+                ? findPastPartyItemMapping(prev.partyCode, prev.customerName, { rudraCode: prev.rudraCode })?.partyCode?.toUpperCase() || ''
+                : '';
             const past = prev.rudraCode
                 ? findPastPartyItemMapping(nextHeader, firmName, { rudraCode: prev.rudraCode })
                 : null;
+            const nextItemParty = !currentItemParty || (prevAutoMapped && currentItemParty === prevAutoMapped)
+                ? (past?.partyCode?.toUpperCase() || '')
+                : prev.itemPartyCode;
             return {
                 ...prev,
                 customerName: firmName,
                 partyCode: nextHeader,
-                // Never blindly copy header Party Code into itemPartyCode; only fill from client+product history
-                itemPartyCode: prev.itemPartyCode || past?.partyCode?.toUpperCase() || ''
+                itemPartyCode: nextItemParty
             };
         });
     };

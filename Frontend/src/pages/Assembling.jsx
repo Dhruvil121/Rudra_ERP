@@ -14,6 +14,7 @@ import { useInventory } from '../hooks/useInventoryData';
 import { useFeedback } from '../context/FeedbackContext';
 import { formatOrderProductName, normalizeUnitType } from '../utils/orderFormat';
 import { STANDARD_FITTING_KIT_PRESETS, STANDARD_PACKAGING_PRESETS } from '../utils/defaultKitPresets';
+import { getBomPartyMappings } from '../utils/bomParty';
 
 const DEFAULT_TRANSPORT_SUGGESTIONS = [
     'Speed Post',
@@ -834,15 +835,15 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
         );
     }, [allSubItems]);
 
-    // Find matching BOM recipe for the selected Rudra Code (+ Party preference if party-specific BOM exists)
+    // Find matching BOM recipe for the selected Rudra Code (+ Party preference if party-specific mapping exists)
     const matchedBOM = useMemo(() => {
         if (!formData.finishedItemCode) return null;
         const codeUpper = formData.finishedItemCode.trim().toUpperCase();
         const pCodeUpper = (formData.partyCode || '').trim().toUpperCase();
         const matches = boms.filter(b => b.finishedItemCode?.toUpperCase() === codeUpper);
         return (
-            matches.find(b => pCodeUpper && (b.partyCode || '').toUpperCase() === pCodeUpper) ||
-            matches.find(b => !b.partyCode && !b.partyItemCode) ||
+            matches.find(b => pCodeUpper && getBomPartyMappings(b).some(m => m.partyCode === pCodeUpper)) ||
+            matches.find(b => getBomPartyMappings(b).length === 0) ||
             matches[0] ||
             null
         );

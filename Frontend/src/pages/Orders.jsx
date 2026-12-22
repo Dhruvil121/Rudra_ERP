@@ -16,6 +16,7 @@ import { useCustomerList, useCreateCustomer } from '../hooks/useCustomerData';
 import { useFeedback } from '../context/FeedbackContext';
 import PartyOrderSheet from '../components/orders/PartyOrderSheet';
 import { generatePartyCode } from '../utils/partyCode';
+import { collectClientItemSuggestions, findClientProductMapping } from '../utils/bomParty';
 import {
     FINISH_SUGGESTIONS,
     OPTION_SUGGESTIONS,
@@ -1093,87 +1094,24 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
     }, [boms, inventory]);
 
     const partyItemSuggestions = useMemo(() => {
-        const cCode = (formData.partyCode || '').trim().toUpperCase();
-        const cName = (formData.name || '').trim().toLowerCase();
-        if (!cCode && !cName) return [];
-        const map = new Map();
-        // Priority 1: BOM recipes linked to this Party
-        (boms || []).forEach(b => {
-            const matchCode = cCode && (b.partyCode || '').trim().toUpperCase() === cCode;
-            const matchName = cName && (b.partyName || '').trim().toLowerCase() === cName;
-            const ic = (b.partyItemCode || '').trim().toUpperCase();
-            if ((!matchCode && !matchName) || !ic || ic === cCode) return;
-            map.set(ic, {
-                code: ic,
-                rudraCode: (b.finishedItemCode || '').trim().toUpperCase(),
-                size: b.defaultSize || '',
-                finishing: b.defaultFinishing || ''
-            });
+        return collectClientItemSuggestions({
+            boms,
+            orders,
+            partyCode: formData.partyCode,
+            partyName: formData.name
         });
-        // Priority 2: Past orders for this Party
-        (orders || []).forEach(o => {
-            const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
-            const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
-            if (!matchCode && !matchName) return;
-            (o.items || []).forEach(i => {
-                const ic = (i.partyCode || '').trim().toUpperCase();
-                if (!ic || ic === cCode) return;
-                if (!map.has(ic)) {
-                    map.set(ic, {
-                        code: ic,
-                        rudraCode: (i.rudraCode || '').trim().toUpperCase(),
-                        size: i.size || '',
-                        finishing: i.finishing || ''
-                    });
-                }
-            });
-        });
-        return Array.from(map.values());
     }, [boms, orders, formData.partyCode, formData.name]);
 
     // Lookup BOM + past item mapping for this client so Party Code (header) and Party Item Code (row) stay distinct yet smart-synced
     const findPastItemMapping = (clientCode, clientName, { rudraCode, itemPartyCode } = {}) => {
-        const cCode = (clientCode || '').trim().toUpperCase();
-        const cName = (clientName || '').trim().toLowerCase();
-        const rCode = (rudraCode || '').trim().toUpperCase();
-        const iCode = (itemPartyCode || '').trim().toUpperCase();
-        if (!cCode && !cName && !iCode) return null;
-        if (!rCode && !iCode) return null;
-
-        // 1. Check BOM master recipes linked to this Party / Party Item Code first
-        const bomMatch = (boms || []).find((b) => {
-            const matchClient =
-                (cCode && (b.partyCode || '').trim().toUpperCase() === cCode) ||
-                (cName && (b.partyName || '').trim().toLowerCase() === cName);
-            const bRudra = (b.finishedItemCode || '').trim().toUpperCase();
-            const bItemCode = (b.partyItemCode || '').trim().toUpperCase();
-            if (rCode) {
-                return matchClient && bRudra === rCode && bItemCode && bItemCode !== cCode;
-            }
-            return bItemCode === iCode && bItemCode !== cCode && (matchClient || (!b.partyCode && !b.partyName));
+        return findClientProductMapping({
+            boms,
+            orders,
+            partyCode: clientCode,
+            partyName: clientName,
+            rudraCode,
+            partyItemCode: itemPartyCode
         });
-        if (bomMatch) {
-            return {
-                partyCode: bomMatch.partyItemCode || '',
-                rudraCode: bomMatch.finishedItemCode || '',
-                size: bomMatch.defaultSize || '',
-                finishing: bomMatch.defaultFinishing || ''
-            };
-        }
-
-        // 2. Fallback to past Order history for this customer
-        for (const o of orders) {
-            const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
-            const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
-            if (!matchCode && !matchName) continue;
-            const found = (o.items || []).find((i) => {
-                const ic = (i.partyCode || '').trim().toUpperCase();
-                if (rCode) return (i.rudraCode || '').trim().toUpperCase() === rCode && ic && ic !== cCode;
-                return ic === iCode && ic !== cCode;
-            });
-            if (found) return found;
-        }
-        return null;
     };
 
     const handleSelectCustomer = (value, byField = 'partyCode') => {
@@ -1190,12 +1128,15 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             const nextName = match ? (match.firmName || prev.name) : (byField !== 'partyCode' ? value : prev.name);
 
             const syncedItems = (prev.items || []).map(item => {
-                // Only sync empty item code from this client's past product mapping; never blindly clone header Party Code
-                if (!(item.partyCode || '').trim() && item.rudraCode) {
+                if (!item.rudraCode) return item;
+                const currentItemParty = (item.partyCode || '').trim().toUpperCase();
+                const prevAutoMapped = currentItemParty
+                    ? findPastItemMapping(prev.partyCode, prev.name, { rudraCode: item.rudraCode })?.partyCode?.toUpperCase() || ''
+                    : '';
+                // Auto-sync when item code is blank OR matches the previous customer's auto-filled mapping
+                if (!currentItemParty || (prevAutoMapped && currentItemParty === prevAutoMapped)) {
                     const past = findPastItemMapping(nextCode, nextName, { rudraCode: item.rudraCode });
-                    if (past?.partyCode) {
-                        return { ...item, partyCode: past.partyCode.toUpperCase() };
-                    }
+                    return { ...item, partyCode: past?.partyCode ? past.partyCode.toUpperCase() : '' };
                 }
                 return item;
             });
@@ -2125,7 +2066,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                                 setIsQuickCodeManual(true);
                                                 setNewCustomer(p => ({ ...p, partyCode: e.target.value.toUpperCase() }));
                                             }}
-                                            placeholder="Auto: Firm initials + City + No."
+                                            placeholder="Auto: Firm - No. - City (e.g. RE-9-R)"
                                         />
                                     </div>
                                     {isQuickCodeManual && (
@@ -2149,7 +2090,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                     )}
                                 </div>
                                 <p className="text-[10px] text-slate-400 mt-1">
-                                    Auto: Firm words 1st letter + City 1st letter + next Party No.
+                                    Auto: Firm initials - Party No. - City 1st letter (e.g. RE-9-R).
                                 </p>
                             </div>
                             <FormInput

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "../../../lib/mongodb";
 import BOM from "../../models/BOM";
 import { checkPermission, ACTIONS } from "../../../lib/auth";
-import { sanitizeBomPayload } from "../../../lib/bomUtils";
+import { sanitizeBomPayload, extractBomPartyMappings } from "../../../lib/bomUtils";
 import {
     STANDARD_FITTING_KIT,
     STANDARD_PACKAGING,
@@ -39,7 +39,7 @@ export async function GET() {
         const { existingByName } = await ensureDefaultKitInventory();
         const boms = await BOM.find({}).sort({ createdAt: -1 });
 
-        // Auto-backfill any legacy BOMs that were saved with empty Fitting Kit or Packaging
+        // Auto-backfill legacy BOMs missing Fitting Kit, Packaging, or partyMappings array
         for (const bom of boms) {
             let changed = false;
             if (!Array.isArray(bom.components) || bom.components.length === 0) {
@@ -48,6 +48,15 @@ export async function GET() {
             }
             if (!Array.isArray(bom.packaging) || bom.packaging.length === 0) {
                 bom.packaging = buildBomPresetRows(STANDARD_PACKAGING, existingByName);
+                changed = true;
+            }
+            if ((!Array.isArray(bom.partyMappings) || bom.partyMappings.length === 0) && (bom.partyName || bom.partyCode || bom.partyItemCode)) {
+                bom.partyMappings = [{
+                    partyId: bom.partyId || "",
+                    partyName: bom.partyName || "",
+                    partyCode: bom.partyCode || "",
+                    partyItemCode: bom.partyItemCode || "",
+                }];
                 changed = true;
             }
             if (changed) await bom.save();
@@ -101,18 +110,28 @@ export async function POST(req) {
             });
         }
 
-        const existingBom = await BOM.findOne({
-            finishedItemCode: body.finishedItemCode,
-            partyCode: body.partyCode || "",
-            partyItemCode: body.partyItemCode || "",
+        const sameRudraBoms = await BOM.find({ finishedItemCode: body.finishedItemCode });
+        const incomingMappings = extractBomPartyMappings(body);
+        const existingBom = sameRudraBoms.find((b) => {
+            const bMappings = extractBomPartyMappings(b);
+            if (incomingMappings.length === 0) {
+                return bMappings.length === 0;
+            }
+            return incomingMappings.some((inc) =>
+                bMappings.some(
+                    (ex) =>
+                        (ex.partyCode || "") === (inc.partyCode || "") &&
+                        (ex.partyItemCode || "") === (inc.partyItemCode || "")
+                )
+            );
         });
 
         if (existingBom) {
             return NextResponse.json(
                 {
-                    error: body.partyCode || body.partyItemCode
-                        ? "A BOM for this Rudra Code & Party / Party Item Code already exists."
-                        : "A generic BOM for this Rudra Code already exists (select a Party to create a customer-specific recipe).",
+                    error: incomingMappings.length > 0
+                        ? "A BOM for this Rudra Code & Party / Party Item Code already exists — edit the existing BOM to add more parties."
+                        : "A generic BOM for this Rudra Code already exists — edit that BOM and click + Add Party to add party mappings.",
                 },
                 { status: 400 }
             );

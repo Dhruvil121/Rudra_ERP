@@ -36,7 +36,7 @@ export async function POST(req) {
         await dbConnect();
         const body = await req.json();
 
-        // Auto-generate Party Code if not provided (Firm word initials + City 1st letter + next number)
+        // Auto-generate Party Code if not provided: {FIRM_INITIALS}-{NUMBER}-{CITY_INITIAL} (e.g. RE-9-R)
         if (!body.partyCode || !body.partyCode.trim()) {
             const allCustomers = await Customer.find({}, { partyCode: 1 }).lean();
             const firmInitials = String(body.firmName || '')
@@ -49,24 +49,38 @@ export async function POST(req) {
                 .toUpperCase() || 'P';
             const cityClean = String(body.city || '').trim().replace(/[^a-zA-Z0-9]/g, '');
             const cityInitial = cityClean ? cityClean[0].toUpperCase() : '';
-            const prefix = `${firmInitials}${cityInitial}`;
 
             const existingCodes = new Set(
                 allCustomers.map((c) => String(c.partyCode || '').trim().toUpperCase()).filter(Boolean)
             );
             let maxAutoSeq = 0;
             for (const code of existingCodes) {
-                const match = code.match(/^[A-Z]+(\d+)$/);
-                if (match) {
-                    const num = parseInt(match[1], 10);
+                const middleMatch = code.match(/^[A-Z0-9]+-(\d+)-[A-Z0-9]+$/);
+                if (middleMatch) {
+                    const num = parseInt(middleMatch[1], 10);
+                    if (!Number.isNaN(num) && num > maxAutoSeq) maxAutoSeq = num;
+                    continue;
+                }
+                if (!/^(PC|VN)-/i.test(code)) {
+                    const tailMatch = code.match(/^[A-Z0-9]+-(\d+)$/);
+                    if (tailMatch) {
+                        const num = parseInt(tailMatch[1], 10);
+                        if (!Number.isNaN(num) && num > maxAutoSeq) maxAutoSeq = num;
+                        continue;
+                    }
+                }
+                const plainMatch = code.match(/^[A-Z]+(\d+)$/);
+                if (plainMatch) {
+                    const num = parseInt(plainMatch[1], 10);
                     if (!Number.isNaN(num) && num > maxAutoSeq) maxAutoSeq = num;
                 }
             }
+            const formatCode = (n) => (cityInitial ? `${firmInitials}-${n}-${cityInitial}` : `${firmInitials}-${n}`);
             let seq = Math.max(allCustomers.length + 1, maxAutoSeq + 1);
-            while (existingCodes.has(`${prefix}${seq}`)) {
+            while (existingCodes.has(formatCode(seq))) {
                 seq += 1;
             }
-            body.partyCode = `${prefix}${seq}`;
+            body.partyCode = formatCode(seq);
         } else {
             body.partyCode = body.partyCode.trim().toUpperCase();
         }

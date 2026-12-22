@@ -3,6 +3,7 @@ import dbConnect from "../../../../lib/mongodb";
 import BOM from "../../../models/BOM";
 import InventoryGroup from "../../../models/Inventory";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
+import { pickMatchingBom } from "../../../../lib/bomUtils";
 import {
     STANDARD_FITTING_KIT,
     STANDARD_PACKAGING,
@@ -33,14 +34,7 @@ export async function POST(req) {
             finishedItemCode: { $regex: new RegExp(`^${finishedItemCode.trim()}$`, 'i') },
             isActive: true
         });
-        const pCodeUpper = String(partyCode || '').trim().toUpperCase();
-        const pItemUpper = String(partyItemCode || '').trim().toUpperCase();
-        const bom =
-            matchingBoms.find((b) => pItemUpper && (b.partyItemCode || '').toUpperCase() === pItemUpper && (!pCodeUpper || (b.partyCode || '').toUpperCase() === pCodeUpper)) ||
-            matchingBoms.find((b) => pCodeUpper && (b.partyCode || '').toUpperCase() === pCodeUpper) ||
-            matchingBoms.find((b) => !b.partyCode && !b.partyItemCode) ||
-            matchingBoms[0] ||
-            null;
+        const bom = pickMatchingBom(matchingBoms, partyCode, partyItemCode);
 
         const activeBom = bom || {
             inHouseParts: [],

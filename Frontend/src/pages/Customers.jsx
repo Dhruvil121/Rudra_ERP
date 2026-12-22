@@ -502,7 +502,7 @@ function CustomerForm({ customer, onNavigate }) {
                                         name="partyCode"
                                         value={resolvedPartyCode}
                                         onChange={handleChange}
-                                        placeholder="Auto: Firm initials + City + No."
+                                        placeholder="Auto: Firm - No. - City (e.g. RE-9-R)"
                                         className="w-full px-3 py-1.5 text-sm font-bold uppercase border border-slate-200 rounded-sm focus:outline-none focus:border-indigo-500 bg-slate-50/40"
                                     />
                                     {!isEditing && isManualPartyCode && (
@@ -520,7 +520,7 @@ function CustomerForm({ customer, onNavigate }) {
                                     <p className="text-[11px] text-slate-400 font-medium">
                                         {isManualPartyCode
                                             ? 'Manual override active — click Auto to sync from Firm Name + City.'
-                                            : 'Auto-generated from each word 1st letter in Firm Name + City 1st letter + next Party No.'}
+                                            : 'Auto-generated as Firm initials - Party No. - City 1st letter (e.g. RE-9-R).'}
                                     </p>
                                 )}
                             </div>

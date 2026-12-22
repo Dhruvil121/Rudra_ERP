@@ -35,12 +35,21 @@ const PackagingItemSchema = new mongoose.Schema({
     remarks: { type: String }
 });
 
+// Party-Specific Mapping Entry (one BOM can map to multiple parties & their own item codes)
+const PartyMappingSchema = new mongoose.Schema({
+    partyId: { type: String, default: '' },
+    partyName: { type: String, default: '' },
+    partyCode: { type: String, uppercase: true, trim: true, default: '' },
+    partyItemCode: { type: String, uppercase: true, trim: true, default: '' }
+});
+
 const BOMSchema = new mongoose.Schema({
     finishedItemCode: { type: String, required: true, uppercase: true, trim: true, index: true },
     partyId: { type: String, default: '' },
     partyName: { type: String, default: '' },
     partyCode: { type: String, uppercase: true, trim: true, default: '' },
     partyItemCode: { type: String, uppercase: true, trim: true, default: '' },
+    partyMappings: [PartyMappingSchema],
     productName: { type: String },
     defaultSize: { type: String },
     defaultFinishing: { type: String },
@@ -52,7 +61,10 @@ const BOMSchema = new mongoose.Schema({
     packaging: [PackagingItemSchema] // Packaging Requirements
 }, { timestamps: true });
 
-if (mongoose.models.BOM && !mongoose.models.BOM.schema.path('partyItemCode')) {
+if (
+    mongoose.models.BOM &&
+    (!mongoose.models.BOM.schema.path('partyItemCode') || !mongoose.models.BOM.schema.path('partyMappings'))
+) {
     delete mongoose.models.BOM;
 }
 
