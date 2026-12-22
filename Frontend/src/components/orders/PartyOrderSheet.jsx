@@ -16,6 +16,7 @@ import {
     OPTION_SUGGESTIONS,
     UNIT_OPTIONS,
     formatOrderProductName,
+    formatOrderQty,
     formatSheetDate,
     normalizeUnitShort,
     normalizeUnitType,
@@ -196,6 +197,8 @@ export default function PartyOrderSheet({
         size: '',
         finishing: '',
         qty: '',
+        leftQty: '',
+        rightQty: '',
         priority: 'normal'
     });
     const [savingQuickOrder, setSavingQuickOrder] = useState(false);
@@ -263,12 +266,14 @@ export default function PartyOrderSheet({
             const partyStat = partyStatsMap.get(partyKey);
 
             (order.items || []).forEach((item, idx) => {
-                const itemPartyCode = String(item.partyCode || order.partyCode || '').trim().toUpperCase();
+                const itemPartyCode = String(item.partyCode || '').trim().toUpperCase();
                 const rudraCode = String(item.rudraCode || '').trim().toUpperCase();
                 const unitType = normalizeUnitType(item.unitType);
                 const size = String(item.size || '').trim().toUpperCase();
                 const finishing = String(item.finishing || '').trim().toUpperCase();
-                const qty = Number(item.qty || 0);
+                const left = Number(item.leftQty || 0);
+                const right = Number(item.rightQty || 0);
+                const qty = unitType === 'Pieces' && (left > 0 || right > 0) ? left + right : Number(item.qty || 0);
 
                 const key = [partyKey, itemPartyCode, rudraCode, unitType, size, finishing].join('||');
                 const groupKey = [partyKey, itemPartyCode, rudraCode].join('||');
@@ -279,17 +284,21 @@ export default function PartyOrderSheet({
                         groupKey,
                         partyKey,
                         customerName,
-                        headerPartyCode: order.partyCode || itemPartyCode,
+                        headerPartyCode: order.partyCode || '',
                         itemPartyCode,
                         rudraCode,
                         unitType,
                         unitShort: normalizeUnitShort(unitType),
                         size,
                         finishing,
-                        displayName: formatOrderProductName(
-                            { ...item, partyCode: itemPartyCode, rudraCode, unitType, size, finishing },
-                            order.partyCode
-                        ),
+                        displayName: formatOrderProductName({
+                            ...item,
+                            partyCode: itemPartyCode,
+                            rudraCode,
+                            unitType,
+                            size,
+                            finishing
+                        }),
                         orderEntries: [],
                         dispatchEntries: [],
                         orderItemRefs: []
@@ -301,6 +310,8 @@ export default function PartyOrderSheet({
                     entry.orderEntries.push({
                         date: orderDate,
                         qty,
+                        leftQty: left,
+                        rightQty: right,
                         orderId: order._id,
                         itemId: String(item._id || item.id || idx),
                         piNo: order.piNo,
@@ -373,6 +384,8 @@ export default function PartyOrderSheet({
             }
 
             const orderQty = filteredOrderEntries.reduce((s, e) => s + Number(e.qty || 0), 0);
+            const leftQtySum = filteredOrderEntries.reduce((s, e) => s + Number(e.leftQty || 0), 0);
+            const rightQtySum = filteredOrderEntries.reduce((s, e) => s + Number(e.rightQty || 0), 0);
             const dispatchQty = filteredDispatchEntries.reduce((s, e) => s + Number(e.qty || 0), 0);
             const pendingQty = Math.max(0, orderQty - dispatchQty);
 
@@ -385,16 +398,20 @@ export default function PartyOrderSheet({
                 if (!e.date) return;
                 dateSet.add(e.date);
                 if (!activeCellMap.has(e.date)) {
-                    activeCellMap.set(e.date, { qty: 0, entries: [] });
+                    activeCellMap.set(e.date, { qty: 0, leftQty: 0, rightQty: 0, entries: [] });
                 }
                 const cell = activeCellMap.get(e.date);
                 cell.qty += Number(e.qty || 0);
+                cell.leftQty += Number(e.leftQty || 0);
+                cell.rightQty += Number(e.rightQty || 0);
                 cell.entries.push(e);
             });
 
             computed.push({
                 ...row,
                 orderQty,
+                leftQtySum,
+                rightQtySum,
                 dispatchQty,
                 pendingQty,
                 activeCellMap,
@@ -438,12 +455,14 @@ export default function PartyOrderSheet({
             customerName: prefill.customerName || activeTab?.label || '',
             partyCode: prefill.headerPartyCode || custMatch?.partyCode || activeTab?.partyCode || '',
             date: prefill.date || toIsoDateStr(new Date()),
-            itemPartyCode: prefill.itemPartyCode || custMatch?.partyCode || activeTab?.partyCode || '',
+            itemPartyCode: prefill.itemPartyCode || '',
             rudraCode: prefill.rudraCode || '',
             unitType: prefill.unitType || 'Set',
             size: prefill.size || '',
             finishing: prefill.finishing || '',
             qty: prefill.qty || '',
+            leftQty: prefill.leftQty || '',
+            rightQty: prefill.rightQty || '',
             priority: 'normal'
         });
     };
@@ -472,11 +491,7 @@ export default function PartyOrderSheet({
     const handleQuickCustomerPick = (firmName) => {
         const match = customers.find((c) => c.firmName?.toLowerCase() === firmName.toLowerCase());
         setQuickOrderModal((prev) => {
-            const prevHeader = (prev.partyCode || '').trim().toUpperCase();
             const nextHeader = (match?.partyCode || prev.partyCode || '').trim().toUpperCase();
-            const curItemParty = (prev.itemPartyCode || '').trim().toUpperCase();
-            // Default-sync only if blank or still matching previous header Party Code
-            const shouldSync = !curItemParty || curItemParty === prevHeader;
             const past = prev.rudraCode
                 ? findPastPartyItemMapping(nextHeader, firmName, { rudraCode: prev.rudraCode })
                 : null;
@@ -484,9 +499,8 @@ export default function PartyOrderSheet({
                 ...prev,
                 customerName: firmName,
                 partyCode: nextHeader,
-                itemPartyCode: shouldSync
-                    ? (past?.partyCode ? past.partyCode.toUpperCase() : nextHeader)
-                    : curItemParty
+                // Never blindly copy header Party Code into itemPartyCode; only fill from client+product history
+                itemPartyCode: prev.itemPartyCode || past?.partyCode?.toUpperCase() || ''
             };
         });
     };
@@ -496,15 +510,11 @@ export default function PartyOrderSheet({
         const spec = rudraSuggestions.find((p) => p.code === upper);
         setQuickOrderModal((prev) => {
             const headerCode = (prev.partyCode || '').trim().toUpperCase();
-            const curItem = (prev.itemPartyCode || '').trim().toUpperCase();
             const past = findPastPartyItemMapping(headerCode, prev.customerName, { rudraCode: upper });
-            const shouldSync = !curItem || curItem === headerCode;
             return {
                 ...prev,
                 rudraCode: upper,
-                itemPartyCode: shouldSync
-                    ? (past?.partyCode ? past.partyCode.toUpperCase() : curItem || headerCode)
-                    : curItem,
+                itemPartyCode: prev.itemPartyCode || past?.partyCode?.toUpperCase() || '',
                 size: prev.size || past?.size || spec?.size || '',
                 finishing: prev.finishing || past?.finishing || spec?.finishing || ''
             };
@@ -513,7 +523,13 @@ export default function PartyOrderSheet({
 
     const handleSaveQuickOrder = async (e) => {
         e.preventDefault();
-        if (!quickOrderModal.customerName.trim() || !quickOrderModal.rudraCode.trim() || Number(quickOrderModal.qty) <= 0) {
+        const isPieces = normalizeUnitType(quickOrderModal.unitType) === 'Pieces';
+        const leftVal = Math.max(0, Number(quickOrderModal.leftQty || 0));
+        const rightVal = Math.max(0, Number(quickOrderModal.rightQty || 0));
+        const totalQty = isPieces && (leftVal > 0 || rightVal > 0)
+            ? leftVal + rightVal
+            : Number(quickOrderModal.qty || 0);
+        if (!quickOrderModal.customerName.trim() || !quickOrderModal.rudraCode.trim() || totalQty <= 0) {
             return;
         }
         setSavingQuickOrder(true);
@@ -522,7 +538,7 @@ export default function PartyOrderSheet({
                 (c) => c.firmName?.toLowerCase() === quickOrderModal.customerName.trim().toLowerCase()
             );
             const targetDate = quickOrderModal.date || toIsoDateStr(new Date());
-            const cleanItemParty = (quickOrderModal.itemPartyCode || quickOrderModal.partyCode || '').trim().toUpperCase();
+            const cleanItemParty = (quickOrderModal.itemPartyCode || '').trim().toUpperCase();
             const cleanRudra = quickOrderModal.rudraCode.trim().toUpperCase();
             const newItem = {
                 partyCode: cleanItemParty,
@@ -530,7 +546,9 @@ export default function PartyOrderSheet({
                 unitType: normalizeUnitType(quickOrderModal.unitType),
                 size: quickOrderModal.size.trim(),
                 finishing: quickOrderModal.finishing.trim().toUpperCase(),
-                qty: String(Number(quickOrderModal.qty)),
+                qty: String(totalQty),
+                leftQty: isPieces ? leftVal : 0,
+                rightQty: isPieces ? rightVal : 0,
                 priority: quickOrderModal.priority || 'normal'
             };
 
@@ -550,7 +568,7 @@ export default function PartyOrderSheet({
             } else {
                 await onSaveOrder({
                     name: quickOrderModal.customerName.trim(),
-                    partyCode: (quickOrderModal.partyCode || cleanItemParty || cust?.partyCode || '').trim().toUpperCase(),
+                    partyCode: (quickOrderModal.partyCode || cust?.partyCode || '').trim().toUpperCase(),
                     date: targetDate,
                     brandName: cust?.brandName || '',
                     box: cust?.defaultBox || '',
@@ -869,11 +887,18 @@ export default function PartyOrderSheet({
                                                     <div className="flex items-center justify-between gap-2">
                                                         <div className="min-w-0">
                                                             <div className="truncate">{row.displayName}</div>
-                                                            {selectedPartyKey === 'ALL' && (
-                                                                <span className="text-[10px] font-semibold text-indigo-600">
-                                                                    {row.customerName}
-                                                                </span>
-                                                            )}
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                {selectedPartyKey === 'ALL' && (
+                                                                    <span className="text-[10px] font-semibold text-indigo-600">
+                                                                        {row.customerName}
+                                                                    </span>
+                                                                )}
+                                                                {row.unitType === 'Pieces' && (row.leftQtySum > 0 || row.rightQtySum > 0) && (
+                                                                    <span className="text-[10px] font-bold text-teal-700">
+                                                                        L:{row.leftQtySum} / R:{row.rightQtySum}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                         {canAdd && (
                                                             <button
@@ -1153,8 +1178,8 @@ export default function PartyOrderSheet({
                                 </div>
                             </div>
 
-                            {/* Format Flow: 1. Party Item Code -> 2. (Rudra Code) -> 3. Pieces / Set -> 4. Finish */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            {/* Format Flow: 1. Party Item Code -> 2. Company (Rudra) -> 3. Size -> 4. Finish -> 5. Pieces/Set -> Qty (L/R if Pieces) */}
+                            <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="font-bold text-slate-600 block mb-1">
                                         1. Party Item Code
@@ -1177,18 +1202,16 @@ export default function PartyOrderSheet({
                                                 };
                                             });
                                         }}
-                                        placeholder={quickOrderModal.partyCode || 'e.g. 178332'}
+                                        placeholder="e.g. 178332 (separate from client code)"
                                         className="w-full px-3 py-1.5 border border-slate-300 rounded-md font-bold uppercase outline-none focus:border-blue-500"
                                     />
-                                    {quickOrderModal.partyCode && (
-                                        <span className="block text-[10px] text-slate-500 mt-0.5">
-                                            Header Party Code: <strong>{quickOrderModal.partyCode}</strong>
-                                        </span>
-                                    )}
+                                    <span className="block text-[10px] text-slate-500 mt-0.5">
+                                        Client Party Code: <strong>{quickOrderModal.partyCode || '-'}</strong>
+                                    </span>
                                 </div>
                                 <div>
                                     <label className="font-bold text-slate-600 block mb-1">
-                                        2. (Company / Rudra Code) *
+                                        2. Company (Rudra Code) *
                                     </label>
                                     <input
                                         list="pos-rudra-codes"
@@ -1207,30 +1230,12 @@ export default function PartyOrderSheet({
                                         ))}
                                     </datalist>
                                 </div>
-                                <div>
-                                    <label className="font-bold text-slate-600 block mb-1">
-                                        3. Pieces / Set *
-                                    </label>
-                                    <select
-                                        value={quickOrderModal.unitType}
-                                        onChange={(e) =>
-                                            setQuickOrderModal((p) => ({ ...p, unitType: e.target.value }))
-                                        }
-                                        className="w-full px-3 py-1.5 border border-slate-300 rounded-md font-bold text-slate-800 outline-none focus:border-blue-500"
-                                    >
-                                        {UNIT_OPTIONS.map((u) => (
-                                            <option key={u.value} value={u.value}>
-                                                {u.label} ({u.short})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
                                     <label className="font-bold text-slate-600 block mb-1">
-                                        Variant / Size
+                                        3. Size / Option
                                     </label>
                                     <input
                                         list="pos-variants"
@@ -1270,7 +1275,84 @@ export default function PartyOrderSheet({
                                 </div>
                                 <div>
                                     <label className="font-bold text-slate-600 block mb-1">
-                                        Qty ({normalizeUnitShort(quickOrderModal.unitType)}) *
+                                        5. Pieces / Set *
+                                    </label>
+                                    <select
+                                        value={quickOrderModal.unitType}
+                                        onChange={(e) =>
+                                            setQuickOrderModal((p) => {
+                                                const nextUnit = e.target.value;
+                                                if (nextUnit === 'Set') {
+                                                    const sum = (Number(p.leftQty || 0) + Number(p.rightQty || 0)) || Number(p.qty || 0);
+                                                    return { ...p, unitType: nextUnit, qty: sum ? String(sum) : p.qty, leftQty: '', rightQty: '' };
+                                                }
+                                                return { ...p, unitType: nextUnit };
+                                            })
+                                        }
+                                        className="w-full px-3 py-1.5 border border-slate-300 rounded-md font-bold text-slate-800 outline-none focus:border-blue-500"
+                                    >
+                                        {UNIT_OPTIONS.map((u) => (
+                                            <option key={u.value} value={u.value}>
+                                                {u.label} ({u.short})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            {normalizeUnitType(quickOrderModal.unitType) === 'Pieces' ? (
+                                <div className="grid grid-cols-3 gap-3 p-2.5 bg-teal-50/70 border border-teal-200 rounded-lg items-end">
+                                    <div>
+                                        <label className="font-bold text-slate-700 block mb-1">
+                                            Left Qty (L) *
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={quickOrderModal.leftQty}
+                                            onChange={(e) => {
+                                                const leftVal = e.target.value;
+                                                setQuickOrderModal((p) => ({
+                                                    ...p,
+                                                    leftQty: leftVal,
+                                                    qty: String((Number(leftVal) || 0) + (Number(p.rightQty) || 0))
+                                                }));
+                                            }}
+                                            placeholder="0"
+                                            className="w-full px-3 py-1.5 border border-teal-300 rounded-md font-black text-slate-900 bg-white outline-none focus:border-teal-600"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="font-bold text-slate-700 block mb-1">
+                                            Right Qty (R) *
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={quickOrderModal.rightQty}
+                                            onChange={(e) => {
+                                                const rightVal = e.target.value;
+                                                setQuickOrderModal((p) => ({
+                                                    ...p,
+                                                    rightQty: rightVal,
+                                                    qty: String((Number(p.leftQty) || 0) + (Number(rightVal) || 0))
+                                                }));
+                                            }}
+                                            placeholder="0"
+                                            className="w-full px-3 py-1.5 border border-teal-300 rounded-md font-black text-slate-900 bg-white outline-none focus:border-teal-600"
+                                        />
+                                    </div>
+                                    <div className="bg-white px-3 py-1.5 border border-teal-300 rounded-md text-center">
+                                        <div className="text-[10px] font-bold text-slate-500 uppercase">Total PCS</div>
+                                        <div className="text-sm font-black text-[#0f2942] tabular-nums">
+                                            {(Number(quickOrderModal.leftQty || 0) + Number(quickOrderModal.rightQty || 0)) || Number(quickOrderModal.qty || 0)}
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div>
+                                    <label className="font-bold text-slate-600 block mb-1">
+                                        6. Qty ({normalizeUnitShort(quickOrderModal.unitType)}) *
                                     </label>
                                     <input
                                         type="number"
@@ -1284,7 +1366,7 @@ export default function PartyOrderSheet({
                                         className="w-full px-3 py-1.5 border border-slate-300 rounded-md font-black text-slate-900 outline-none focus:border-blue-500"
                                     />
                                 </div>
-                            </div>
+                            )}
 
                             <div className="p-2.5 bg-yellow-50 border border-yellow-300 rounded-lg text-[11px] font-bold text-slate-800">
                                 Preview:{' '}
@@ -1296,7 +1378,8 @@ export default function PartyOrderSheet({
                                         size: quickOrderModal.size,
                                         finishing: quickOrderModal.finishing
                                     })}
-                                </span>
+                                </span>{' '}
+                                <span className="text-slate-600">({formatOrderQty(quickOrderModal)})</span>
                             </div>
 
                             <div className="flex justify-end gap-2 pt-2">
@@ -1470,6 +1553,9 @@ export default function PartyOrderSheet({
                                         </div>
                                         <div className="text-[11px] text-slate-500">
                                             Qty: <strong>{entry.qty}</strong> {cellDetail.row.unitShort}
+                                            {(Number(entry.leftQty || 0) > 0 || Number(entry.rightQty || 0) > 0) && (
+                                                <span className="ml-1 font-bold text-teal-700">(L:{entry.leftQty || 0} / R:{entry.rightQty || 0})</span>
+                                            )}
                                             {entry.city ? ` • ${entry.city}` : ''}
                                             {entry.transport ? ` • ${entry.transport}` : ''}
                                         </div>

@@ -51,8 +51,21 @@ export async function PUT(req, { params }) {
         const { id } = await params;
         const body = await req.json();
 
-        // Auto-compute order-level priority from item priorities on update
+        // Auto-compute order-level priority & normalize Pieces L/R quantities on update
         if (body.items) {
+            body.items = body.items.map((item) => {
+                if (item.unitType === 'Pieces') {
+                    const l = Math.max(0, Number(item.leftQty || 0));
+                    const r = Math.max(0, Number(item.rightQty || 0));
+                    return {
+                        ...item,
+                        leftQty: l,
+                        rightQty: r,
+                        qty: (l > 0 || r > 0) ? String(l + r) : String(Number(item.qty || 0))
+                    };
+                }
+                return { ...item, leftQty: 0, rightQty: 0 };
+            });
             body.orderPriority = computeOrderPriority(body.items);
         }
 

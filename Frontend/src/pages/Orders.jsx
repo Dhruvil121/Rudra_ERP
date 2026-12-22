@@ -20,6 +20,7 @@ import {
     OPTION_SUGGESTIONS,
     UNIT_OPTIONS,
     formatOrderProductName,
+    formatOrderQty,
     normalizeUnitShort,
     normalizeUnitType
 } from '../utils/orderFormat';
@@ -359,7 +360,7 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
 
                                 <div className="text-xs text-slate-600 font-medium truncate">
                                     Products: <span className="text-blue-600 font-semibold">
-                                        {(order.items || []).map(i => formatOrderProductName(i, order.partyCode)).filter(Boolean).join(', ') || '-'}
+                                        {(order.items || []).map(i => formatOrderProductName(i)).filter(Boolean).join(', ') || '-'}
                                     </span>
                                 </div>
 
@@ -433,7 +434,7 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                                     <td className="py-3 px-3.5 font-semibold text-slate-800">{order.name}</td>
                                     <td className="py-3 px-3.5 text-slate-600 font-medium">
                                         {(order.items || [])
-                                            .map(i => formatOrderProductName(i, order.partyCode))
+                                            .map(i => formatOrderProductName(i))
                                             .filter(Boolean)
                                             .join(', ') || '-'}
                                     </td>
@@ -512,7 +513,7 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                                 <td className="p-2 border border-slate-300">{o.name}{o.partyCode ? ` (${o.partyCode})` : ''}</td>
                                 <td className="p-2 border border-slate-300">{o.city || '-'}</td>
                                 <td className="p-2 border border-slate-300">
-                                    {(o.items || []).map(i => formatOrderProductName(i, o.partyCode)).filter(Boolean).join(', ') || '-'}
+                                    {(o.items || []).map(i => formatOrderProductName(i)).filter(Boolean).join(', ') || '-'}
                                 </td>
                                 <td className="p-2 border border-slate-300 text-right font-bold">
                                     {(o.items || []).reduce((s, i) => s + Number(i.qty || 0), 0)}
@@ -714,12 +715,12 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
                             <tr className="bg-white border-b border-slate-200 text-xs font-semibold text-slate-500">
                                 <th className="p-3 w-12 text-center">#</th>
                                 <th className="p-3 w-24">Priority</th>
-                                <th className="p-3">Party Item Code</th>
-                                <th className="p-3">(Company / Rudra Code)</th>
-                                <th className="p-3">Pieces / Set</th>
-                                <th className="p-3">Variant / Size</th>
-                                <th className="p-3">Finish</th>
-                                <th className="p-3 text-right">Qty</th>
+                                <th className="p-3">1. Party Item Code</th>
+                                <th className="p-3">2. Company (Rudra)</th>
+                                <th className="p-3">3. Size</th>
+                                <th className="p-3">4. Finish</th>
+                                <th className="p-3">5. Pieces / Set</th>
+                                <th className="p-3 text-right">6. Qty</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -733,13 +734,13 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
                                             <span className="px-2 py-0.5 bg-slate-100 text-slate-500 text-[10px] font-semibold rounded-full uppercase">Normal</span>
                                         )}
                                     </td>
-                                    <td className="p-3 text-sm font-bold text-slate-800">{item.partyCode || order.partyCode || '-'}</td>
+                                    <td className="p-3 text-sm font-bold text-slate-800">{item.partyCode || '-'}</td>
                                     <td className="p-3 text-sm font-bold text-indigo-600">({item.rudraCode})</td>
-                                    <td className="p-3 text-xs font-bold text-slate-700">{normalizeUnitType(item.unitType)}</td>
                                     <td className="p-3 text-sm font-bold text-blue-700">{item.size || '-'}</td>
                                     <td className="p-3 text-sm font-semibold text-slate-700">{item.finishing || '-'}</td>
-                                    <td className="p-3 text-sm font-bold text-slate-800 text-right">
-                                        {item.qty} {normalizeUnitShort(item.unitType)}
+                                    <td className="p-3 text-xs font-bold text-slate-700">{normalizeUnitType(item.unitType)}</td>
+                                    <td className="p-3 text-sm font-bold text-slate-800 text-right whitespace-nowrap">
+                                        {formatOrderQty(item)}
                                     </td>
                                 </tr>
                             ))}
@@ -956,7 +957,7 @@ const InfoRow = ({ label, value }) => (
 // ==========================================
 // 3. FORM VIEW (With 1-Click Urgent Split & + Size Variant Duplicator)
 // ==========================================
-const INITIAL_ITEM = { id: '', partyCode: '', rudraCode: '', unitType: 'Set', finishing: '', size: '', qty: '', priority: 'normal' };
+const INITIAL_ITEM = { id: '', partyCode: '', rudraCode: '', unitType: 'Set', finishing: '', size: '', qty: '', leftQty: '', rightQty: '', priority: 'normal' };
 const generateRowId = () => Math.random().toString(36).substring(2, 10);
 
 function OrderForm({ order, orders = [], onNavigate, onSave }) {
@@ -1095,25 +1096,20 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
         );
 
         setFormData(prev => {
-            const prevCode = (prev.partyCode || '').trim().toUpperCase();
             const nextCode = match
                 ? (match.partyCode || prev.partyCode || '').trim().toUpperCase()
                 : (byField === 'partyCode' ? value.toUpperCase() : prev.partyCode || '');
             const nextName = match ? (match.firmName || prev.name) : (byField !== 'partyCode' ? value : prev.name);
 
             const syncedItems = (prev.items || []).map(item => {
-                const curItemCode = (item.partyCode || '').trim().toUpperCase();
-                // Keep any custom Party Item Code that already differs from the old header Party Code
-                if (curItemCode && curItemCode !== prevCode) {
-                    return item;
+                // Only sync empty item code from this client's past product mapping; never blindly clone header Party Code
+                if (!(item.partyCode || '').trim() && item.rudraCode) {
+                    const past = findPastItemMapping(nextCode, nextName, { rudraCode: item.rudraCode });
+                    if (past?.partyCode) {
+                        return { ...item, partyCode: past.partyCode.toUpperCase() };
+                    }
                 }
-                const past = item.rudraCode
-                    ? findPastItemMapping(nextCode, nextName, { rudraCode: item.rudraCode })
-                    : null;
-                return {
-                    ...item,
-                    partyCode: past?.partyCode ? past.partyCode.toUpperCase() : nextCode
-                };
+                return item;
             });
 
             if (match) {
@@ -1147,7 +1143,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 const updated = { ...item, [field]: value };
 
                 if (field === 'partyCode') {
-                    // Party Item Code stays strictly separate from header Party Code (Client Code)
+                    // Party Item Code stays strictly independent from header Party Code (Client Code)
                     const cleanItemParty = value.toUpperCase();
                     updated.partyCode = cleanItemParty;
                     // Reverse-sync Rudra Code/Size/Finish from this client's past order history when blank
@@ -1171,19 +1167,38 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                         if (!updated.size && spec.size) updated.size = spec.size;
                         if (!updated.finishing && spec.finishing) updated.finishing = spec.finishing;
                     }
-                    // Prefer this client's saved Party Item Code for this Rudra Code; else fall back to header Party Code
+                    // Auto-fill this client's saved Party Item Code for this Rudra Code if item code is empty
                     const pastByRudra = findPastItemMapping(headerCodeUpper, prev.name, {
                         rudraCode: cleanCode
                     });
-                    const isDefaultOrEmpty = !oldItemParty || oldItemParty === headerCodeUpper;
-                    if (isDefaultOrEmpty) {
-                        if (pastByRudra?.partyCode) {
-                            updated.partyCode = pastByRudra.partyCode.toUpperCase();
-                        } else if (!oldItemParty && headerCodeUpper) {
-                            updated.partyCode = headerCodeUpper;
-                        }
+                    if (!oldItemParty && pastByRudra?.partyCode) {
+                        updated.partyCode = pastByRudra.partyCode.toUpperCase();
                     }
                 }
+
+                if (field === 'unitType') {
+                    if (value === 'Set') {
+                        const combined = Number(item.leftQty || 0) + Number(item.rightQty || 0);
+                        if (combined > 0) updated.qty = String(combined);
+                        updated.leftQty = '';
+                        updated.rightQty = '';
+                    }
+                }
+
+                if (field === 'leftQty' || field === 'rightQty') {
+                    const nextL = field === 'leftQty' ? value : (item.leftQty ?? '');
+                    const nextR = field === 'rightQty' ? value : (item.rightQty ?? '');
+                    updated.leftQty = nextL;
+                    updated.rightQty = nextR;
+                    if (nextL === '' && nextR === '') {
+                        updated.qty = '';
+                    } else {
+                        const lNum = Math.max(0, Number(nextL) || 0);
+                        const rNum = Math.max(0, Number(nextR) || 0);
+                        updated.qty = String(lNum + rNum);
+                    }
+                }
+
                 return updated;
             });
 
@@ -1202,7 +1217,9 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             _id: undefined,
             id: generateRowId(),
             size: '',
-            qty: ''
+            qty: '',
+            leftQty: '',
+            rightQty: ''
         };
         setFormData(prev => {
             const idx = prev.items.findIndex(i => (i._id || i.id) === sourceId);
@@ -1230,9 +1247,19 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             if (idx === -1) return prev;
 
             const targetItem = prev.items[idx];
+            const isPieces = normalizeUnitType(targetItem.unitType) === 'Pieces';
+            const origL = Math.max(0, Number(targetItem.leftQty || 0));
+            const origR = Math.max(0, Number(targetItem.rightQty || 0));
+            const hasLR = isPieces && (origL > 0 || origR > 0);
+            const urgentL = hasLR ? Math.min(origL, Math.round((origL * urgent) / total)) : '';
+            const urgentR = hasLR ? Math.max(0, urgent - urgentL) : '';
+            const normalL = hasLR ? Math.max(0, origL - urgentL) : '';
+            const normalR = hasLR ? Math.max(0, normalRemaining - normalL) : '';
+
             const urgentRow = {
                 ...targetItem,
                 qty: String(urgent),
+                ...(hasLR ? { leftQty: urgentL, rightQty: urgentR } : {}),
                 priority: 'urgent'
             };
             const normalRow = {
@@ -1240,6 +1267,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 _id: undefined,
                 id: generateRowId(),
                 qty: String(normalRemaining),
+                ...(hasLR ? { leftQty: normalL, rightQty: normalR } : {}),
                 priority: 'normal'
             };
 
@@ -1268,23 +1296,14 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 partyCode: newCustomer.partyCode.trim().toUpperCase() || `PC-${Math.floor(100 + Math.random() * 900)}`
             });
             const cust = created.data || created;
-            setFormData(prev => {
-                const prevCode = (prev.partyCode || '').trim().toUpperCase();
-                const nextCode = (cust.partyCode || '').trim().toUpperCase();
-                return {
-                    ...prev,
-                    partyCode: nextCode,
-                    name: cust.firmName,
-                    brandName: cust.brandName || '',
-                    box: cust.defaultBox || '',
-                    city: cust.city || '',
-                    items: (prev.items || []).map(it =>
-                        !it.partyCode || it.partyCode.trim().toUpperCase() === prevCode
-                            ? { ...it, partyCode: nextCode }
-                            : it
-                    )
-                };
-            });
+            setFormData(prev => ({
+                ...prev,
+                partyCode: (cust.partyCode || '').trim().toUpperCase(),
+                name: cust.firmName,
+                brandName: cust.brandName || '',
+                box: cust.defaultBox || '',
+                city: cust.city || ''
+            }));
             showToast(`Customer "${cust.firmName}" (${cust.partyCode}) created!`, 'success');
             setShowCustomerModal(false);
         } catch (e) {
@@ -1329,7 +1348,19 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             return;
         }
         try {
-            await onSave(formData);
+            const normalizedItems = (formData.items || []).map((item) => {
+                const isPieces = normalizeUnitType(item.unitType) === 'Pieces';
+                const left = Math.max(0, Number(item.leftQty || 0));
+                const right = Math.max(0, Number(item.rightQty || 0));
+                return {
+                    ...item,
+                    unitType: normalizeUnitType(item.unitType),
+                    leftQty: isPieces ? left : 0,
+                    rightQty: isPieces ? right : 0,
+                    qty: isPieces && (left > 0 || right > 0) ? String(left + right) : String(Number(item.qty || 0))
+                };
+            });
+            await onSave({ ...formData, items: normalizedItems });
             showToast('Order saved successfully!', 'success');
             onNavigate('list');
         } catch (e) {
@@ -1419,7 +1450,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                             </button>
                         </div>
                         <p className="text-[10px] text-slate-400 mt-1">
-                            Default for blank rows; custom 1. Party Item Code won&apos;t overwrite this.
+                            Client account code (stays separate from 1. Party Item Code; syncs by product history).
                         </p>
                     </div>
 
@@ -1540,22 +1571,13 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                             <input
                                                 type="text"
                                                 value={item.partyCode || ''}
-                                                placeholder={formData.partyCode || 'e.g. 178332'}
+                                                placeholder="e.g. 178332"
                                                 onChange={(e) => handleItemChange(rowId, 'partyCode', e.target.value.toUpperCase())}
                                                 className="w-full px-2.5 py-1.5 text-xs font-bold border border-slate-200 rounded-sm uppercase"
                                             />
-                                            {formData.partyCode && item.partyCode && item.partyCode.toUpperCase() !== formData.partyCode.toUpperCase() && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleItemChange(rowId, 'partyCode', formData.partyCode)}
-                                                    className="mt-0.5 text-[10px] font-semibold text-teal-700 hover:underline cursor-pointer"
-                                                >
-                                                    Custom (↺ Sync {formData.partyCode})
-                                                </button>
-                                            )}
                                         </div>
                                         <div>
-                                            <label className="font-bold text-slate-500 block mb-1">2. (Company / Rudra) *</label>
+                                            <label className="font-bold text-slate-500 block mb-1">2. Company (Rudra) *</label>
                                             <div className="flex gap-1">
                                                 <input
                                                     list="rudra-code-list"
@@ -1586,7 +1608,31 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                     </div>
                                     <div className="grid grid-cols-2 gap-2">
                                         <div>
-                                            <label className="font-bold text-slate-500 block mb-1">3. Pieces / Set</label>
+                                            <label className="font-bold text-slate-500 block mb-1">3. Size / Option</label>
+                                            <input
+                                                list="order-option-list"
+                                                type="text"
+                                                placeholder='e.g. MH, R.SIDE, 12"'
+                                                value={item.size || ''}
+                                                onChange={(e) => handleItemChange(rowId, 'size', e.target.value)}
+                                                className="w-full px-2.5 py-1.5 text-xs font-bold text-blue-700 border border-slate-200 rounded-sm"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="font-bold text-slate-500 block mb-1">4. Finish</label>
+                                            <input
+                                                list="order-finish-list"
+                                                type="text"
+                                                placeholder="e.g. AB GLOSSY"
+                                                value={item.finishing || ''}
+                                                onChange={(e) => handleItemChange(rowId, 'finishing', e.target.value.toUpperCase())}
+                                                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-sm uppercase"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:col-span-2">
+                                        <div>
+                                            <label className="font-bold text-slate-500 block mb-1">5. Pieces / Set</label>
                                             <select
                                                 value={normalizeUnitType(item.unitType)}
                                                 onChange={(e) => handleItemChange(rowId, 'unitType', e.target.value)}
@@ -1599,44 +1645,51 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                                 ))}
                                             </select>
                                         </div>
-                                        <div>
-                                            <label className="font-bold text-slate-500 block mb-1">Option / Size</label>
-                                            <input
-                                                list="order-option-list"
-                                                type="text"
-                                                placeholder='e.g. MH, R.SIDE, 12"'
-                                                value={item.size || ''}
-                                                onChange={(e) => handleItemChange(rowId, 'size', e.target.value)}
-                                                className="w-full px-2.5 py-1.5 text-xs font-bold text-blue-700 border border-slate-200 rounded-sm"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2 sm:col-span-2">
-                                        <div>
-                                            <label className="font-bold text-slate-500 block mb-1">4. Finish</label>
-                                            <input
-                                                list="order-finish-list"
-                                                type="text"
-                                                placeholder="e.g. AB GLOSSY"
-                                                value={item.finishing || ''}
-                                                onChange={(e) => handleItemChange(rowId, 'finishing', e.target.value.toUpperCase())}
-                                                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-sm uppercase"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="font-bold text-slate-500 block mb-1">
-                                                Qty ({normalizeUnitShort(item.unitType)})
-                                            </label>
-                                            <input
-                                                type="number"
-                                                value={item.qty || ''}
-                                                onChange={(e) => handleItemChange(rowId, 'qty', e.target.value)}
-                                                className="w-full px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200 rounded-sm"
-                                            />
-                                        </div>
+                                        {normalizeUnitType(item.unitType) === 'Pieces' ? (
+                                            <div className="grid grid-cols-3 gap-1.5 items-end">
+                                                <div>
+                                                    <label className="font-bold text-teal-700 block mb-1">Left Qty (L)</label>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        placeholder="0"
+                                                        value={item.leftQty ?? ''}
+                                                        onChange={(e) => handleItemChange(rowId, 'leftQty', e.target.value)}
+                                                        className="w-full px-2 py-1.5 text-xs font-bold text-slate-900 border border-teal-300 bg-teal-50/40 rounded-sm"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="font-bold text-teal-700 block mb-1">Right Qty (R)</label>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        placeholder="0"
+                                                        value={item.rightQty ?? ''}
+                                                        onChange={(e) => handleItemChange(rowId, 'rightQty', e.target.value)}
+                                                        className="w-full px-2 py-1.5 text-xs font-bold text-slate-900 border border-teal-300 bg-teal-50/40 rounded-sm"
+                                                    />
+                                                </div>
+                                                <div className="px-2 py-1.5 bg-slate-100 border border-slate-200 rounded-sm text-center font-black text-slate-800">
+                                                    = {item.qty || 0} PCS
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div>
+                                                <label className="font-bold text-slate-500 block mb-1">
+                                                    6. Qty ({normalizeUnitShort(item.unitType)})
+                                                </label>
+                                                <input
+                                                    type="number"
+                                                    value={item.qty || ''}
+                                                    onChange={(e) => handleItemChange(rowId, 'qty', e.target.value)}
+                                                    className="w-full px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200 rounded-sm"
+                                                />
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="sm:col-span-2 px-2 py-1 bg-yellow-50 border border-yellow-200 rounded text-[11px] font-bold text-slate-800">
-                                        Sheet Display: <span className="text-indigo-700">{formatOrderProductName(item, formData.partyCode)}</span>
+                                        Sheet Display: <span className="text-indigo-700">{formatOrderProductName(item)}</span>{' '}
+                                        <span className="text-slate-600">({formatOrderQty(item)})</span>
                                     </div>
                                 </div>
                             </div>
@@ -1650,17 +1703,18 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                 <th className="p-3 w-8 text-center">#</th>
                                 <th className="p-3 w-24 text-center">Priority</th>
                                 <th className="p-3 w-36">1. Party Item Code</th>
-                                <th className="p-3 w-44">2. (Company / Rudra)</th>
-                                <th className="p-3 w-28">3. Pieces / Set</th>
-                                <th className="p-3 w-28">Option / Size</th>
-                                <th className="p-3 w-36">4. Finish</th>
-                                <th className="p-3 w-24">Qty</th>
-                                <th className="p-3 w-40 text-center">Quick Actions</th>
+                                <th className="p-3 w-44">2. Company (Rudra)</th>
+                                <th className="p-3 w-28">3. Size</th>
+                                <th className="p-3 w-32">4. Finish</th>
+                                <th className="p-3 w-28">5. Pieces / Set</th>
+                                <th className="p-3 min-w-[165px]">6. Qty / L &amp; R</th>
+                                <th className="p-3 w-36 text-center">Quick Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {formData.items.map((item, index) => {
                                 const rowId = item._id || item.id;
+                                const isPieces = normalizeUnitType(item.unitType) === 'Pieces';
                                 return (
                                     <tr key={rowId} className={`hover:bg-slate-50 ${item.priority === 'urgent' ? 'bg-red-50/40 border-l-4 border-red-500' : ''}`}>
                                         <td className="p-2 text-center text-slate-400 text-sm font-medium">{index + 1}</td>
@@ -1680,20 +1734,10 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                             <input
                                                 type="text"
                                                 value={item.partyCode || ''}
-                                                placeholder={formData.partyCode || 'e.g. 178332'}
+                                                placeholder="e.g. 178332"
                                                 onChange={(e) => handleItemChange(rowId, 'partyCode', e.target.value.toUpperCase())}
                                                 className="w-full px-2 py-1.5 text-sm font-bold text-slate-800 bg-white border border-slate-200 rounded-sm focus:outline-none uppercase"
                                             />
-                                            {formData.partyCode && item.partyCode && item.partyCode.toUpperCase() !== formData.partyCode.toUpperCase() && (
-                                                <button
-                                                    type="button"
-                                                    title={`Header Party Code is ${formData.partyCode}. Click to sync this row back.`}
-                                                    onClick={() => handleItemChange(rowId, 'partyCode', formData.partyCode)}
-                                                    className="mt-0.5 text-[10px] font-semibold text-teal-700 hover:underline cursor-pointer block"
-                                                >
-                                                    ↺ Sync {formData.partyCode}
-                                                </button>
-                                            )}
                                         </td>
                                         <td className="p-2">
                                             <div className="flex items-center gap-1">
@@ -1727,19 +1771,6 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                             </div>
                                         </td>
                                         <td className="p-2">
-                                            <select
-                                                value={normalizeUnitType(item.unitType)}
-                                                onChange={(e) => handleItemChange(rowId, 'unitType', e.target.value)}
-                                                className="w-full px-2 py-1.5 text-sm font-bold text-slate-800 bg-white border border-slate-200 rounded-sm focus:outline-none"
-                                            >
-                                                {UNIT_OPTIONS.map((u) => (
-                                                    <option key={u.value} value={u.value}>
-                                                        {u.label} ({u.short})
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </td>
-                                        <td className="p-2">
                                             <input
                                                 list="order-option-list"
                                                 type="text"
@@ -1760,13 +1791,56 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                             />
                                         </td>
                                         <td className="p-2">
-                                            <input
-                                                type="number"
-                                                placeholder={normalizeUnitShort(item.unitType)}
-                                                value={item.qty || ''}
-                                                onChange={(e) => handleItemChange(rowId, 'qty', e.target.value)}
+                                            <select
+                                                value={normalizeUnitType(item.unitType)}
+                                                onChange={(e) => handleItemChange(rowId, 'unitType', e.target.value)}
                                                 className="w-full px-2 py-1.5 text-sm font-bold text-slate-800 bg-white border border-slate-200 rounded-sm focus:outline-none"
-                                            />
+                                            >
+                                                {UNIT_OPTIONS.map((u) => (
+                                                    <option key={u.value} value={u.value}>
+                                                        {u.label} ({u.short})
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </td>
+                                        <td className="p-2">
+                                            {isPieces ? (
+                                                <div className="flex items-center gap-1">
+                                                    <div className="flex items-center border border-teal-300 bg-teal-50/40 rounded-sm px-1.5 py-1 flex-1 min-w-[62px]">
+                                                        <span className="text-[10px] font-black text-teal-800 mr-1">L</span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            placeholder="0"
+                                                            value={item.leftQty ?? ''}
+                                                            onChange={(e) => handleItemChange(rowId, 'leftQty', e.target.value)}
+                                                            className="w-full text-xs font-bold text-slate-900 bg-transparent focus:outline-none"
+                                                        />
+                                                    </div>
+                                                    <div className="flex items-center border border-teal-300 bg-teal-50/40 rounded-sm px-1.5 py-1 flex-1 min-w-[62px]">
+                                                        <span className="text-[10px] font-black text-teal-800 mr-1">R</span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            placeholder="0"
+                                                            value={item.rightQty ?? ''}
+                                                            onChange={(e) => handleItemChange(rowId, 'rightQty', e.target.value)}
+                                                            className="w-full text-xs font-bold text-slate-900 bg-transparent focus:outline-none"
+                                                        />
+                                                    </div>
+                                                    <span className="text-[11px] font-black text-[#0f2942] whitespace-nowrap px-1">
+                                                        ={item.qty || 0}
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <input
+                                                    type="number"
+                                                    placeholder={normalizeUnitShort(item.unitType)}
+                                                    value={item.qty || ''}
+                                                    onChange={(e) => handleItemChange(rowId, 'qty', e.target.value)}
+                                                    className="w-full px-2 py-1.5 text-sm font-bold text-slate-800 bg-white border border-slate-200 rounded-sm focus:outline-none"
+                                                />
+                                            )}
                                         </td>
                                         <td className="p-2 text-center">
                                             <div className="flex items-center justify-center gap-1">
@@ -1846,7 +1920,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                         <span className="font-bold text-slate-600 uppercase text-[10px]">Sheet Preview:</span>
                         {formData.items.map((it, idx) => (
                             <span key={it._id || it.id || idx} className="px-2 py-0.5 bg-white border border-yellow-300 rounded font-bold text-slate-900">
-                                {formatOrderProductName(it, formData.partyCode)} ({it.qty || 0} {normalizeUnitShort(it.unitType)})
+                                {formatOrderProductName(it)} ({formatOrderQty(it)})
                             </span>
                         ))}
                     </div>
@@ -1857,7 +1931,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                         onClick={() =>
                             setFormData(p => ({
                                 ...p,
-                                items: [...p.items, { ...INITIAL_ITEM, id: generateRowId(), partyCode: p.partyCode || '' }]
+                                items: [...p.items, { ...INITIAL_ITEM, id: generateRowId() }]
                             }))
                         }
                         className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-sm"

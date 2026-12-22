@@ -9,6 +9,8 @@ const OrderItemSchema = new mongoose.Schema({
     size: String,
     unitType: { type: String, enum: ['Set', 'Pieces'], default: 'Set' },
     qty: String,
+    leftQty: { type: Number, default: 0 },
+    rightQty: { type: Number, default: 0 },
     dispatchedQty: { type: Number, default: 0 },
     dispatchLogs: [{
         date: String,

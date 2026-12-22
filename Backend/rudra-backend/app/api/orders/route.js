@@ -46,7 +46,20 @@ export async function POST(req) {
             body.piNo = `PI-${1000 + count + 1}`;
         }
 
-        // Auto-compute order-level priority from item priorities
+        // Auto-compute order-level priority and normalize Pieces L/R quantities
+        body.items = (body.items || []).map((item) => {
+            if (item.unitType === 'Pieces') {
+                const l = Math.max(0, Number(item.leftQty || 0));
+                const r = Math.max(0, Number(item.rightQty || 0));
+                return {
+                    ...item,
+                    leftQty: l,
+                    rightQty: r,
+                    qty: (l > 0 || r > 0) ? String(l + r) : String(Number(item.qty || 0))
+                };
+            }
+            return { ...item, leftQty: 0, rightQty: 0 };
+        });
         body.orderPriority = computeOrderPriority(body.items);
 
         const newOrder = await Order.create(body);

@@ -49,6 +49,25 @@ export const normalizeUnitShort = (val) =>
     normalizeUnitType(val) === 'Pieces' ? 'PCS' : 'SET';
 
 /**
+ * Format ordered quantity cleanly, including Left/Right split for Pieces:
+ *   e.g. "50 PCS (L:30 / R:20)" or "20 SET"
+ */
+export const formatOrderQty = (item = {}) => {
+    const unit = normalizeUnitType(item.unitType);
+    const short = normalizeUnitShort(unit);
+    const left = Math.max(0, Number(item.leftQty || 0));
+    const right = Math.max(0, Number(item.rightQty || 0));
+    const total = unit === 'Pieces' && (left > 0 || right > 0)
+        ? left + right
+        : Number(item.qty || 0);
+
+    if (unit === 'Pieces' && (left > 0 || right > 0)) {
+        return `${total} ${short} (L:${left} / R:${right})`;
+    }
+    return `${total} ${short}`;
+};
+
+/**
  * Format product string cleanly as:
  *   {PartyCode} ({RudraCode}) {Variant/Size} {SET|PCS} {Finish}
  * Example: "178332 (9024) MH SET AB GLOSSY" or "178332 (9024) PCS Z.BLACK"
