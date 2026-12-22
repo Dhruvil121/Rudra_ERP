@@ -22,8 +22,8 @@ body,
   overflow-x: clip;
   box-sizing: border-box;
   font-family: var(--font-sans);
-  background-color: #eef3f8;
-  color: #0f172a;
+  background-color: #e6e6e6;
+  color: #111827;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

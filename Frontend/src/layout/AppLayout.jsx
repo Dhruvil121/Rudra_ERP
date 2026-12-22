@@ -452,15 +452,15 @@ export function AppLayout() {
     const showRoleParen = displayRole.toLowerCase() !== displayName.toLowerCase();
 
     return (
-        <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#eef3f8] text-slate-900">
-            {/* TOP SHELL BAR 1: Plus Company / Year / Search (F10) / User */}
-            <header className="plus-shell-chrome no-print sticky top-0 z-40 bg-white border-b border-slate-300 shadow-2xs">
-                <div className="h-11 px-2.5 sm:px-4 flex items-center justify-between gap-2 border-b border-slate-200/80">
-                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#e6e6e6] text-[#111827]">
+            {/* TOP SHELL BAR 1: Classic Plus 2.0 Silver Toolbar (#b8b9bb) */}
+            <header className="plus-shell-chrome no-print sticky top-0 z-40 bg-[#b8b9bb] border-b border-[#9e9fa2] shadow-2xs">
+                <div className="h-11 px-2.5 sm:px-3 flex items-center justify-between gap-2 border-b border-[#a6a8ab]">
+                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
                         <button
                             type="button"
                             onClick={() => setIsMobileOpen(true)}
-                            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-md lg:hidden shrink-0 cursor-pointer"
+                            className="p-1.5 text-neutral-900 hover:bg-black/10 rounded lg:hidden shrink-0 cursor-pointer"
                             aria-label="Open Navigation Menu"
                         >
                             <Menu className="w-5 h-5" />
@@ -470,31 +470,29 @@ export function AppLayout() {
                             type="button"
                             onClick={() => goToPath('/')}
                             className="flex items-center gap-2 shrink-0 cursor-pointer"
+                            title="Rudra ERP — Plus 2.0"
                         >
-                            <div className="w-7 h-7 rounded-md bg-blue-600 text-white font-black text-xs flex items-center justify-center shadow-2xs">
+                            <div className="w-7 h-7 rounded bg-[#e1271b] text-white font-black text-xs flex items-center justify-center shadow-xs">
                                 R
                             </div>
                             <div className="leading-none text-left">
-                                <span className="font-extrabold text-xs sm:text-sm text-slate-900 block tracking-tight">
+                                <span className="font-black text-xs sm:text-sm text-neutral-950 block tracking-tight">
                                     Rudra ERP
                                 </span>
-                                <span className="text-[9px] font-bold text-blue-700 uppercase tracking-wider">
-                                    Plus Suite
+                                <span className="text-[9px] font-bold text-neutral-800 uppercase tracking-wider">
+                                    Plus 2.0
                                 </span>
                             </div>
                         </button>
 
-                        <div className="hidden md:flex items-center gap-2 text-xs font-bold text-slate-700 pl-2 border-l border-slate-300">
-                            <span className="text-slate-900">1 : Rudra Hardware Enterprise</span>
-                            <span className="text-slate-300">|</span>
-                            <span className="text-blue-700">Year : {fyLabel}</span>
-                            <span className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[10px] font-extrabold text-slate-700">
-                                0001-HO
-                            </span>
+                        <div className="hidden md:flex items-center gap-2 text-xs font-bold text-neutral-900 pl-2 border-l border-neutral-500/50">
+                            <span>1 : Rudra Hardware Enterprise</span>
+                            <span className="text-neutral-600">|</span>
+                            <span>Year : {fyLabel}</span>
                         </div>
                     </div>
 
-                    {/* Right Header Actions: Search F10 + Panel Toggle + Install + User + Logout */}
+                    {/* Right Classic Plus Toolbar: Search (Click / F10) + Utility + User */}
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         <button
                             type="button"
@@ -503,21 +501,19 @@ export function AppLayout() {
                                 setF10SelectedIdx(0);
                                 setShowF10Modal(true);
                             }}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 hover:bg-blue-50 border border-slate-300 hover:border-blue-400 rounded-md text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-2 px-3 py-1 bg-white hover:bg-neutral-50 border border-neutral-400 rounded-full text-[11px] font-bold text-neutral-800 shadow-2xs transition-colors cursor-pointer"
                             title="Quick Search Modules, Orders & Parties (F10)"
                         >
-                            <Search className="w-3.5 h-3.5 text-blue-600" />
-                            <span className="hidden sm:inline">Search</span>
-                            <kbd className="hidden md:inline px-1 py-0.2 bg-white border border-slate-300 rounded text-[9px] font-mono text-slate-500">
-                                F10
-                            </kbd>
+                            <Search className="w-3.5 h-3.5 text-neutral-700" />
+                            <span className="hidden sm:inline">Search (Click / F10)</span>
+                            <span className="sm:hidden">F10</span>
                         </button>
 
                         <button
                             type="button"
                             onClick={() => setShowShortcutsModal(true)}
-                            className="hidden sm:inline-flex items-center justify-center p-1.5 border border-slate-200 hover:bg-slate-100 text-slate-600 rounded-md cursor-pointer"
-                            title="Keyboard Shortcuts"
+                            className="hidden sm:inline-flex items-center justify-center w-7 h-7 bg-[#fde047] hover:bg-[#facc15] border border-amber-500 text-neutral-900 rounded shadow-2xs cursor-pointer"
+                            title="Keyboard Shortcuts & Quick Notes"
                         >
                             <Keyboard className="w-3.5 h-3.5" />
                         </button>
@@ -526,16 +522,16 @@ export function AppLayout() {
                             <button
                                 type="button"
                                 onClick={handleInstallClick}
-                                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] font-bold rounded-md cursor-pointer"
+                                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-neutral-400 hover:bg-neutral-100 text-neutral-800 text-[11px] font-bold rounded cursor-pointer"
                                 title="Install App"
                             >
-                                <Download className="w-3.5 h-3.5 text-blue-600" />
+                                <Download className="w-3.5 h-3.5 text-neutral-800" />
                                 <span className="hidden xl:inline">Install</span>
                             </button>
                         )}
 
-                        <div className="flex items-center gap-1.5 bg-slate-100 border border-slate-300 rounded-md px-2 py-1">
-                            <div className="w-5 h-5 rounded bg-slate-900 text-white flex items-center justify-center font-bold text-[10px] shrink-0">
+                        <div className="flex items-center gap-1.5 bg-white/90 border border-neutral-400 rounded px-2 py-1">
+                            <div className="w-5 h-5 rounded bg-neutral-900 text-white flex items-center justify-center font-bold text-[10px] shrink-0">
                                 {user?.name
                                     ?.split(' ')
                                     .map((n) => n[0])
@@ -543,7 +539,7 @@ export function AppLayout() {
                                     .toUpperCase()
                                     .slice(0, 2) || 'U'}
                             </div>
-                            <span className="text-[11px] font-bold text-slate-800 hidden sm:inline max-w-[110px] truncate">
+                            <span className="text-[11px] font-bold text-neutral-900 hidden sm:inline max-w-[110px] truncate">
                                 {user?.name || 'User'}
                             </span>
                         </div>
@@ -554,7 +550,7 @@ export function AppLayout() {
                                 logout();
                                 window.location.href = '/login';
                             }}
-                            className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-slate-300 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 text-slate-700 text-[11px] font-bold rounded-md transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-neutral-400 hover:bg-[#e1271b] hover:border-[#e1271b] hover:text-white text-neutral-800 text-[11px] font-bold rounded transition-colors cursor-pointer"
                             title="Logout"
                         >
                             <LogOut className="w-3.5 h-3.5" />
@@ -566,7 +562,7 @@ export function AppLayout() {
                 {/* TOP BAR 2: Plus 2.0 Horizontal Dropdown Menu Bar (Desktop lg+) */}
                 <div
                     ref={menuBarRef}
-                    className="hidden lg:flex items-center justify-between h-8 px-3 bg-[#f8fafc] border-b border-slate-300 text-xs select-none"
+                    className="hidden lg:flex items-center justify-between h-8 px-3 bg-[#dcdcdc] border-b border-[#b0b0b0] text-xs select-none"
                 >
                     <div className="flex items-center gap-1">
                         {menuGroups.map((group) => {
@@ -704,7 +700,7 @@ export function AppLayout() {
                 </div>
 
                 {/* TOP BAR 3: Plus MDI Open Window Tabs Strip */}
-                <div className="hidden lg:flex items-center gap-1 px-2.5 pt-1 bg-[#e5ebf3] border-b border-slate-300 overflow-x-auto no-scrollbar">
+                <div className="hidden lg:flex items-center gap-1 px-2.5 pt-1 bg-[#d4d4d4] border-b border-[#b0b0b0] overflow-x-auto no-scrollbar">
                     {visibleOpenTabs.map((tabPath) => {
                         const mod = navByPath.get(tabPath);
                         if (!mod) return null;
@@ -714,13 +710,13 @@ export function AppLayout() {
                             <div
                                 key={tabPath}
                                 onClick={() => goToPath(tabPath)}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-t-md text-[11px] font-bold border-x border-t cursor-pointer shrink-0 transition-colors ${
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-t text-[11px] font-bold border-x border-t cursor-pointer shrink-0 transition-colors ${
                                     active
-                                        ? 'bg-white text-slate-900 border-slate-300 border-t-2 border-t-blue-600 -mb-px pb-[5px]'
-                                        : 'bg-slate-200/70 text-slate-600 border-slate-300/70 hover:bg-white/80'
+                                        ? 'bg-white text-neutral-950 border-[#a8a8a8] border-t-2 border-t-[#e1271b] -mb-px pb-[5px]'
+                                        : 'bg-[#e6e6e6] text-neutral-700 border-[#bcbcbc] hover:bg-white/80'
                                 }`}
                             >
-                                <TabIcon className={`w-3 h-3 ${active ? 'text-blue-600' : 'text-slate-500'}`} />
+                                <TabIcon className={`w-3 h-3 ${active ? 'text-[#e1271b]' : 'text-neutral-600'}`} />
                                 <span>{mod.title}</span>
                                 {tabPath !== '/' && (
                                     <button
@@ -798,14 +794,14 @@ export function AppLayout() {
                 </nav>
             </aside>
 
-            {/* MAIN 3-ZONE PLUS WORKSPACE (Sticky Left 2-Col Tiles + Center Canvas + Sticky Right Last Options Stack) */}
-            <div className="flex-1 flex w-full max-w-full min-w-0 items-start">
-                {/* ZONE 1: Plus 2.0 2-Column Sticky Left Tile Dock (Desktop lg+) */}
+            {/* MAIN 3-ZONE CLASSIC PLUS 2.0 WORKSPACE (Borderless Left 2-Col Icons + Center Canvas + Floating White Right Last Options) */}
+            <div className="flex-1 flex w-full max-w-full min-w-0 items-start bg-[#e6e6e6]">
+                {/* ZONE 1: Classic Plus 2.0 Borderless 2-Column Desktop Shortcut Icons (Desktop lg+) */}
                 <nav
                     aria-label="Quick Module Tiles"
-                    className="plus-shell-chrome no-print hidden lg:flex flex-col justify-between w-[152px] xl:w-[160px] shrink-0 lg:sticky lg:top-[105px] lg:h-[calc(100vh-133px)] overflow-y-auto p-1.5 pt-2.5 bg-[#e6ecf4] border-r border-slate-300 select-none"
+                    className="plus-shell-chrome no-print hidden lg:flex flex-col justify-between w-[156px] xl:w-[164px] shrink-0 lg:sticky lg:top-[105px] lg:h-[calc(100vh-133px)] overflow-y-auto px-2 py-3 bg-[#e6e6e6] select-none"
                 >
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-2 gap-x-1.5 gap-y-3">
                         {leftDockTiles.map((item) => {
                             const Icon = item.icon;
                             const active = normalizedPath === item.path;
@@ -815,14 +811,14 @@ export function AppLayout() {
                                     type="button"
                                     onClick={() => goToPath(item.path)}
                                     title={item.title}
-                                    className={`py-2 px-1 rounded-md border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                                    className={`py-2 px-1 rounded flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                                         active
-                                            ? 'bg-blue-600 border-blue-700 text-white shadow-xs'
-                                            : 'bg-white border-slate-300/90 text-slate-800 hover:border-blue-400 hover:bg-blue-50/70'
+                                            ? 'bg-white/90 ring-1 ring-neutral-500 text-neutral-950 shadow-2xs'
+                                            : 'bg-transparent text-neutral-900 hover:bg-white/60'
                                     }`}
                                 >
-                                    <Icon className={`w-5 h-5 ${active ? 'text-white' : 'text-slate-800'}`} strokeWidth={1.75} />
-                                    <span className="text-[10px] font-bold leading-tight text-center truncate w-full px-0.5">
+                                    <Icon className="w-7 h-7 text-neutral-950" strokeWidth={1.75} />
+                                    <span className="text-[11px] font-bold leading-tight text-center truncate w-full px-0.5 text-neutral-950">
                                         {SHORT_LABELS[item.id] || item.title}
                                     </span>
                                 </button>
@@ -830,8 +826,8 @@ export function AppLayout() {
                         })}
                     </div>
 
-                    {/* Bottom Plus Mini Utility Row */}
-                    <div className="grid grid-cols-3 gap-1 pt-2 mt-2 border-t border-slate-300/80">
+                    {/* Bottom-Left Classic Plus Square Utility Icons */}
+                    <div className="grid grid-cols-3 gap-1.5 pt-3 mt-3">
                         <button
                             type="button"
                             onClick={() => {
@@ -840,25 +836,25 @@ export function AppLayout() {
                                 setShowF10Modal(true);
                             }}
                             title="Quick Search (F10)"
-                            className="p-1.5 rounded border border-slate-300 bg-white hover:bg-blue-50 text-slate-700 flex items-center justify-center cursor-pointer"
+                            className="h-9 rounded-sm border-2 border-neutral-400 bg-white hover:border-neutral-800 text-neutral-900 flex items-center justify-center cursor-pointer shadow-2xs"
                         >
-                            <Search className="w-3.5 h-3.5" />
+                            <Search className="w-4 h-4" strokeWidth={2.2} />
                         </button>
                         <button
                             type="button"
                             onClick={() => setShowShortcutsModal(true)}
                             title="Keyboard Shortcuts"
-                            className="p-1.5 rounded border border-slate-300 bg-white hover:bg-blue-50 text-slate-700 flex items-center justify-center cursor-pointer"
+                            className="h-9 rounded-sm border-2 border-neutral-400 bg-white hover:border-neutral-800 text-neutral-900 flex items-center justify-center cursor-pointer shadow-2xs"
                         >
-                            <Keyboard className="w-3.5 h-3.5" />
+                            <Keyboard className="w-4 h-4" strokeWidth={2.2} />
                         </button>
                         <button
                             type="button"
                             onClick={() => window.print()}
                             title="Print Screen (Ctrl+P)"
-                            className="p-1.5 rounded border border-slate-300 bg-white hover:bg-blue-50 text-slate-700 flex items-center justify-center cursor-pointer"
+                            className="h-9 rounded-sm border-2 border-neutral-400 bg-white hover:border-neutral-800 text-neutral-900 flex items-center justify-center cursor-pointer shadow-2xs"
                         >
-                            <Printer className="w-3.5 h-3.5" />
+                            <Printer className="w-4 h-4" strokeWidth={2.2} />
                         </button>
                     </div>
                 </nav>
@@ -868,13 +864,13 @@ export function AppLayout() {
                     <Outlet />
                 </main>
 
-                {/* ZONE 3: Sticky Right "Last Options & Quick Shortcuts" Vertical Button Stack (Desktop xl+) */}
+                {/* ZONE 3: Floating White Plus 2.0 "Last Options" Stack (Desktop xl+) */}
                 {showRightPanel && (
                     <aside
                         aria-label="Quick Options"
-                        className="plus-shell-chrome no-print hidden xl:flex flex-col w-[166px] shrink-0 xl:sticky xl:top-[105px] xl:h-[calc(100vh-133px)] overflow-y-auto p-2 pt-2.5 bg-[#e6ecf4] border-l border-slate-300 select-none gap-1.5"
+                        className="plus-shell-chrome no-print hidden xl:flex flex-col w-[174px] shrink-0 xl:sticky xl:top-[108px] xl:max-h-[calc(100vh-140px)] overflow-y-auto p-2 my-2 mr-2 bg-white border border-[#cccccc] rounded-sm shadow-xs select-none gap-1.5"
                     >
-                        <div className="px-2 py-1.5 rounded-md bg-slate-200/90 border border-slate-300 text-center text-[11px] font-extrabold text-slate-700">
+                        <div className="px-2 py-1.5 rounded-xs bg-[#c5c7ca] border border-[#5f7894] text-center text-[11px] font-bold text-white tracking-wide">
                             Last Options
                         </div>
                         {rightOptionLinks.map((item) => {
@@ -884,10 +880,10 @@ export function AppLayout() {
                                     key={item.path}
                                     type="button"
                                     onClick={() => goToPath(item.path)}
-                                    className={`w-full px-2.5 py-2 rounded-md border text-[11px] font-bold text-center truncate transition-colors cursor-pointer ${
+                                    className={`w-full px-2 py-1.5 rounded-xs border text-[11px] font-bold text-center truncate transition-colors cursor-pointer ${
                                         active
-                                            ? 'bg-blue-600 text-white border-blue-700 shadow-xs'
-                                            : 'bg-white text-slate-800 border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 shadow-2xs'
+                                            ? 'bg-[#2b579a] text-white border-[#1e4178]'
+                                            : 'bg-white text-neutral-900 border-[#d4d4d4] hover:bg-[#f1f3f5] hover:border-neutral-400'
                                     }`}
                                     title={item.title}
                                 >
@@ -898,18 +894,20 @@ export function AppLayout() {
 
                         <button
                             type="button"
-                            onClick={() => window.print()}
-                            className="mt-auto w-full px-2.5 py-2 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-900 hover:text-white text-[11px] font-bold text-slate-700 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                            onClick={() => {
+                                logout();
+                                window.location.href = '/login';
+                            }}
+                            className="mt-0.5 w-full px-2 py-1.5 rounded-xs border border-[#c0c2c4] bg-[#c8cacd] hover:bg-[#e1271b] hover:border-[#e1271b] text-[11px] font-bold text-white flex items-center justify-center gap-1 transition-colors cursor-pointer"
                         >
-                            <Printer className="w-3.5 h-3.5" />
-                            Print (Ctrl+P)
+                            Exit
                         </button>
                     </aside>
                 )}
             </div>
 
-            {/* BOTTOM STATUS & UTILITY BAR (Desktop lg+) */}
-            <footer className="plus-shell-chrome no-print hidden lg:flex fixed bottom-0 inset-x-0 h-7 bg-white border-t border-slate-300 px-3 items-center justify-between text-[11px] text-slate-700 z-30">
+            {/* BOTTOM CLASSIC WHITE PLUS STATUS & UTILITY BAR (Desktop lg+) */}
+            <footer className="plus-shell-chrome no-print hidden lg:flex fixed bottom-0 inset-x-0 h-7 bg-white border-t border-[#b5b5b5] px-3 items-center justify-between text-[11px] text-neutral-800 z-30">
                 <div className="flex items-center gap-2.5">
                     <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
                         <span className="w-2 h-2 rounded-full bg-emerald-500" />
