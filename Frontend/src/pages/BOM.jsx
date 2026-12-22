@@ -1107,13 +1107,13 @@ function BOMForm({ initialData, onNavigate, onSave }) {
 
                     <div className="md:col-span-2">
                         <label className="text-xs font-bold text-teal-800 uppercase tracking-wider block mb-1.5">
-                            Party Item Code (Product Code for Party)
+                            Party Item Code (For Party)
                         </label>
                         <input
                             type="text"
                             value={formData.partyItemCode || ''}
                             onChange={(e) => setFormData((p) => ({ ...p, partyItemCode: e.target.value.toUpperCase() }))}
-                            placeholder="e.g. 178332 (separate from Client Code)"
+                            placeholder="e.g. 178332"
                             className="w-full px-3 py-2 text-sm font-bold text-teal-900 bg-teal-50/40 border border-teal-300 rounded-lg focus:border-teal-600 outline-none uppercase"
                         />
                     </div>

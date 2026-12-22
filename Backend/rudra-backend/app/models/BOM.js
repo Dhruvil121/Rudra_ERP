@@ -52,4 +52,8 @@ const BOMSchema = new mongoose.Schema({
     packaging: [PackagingItemSchema] // Packaging Requirements
 }, { timestamps: true });
 
+if (mongoose.models.BOM && !mongoose.models.BOM.schema.path('partyItemCode')) {
+    delete mongoose.models.BOM;
+}
+
 export default mongoose.models.BOM || mongoose.model('BOM', BOMSchema);

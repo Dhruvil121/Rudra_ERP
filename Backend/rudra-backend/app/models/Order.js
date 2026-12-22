@@ -36,4 +36,8 @@ const OrderSchema = new mongoose.Schema({
     items: [OrderItemSchema]
 }, { timestamps: true });
 
+if (mongoose.models.Order && !mongoose.models.Order.schema.path('items')?.schema?.path('leftQty')) {
+    delete mongoose.models.Order;
+}
+
 export default mongoose.models.Order || mongoose.model('Order', OrderSchema);
