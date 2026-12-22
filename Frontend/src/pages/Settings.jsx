@@ -43,16 +43,16 @@ export default function SettingsModule() {
 
     return (
         <div className="w-full max-w-full min-w-0">
-            <div className="space-y-4 max-w-7xl mx-auto w-full max-w-full min-w-0">
-                {/* Top Header — Matches BOM Layout */}
-                <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
+            <div className="space-y-3.5 max-w-7xl mx-auto w-full max-w-full min-w-0">
+                {/* Top Header */}
+                <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-slate-300">
                     <div className="flex items-center gap-3">
-                        <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl shrink-0">
-                            <Shield className="w-6 h-6" />
+                        <div className="p-2.5 bg-indigo-100 text-indigo-600 rounded-md shrink-0">
+                            <Shield className="w-5 h-5" />
                         </div>
                         <div>
-                            <h1 className="text-xl font-bold text-slate-800">Access Management</h1>
-                            <p className="text-sm text-slate-500">
+                            <h1 className="text-lg sm:text-xl font-bold text-slate-900">Access Management</h1>
+                            <p className="text-xs sm:text-sm text-slate-500">
                                 Super Admin Control Panel — Manage users, modules, and process access
                             </p>
                         </div>
@@ -60,14 +60,14 @@ export default function SettingsModule() {
 
                     <button
                         onClick={() => setShowCreateForm(true)}
-                        className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm transition-colors self-start sm:self-auto"
+                        className="flex items-center justify-center gap-2 px-3.5 py-1.5 bg-blue-600 text-white text-xs sm:text-sm font-semibold rounded-md hover:bg-blue-700 shadow-2xs transition-colors self-start sm:self-auto"
                     >
                         <Plus className="w-4 h-4" /> Create Manager
                     </button>
                 </div>
 
-                {/* Full-Width White Search & Tabs Bar — Matches BOM Layout */}
-                <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 w-full">
+                {/* Full-Width Search & Tabs Bar */}
+                <div className="bg-white p-2.5 rounded-md shadow-2xs border border-slate-300 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2.5 w-full">
                     <div className="relative w-full sm:w-80">
                         <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                         <input

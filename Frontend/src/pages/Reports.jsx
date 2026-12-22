@@ -984,24 +984,24 @@ export default function ReportsModule() {
     }
 
     return (
-        <div className="w-full max-w-[1600px] mx-auto space-y-5 pb-12 overflow-x-hidden">
+        <div className="w-full max-w-[1600px] mx-auto space-y-3.5 pb-10 overflow-x-hidden">
             {/* TOP HEADER + TIMEFRAME CONTROLS + ACTIONS */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 no-print">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="bg-white rounded-md border border-slate-300 shadow-2xs p-3.5 sm:p-4 no-print">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div>
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">
-                                <SlidersHorizontal size={13} />
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold">
+                                <SlidersHorizontal size={12} />
                                 Generic Report Studio
                             </span>
-                            <span className="text-xs font-medium text-slate-400">
+                            <span className="text-[11px] font-medium text-slate-400">
                                 12 Live Datasets • Dynamic Group By • Custom Filters • Export & Print
                             </span>
                         </div>
-                        <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1.5 tracking-tight">
+                        <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 mt-1 tracking-tight">
                             {activeSchema.label}
                         </h1>
-                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                        <p className="text-xs text-slate-500 mt-0.5">
                             {activeSchema.description}
                         </p>
                     </div>
@@ -1011,9 +1011,9 @@ export default function ReportsModule() {
                             type="button"
                             onClick={() => refetch()}
                             disabled={isFetching}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-all cursor-pointer disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-all cursor-pointer disabled:opacity-50"
                         >
-                            <RefreshCw size={15} className={isFetching ? 'animate-spin' : ''} />
+                            <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} />
                             Refresh
                         </button>
 
@@ -1021,9 +1021,9 @@ export default function ReportsModule() {
                             <button
                                 type="button"
                                 onClick={handlePrintOrPDF}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold transition-all cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold transition-all cursor-pointer"
                             >
-                                <Printer size={15} />
+                                <Printer size={14} />
                                 Print / Save PDF
                             </button>
                         )}
@@ -1033,9 +1033,9 @@ export default function ReportsModule() {
                                 type="button"
                                 onClick={handleExportCSV}
                                 disabled={processedRows.length === 0}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-2xs transition-all cursor-pointer disabled:opacity-50"
                             >
-                                <Download size={15} />
+                                <Download size={14} />
                                 Export Excel (CSV)
                             </button>
                         )}
@@ -1043,8 +1043,8 @@ export default function ReportsModule() {
                 </div>
 
                 {/* Timeframe Switcher */}
-                <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl w-fit">
+                <div className="mt-3 pt-3 border-t border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-0.5 rounded-md border border-slate-300 w-fit">
                         {[
                             { id: 'all', label: 'All Time' },
                             { id: 'daily', label: 'Daily' },

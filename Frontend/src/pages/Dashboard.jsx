@@ -3,14 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import {
     Users, ShoppingCart, Factory, IndianRupee, Boxes, AlertTriangle,
     Search, ArrowUpRight, Truck, Layers, TrendingUp,
-    PieChart, Plus, MapPin, Clock
+    PieChart, Plus, MapPin, Clock, Calendar, RefreshCw
 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDashboard } from '../hooks/useDashboardData';
 import { useOrders } from '../hooks/useOrderData';
 import { useCustomerList } from '../hooks/useCustomerData';
 import { useInventory } from '../hooks/useInventoryData';
 import { useBOMs } from '../hooks/useBOMMasterData';
 import { useAssemblies } from '../hooks/useAssemblingData';
+import { formatOrderProductName } from '../utils/orderFormat';
 
 const formatINR = (num) => {
     const val = Number(num || 0);
@@ -29,21 +31,21 @@ const CATEGORY_COLORS = {
     'Other': { bar: 'bg-slate-400', stroke: '#94a3b8' }
 };
 
-function KpiCard({ title, value, subtitle, gradient, onClick, children }) {
+function KpiCard({ title, value, subtitle, toneClass = 'bg-blue-50 text-blue-600 border-blue-200', valueClass = 'text-slate-900', onClick, children }) {
     return (
         <div
             onClick={onClick}
-            className={`group bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs hover:shadow-md hover:border-slate-300 transition-all min-w-0 ${onClick ? 'cursor-pointer' : ''}`}
+            className={`group bg-white rounded-md border border-slate-300 px-3 py-2.5 shadow-2xs hover:border-blue-400 transition-colors min-w-0 ${onClick ? 'cursor-pointer' : ''}`}
         >
             <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">{title}</p>
-                    <h3 className="text-lg sm:text-2xl font-black text-slate-800 mt-1 truncate">{value}</h3>
+                    <p className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider truncate">{title}</p>
+                    <h3 className={`text-lg sm:text-xl font-black mt-0.5 truncate tabular-nums ${valueClass}`}>{value}</h3>
                     {subtitle && (
-                        <p className="text-[11px] font-medium text-slate-500 mt-0.5 truncate">{subtitle}</p>
+                        <p className="text-[10px] font-semibold text-slate-500 mt-0.5 truncate">{subtitle}</p>
                     )}
                 </div>
-                <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${gradient} text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform`}>
+                <div className={`w-8 h-8 rounded-md border flex items-center justify-center shrink-0 ${toneClass}`}>
                     {children}
                 </div>
             </div>
@@ -51,18 +53,39 @@ function KpiCard({ title, value, subtitle, gradient, onClick, children }) {
     );
 }
 
+const isWithinDays = (dateStr, days) => {
+    if (!days || days === 'all') return true;
+    if (!dateStr) return false;
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return true;
+    const diffDays = (Date.now() - d.getTime()) / (1000 * 60 * 60 * 24);
+    return diffDays <= Number(days);
+};
+
 export default function Dashboard() {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { data: dashData, isLoading: dashLoading } = useDashboard();
-    const { data: orders = [] } = useOrders();
+    const { data: rawOrders = [] } = useOrders();
     const { data: customers = [] } = useCustomerList();
     const { data: inventory = [] } = useInventory();
     const { data: boms = [] } = useBOMs();
-    const { data: assemblies = [] } = useAssemblies();
+    const { data: rawAssemblies = [] } = useAssemblies();
 
+    const [dashViewTab, setDashViewTab] = useState('overview'); // 'overview' | 'pipeline' | 'stock'
+    const [periodDays, setPeriodDays] = useState('90'); // '7' | '30' | '90' | 'all'
     const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'dispatches' | 'lowstock'
     const [searchTerm, setSearchTerm] = useState('');
     const [hoveredBarIdx, setHoveredBarIdx] = useState(null);
+
+    const orders = useMemo(
+        () => rawOrders.filter((o) => isWithinDays(o.date || o.createdAt, periodDays)),
+        [rawOrders, periodDays]
+    );
+    const assemblies = useMemo(
+        () => rawAssemblies.filter((a) => isWithinDays(a.dispatchedAt || a.createdAt, periodDays)),
+        [rawAssemblies, periodDays]
+    );
 
     // Live Metrics merging backend summary + query hooks for real-time responsiveness
     const metrics = useMemo(() => {
@@ -289,103 +312,159 @@ export default function Dashboard() {
     }, [metrics.categoryBreakdown]);
 
     return (
-        <div className="space-y-5 max-w-7xl mx-auto pb-16 w-full min-w-0">
-            {/* Executive Header */}
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
-                <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                            Rudra ERP Command Center
+        <div className="space-y-3 w-full min-w-0 pb-6">
+            {/* EPlus Hybrid Dashboard Header Bar + Sub-Tabs + Period Selector */}
+            <div className="bg-white rounded-md border border-slate-300 px-3.5 py-2.5 shadow-2xs space-y-2.5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                        <h1 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                            Business Dashboard
                         </h1>
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold uppercase shrink-0">
+                        <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-[10px] font-extrabold text-slate-700 uppercase">
+                            {periodDays === 'all' ? 'All Time' : `${periodDays} Days`}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold uppercase">
                             Live Sync
                         </span>
                     </div>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                        Real-time orders, production pipeline, assembly throughput & dispatch analytics
-                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded px-2 py-1 text-[11px]">
+                            <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                            <span className="font-bold text-slate-500 uppercase text-[10px]">Period</span>
+                            <select
+                                value={periodDays}
+                                onChange={(e) => setPeriodDays(e.target.value)}
+                                className="bg-transparent font-bold text-slate-800 outline-none cursor-pointer"
+                            >
+                                <option value="7">7 Days</option>
+                                <option value="30">30 Days</option>
+                                <option value="90">90 Days</option>
+                                <option value="all">All Time</option>
+                            </select>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => queryClient.invalidateQueries()}
+                            className="p-1.5 border border-slate-300 rounded bg-white hover:bg-slate-50 text-slate-600 cursor-pointer"
+                            title="Refresh Dashboard Data"
+                        >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => navigate('/orders')}
+                            className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded shadow-2xs transition-colors cursor-pointer"
+                        >
+                            <Plus className="w-3.5 h-3.5" /> New Order
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/dispatch')}
+                            className="flex items-center gap-1 px-3 py-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 text-xs font-bold rounded transition-colors cursor-pointer"
+                        >
+                            <Truck className="w-3.5 h-3.5" /> Dispatch Log
+                        </button>
+                    </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => navigate('/orders')}
-                        className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs transition-colors"
-                    >
-                        <Plus className="w-3.5 h-3.5" /> New Order
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => navigate('/dispatch')}
-                        className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg transition-colors"
-                    >
-                        <Truck className="w-3.5 h-3.5" /> Dispatch Log
-                    </button>
+                {/* EPlus Sub-Tabs */}
+                <div className="flex items-center gap-1 border-t border-slate-200 pt-2 overflow-x-auto no-scrollbar">
+                    {[
+                        { key: 'overview', label: 'Overview' },
+                        { key: 'pipeline', label: 'Production & Dispatch Trend' },
+                        { key: 'stock', label: 'Inventory & Alerts' }
+                    ].map((t) => (
+                        <button
+                            key={t.key}
+                            type="button"
+                            onClick={() => setDashViewTab(t.key)}
+                            className={`px-3 py-1 rounded text-xs font-bold transition-colors shrink-0 cursor-pointer ${
+                                dashViewTab === t.key
+                                    ? 'bg-slate-900 text-white'
+                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                            }`}
+                        >
+                            {t.label}
+                        </button>
+                    ))}
                 </div>
             </div>
 
-            {/* 6 Executive KPI Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+            {/* 6 Compact EPlus KPI Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">
                 <KpiCard
                     title="Customers"
                     value={metrics.customerCount}
                     subtitle="Active Parties"
-                    gradient="bg-gradient-to-br from-purple-500 to-indigo-600"
+                    valueClass="text-indigo-700"
+                    toneClass="bg-indigo-50 text-indigo-600 border-indigo-200"
                     onClick={() => navigate('/customers')}
                 >
-                    <Users className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <Users className="w-4 h-4" />
                 </KpiCard>
                 <KpiCard
                     title="Pending Orders"
                     value={metrics.pendingOrders}
-                    subtitle={`${orders.length} Total PIs`}
-                    gradient="bg-gradient-to-br from-amber-500 to-orange-600"
+                    subtitle={`${orders.length} Period PIs`}
+                    valueClass="text-amber-700"
+                    toneClass="bg-amber-50 text-amber-600 border-amber-200"
                     onClick={() => navigate('/orders')}
                 >
-                    <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <ShoppingCart className="w-4 h-4" />
                 </KpiCard>
                 <KpiCard
                     title="In Production"
                     value={metrics.activeMfg}
                     subtitle="Active Sequences"
-                    gradient="bg-gradient-to-br from-blue-500 to-cyan-600"
+                    valueClass="text-blue-700"
+                    toneClass="bg-blue-50 text-blue-600 border-blue-200"
                     onClick={() => navigate('/process')}
                 >
-                    <Factory className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <Factory className="w-4 h-4" />
                 </KpiCard>
                 <KpiCard
                     title="Stock Value"
                     value={formatINR(metrics.valuation)}
                     subtitle={`${inventory.length} Groups`}
-                    gradient="bg-gradient-to-br from-emerald-500 to-teal-600"
+                    valueClass="text-emerald-700"
+                    toneClass="bg-emerald-50 text-emerald-600 border-emerald-200"
                     onClick={() => navigate('/inventory')}
                 >
-                    <IndianRupee className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <IndianRupee className="w-4 h-4" />
                 </KpiCard>
                 <KpiCard
                     title="Master BOMs"
                     value={metrics.bomCount}
                     subtitle="Product Recipes"
-                    gradient="bg-gradient-to-br from-indigo-500 to-blue-700"
-                    onClick={() => navigate('/bom')}
+                    valueClass="text-slate-900"
+                    toneClass="bg-slate-100 text-slate-700 border-slate-300"
+                    onClick={() => navigate('/BOM')}
                 >
-                    <Boxes className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <Boxes className="w-4 h-4" />
                 </KpiCard>
                 <KpiCard
                     title="Low Stock"
                     value={metrics.lowStockCount}
                     subtitle="SKUs ≤ 10 Qty"
-                    gradient="bg-gradient-to-br from-rose-500 to-red-600"
-                    onClick={() => setActiveTab('lowstock')}
+                    valueClass="text-rose-700"
+                    toneClass="bg-rose-50 text-rose-600 border-rose-200"
+                    onClick={() => {
+                        setDashViewTab('overview');
+                        setActiveTab('lowstock');
+                    }}
                 >
-                    <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <AlertTriangle className="w-4 h-4" />
                 </KpiCard>
             </div>
 
-            {/* Interactive Graphs Section — Stacks cleanly on <1280px so sidebar never cramps charts */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            {/* Interactive Graphs Section */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
                 {/* Graph 1: Order Production & Dispatch Pipeline */}
-                <div className="xl:col-span-12 bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-4">
+                {(dashViewTab === 'overview' || dashViewTab === 'pipeline') && (
+                <div className="xl:col-span-12 bg-white rounded-md border border-slate-300 p-3.5 shadow-2xs space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
                             <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl shrink-0">
@@ -435,9 +514,11 @@ export default function Dashboard() {
                         ))}
                     </div>
                 </div>
+                )}
 
                 {/* Graph 2: Order vs Assembly vs Dispatch Grouped Bar Chart */}
-                <div className="xl:col-span-6 bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
+                {(dashViewTab === 'overview' || dashViewTab === 'pipeline') && (
+                <div className={`${dashViewTab === 'pipeline' ? 'xl:col-span-12' : 'xl:col-span-6'} bg-white rounded-md border border-slate-300 p-3.5 shadow-2xs flex flex-col justify-between min-w-0`}>
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                         <div className="flex items-center gap-2.5 min-w-0">
                             <div className="p-2 bg-blue-50 text-blue-600 rounded-xl shrink-0">
@@ -533,9 +614,11 @@ export default function Dashboard() {
                         </div>
                     )}
                 </div>
+                )}
 
                 {/* Graph 3: Inventory Valuation & Category Donut Breakdown — Responsive Zero-Overlap Layout */}
-                <div className="xl:col-span-6 bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
+                {(dashViewTab === 'overview' || dashViewTab === 'stock') && (
+                <div className={`${dashViewTab === 'stock' ? 'xl:col-span-12' : 'xl:col-span-6'} bg-white rounded-md border border-slate-300 p-3.5 shadow-2xs flex flex-col justify-between min-w-0`}>
                     <div className="flex items-center justify-between gap-2 mb-4">
                         <div className="flex items-center gap-2.5 min-w-0">
                             <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl shrink-0">
@@ -606,11 +689,12 @@ export default function Dashboard() {
                         </div>
                     )}
                 </div>
+                )}
             </div>
 
             {/* Bottom Activity Tabs & Search */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-                <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col md:flex-row justify-between md:items-center gap-3">
+            <div className="bg-white rounded-md border border-slate-300 shadow-2xs overflow-hidden">
+                <div className="px-3.5 py-2.5 border-b border-slate-200 bg-slate-50/70 flex flex-col md:flex-row justify-between md:items-center gap-2.5">
                     <div className="flex flex-wrap gap-1 p-1 bg-slate-100 rounded-xl">
                         <button
                             type="button"
@@ -708,17 +792,17 @@ export default function Dashboard() {
                                 <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
                                     {filteredOrders.map((o) => {
                                         const qty = (o.items || []).reduce((s, i) => s + Number(i.qty || 0), 0);
-                                        const codes = (o.items || []).map((i) => i.rudraCode).filter(Boolean).join(', ');
+                                        const codes = (o.items || []).map((i) => formatOrderProductName(i, o.partyCode)).filter(Boolean).join(', ');
                                         return (
-                                            <tr key={o._id} onClick={() => navigate('/orders')} className="hover:bg-slate-50 cursor-pointer">
-                                                <td className="p-3.5 font-bold text-indigo-600">{o.piNo || 'N/A'}</td>
-                                                <td className="p-3.5">
+                                            <tr key={o._id} onClick={() => navigate('/orders')} className="hover:bg-blue-50/40 cursor-pointer">
+                                                <td className="px-3 py-2 font-bold text-indigo-600">{o.piNo || 'N/A'}</td>
+                                                <td className="px-3 py-2">
                                                     <div className="font-semibold text-slate-800">{o.name}</div>
-                                                    <div className="text-xs text-slate-400">{o.partyCode || '-'}{o.city ? ` • ${o.city}` : ''}</div>
+                                                    <div className="text-[11px] text-slate-400">{o.partyCode || '-'}{o.city ? ` • ${o.city}` : ''}</div>
                                                 </td>
-                                                <td className="p-3.5 font-semibold text-blue-600">{codes || '-'}</td>
-                                                <td className="p-3.5 text-center font-bold text-slate-700">{qty} Sets</td>
-                                                <td className="p-3.5 text-right">
+                                                <td className="px-3 py-2 font-semibold text-blue-700 text-xs">{codes || '-'}</td>
+                                                <td className="px-3 py-2 text-center font-bold text-slate-700">{qty}</td>
+                                                <td className="px-3 py-2 text-right">
                                                     <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full uppercase ${
                                                         o.status === 'Dispatched'
                                                             ? 'bg-emerald-100 text-emerald-700'

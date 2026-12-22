@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
     Menu,
     X,
@@ -9,7 +10,17 @@ import {
     LayoutGrid,
     ArrowUp,
     LogOut,
-    ChevronRight
+    ChevronDown,
+    ChevronRight,
+    ChevronLeft,
+    Search,
+    Printer,
+    Keyboard,
+    Clock,
+    Database,
+    Repeat,
+    BarChart3,
+    Wrench
 } from 'lucide-react';
 import { useAuth, ACTIONS } from '../context/AuthContext';
 import { ERP_MODULES } from '../config/modules';
@@ -20,31 +31,84 @@ const SHORT_LABELS = {
     order: 'Orders',
     inventory: 'Stock',
     process: 'Process',
-    assembling: 'Assembly',
+    assembling: 'Assem.',
     dispatch: 'Dispatch',
     reports: 'Reports',
     leads: 'Leads',
     BOM: 'BOM',
-    settings: 'Settings'
+    settings: 'Setup'
 };
 
 const DOCK_PRIORITY = [
     'dashboard',
     'order',
     'process',
+    'assembling',
     'dispatch',
     'inventory',
-    'assembling',
-    'reports',
     'customer',
+    'reports',
     'BOM',
     'leads',
     'settings'
 ];
 
+const LEFT_TILE_IDS = ['dashboard', 'order', 'process', 'assembling', 'dispatch', 'inventory', 'customer'];
+
+const MENU_GROUPS = [
+    {
+        id: 'master',
+        label: 'Master',
+        icon: Database,
+        items: ['customer', 'inventory', 'BOM']
+    },
+    {
+        id: 'transaction',
+        label: 'Transaction',
+        icon: Repeat,
+        items: ['order', 'process', 'assembling', 'dispatch', 'leads']
+    },
+    {
+        id: 'report',
+        label: 'Report',
+        icon: BarChart3,
+        items: ['dashboard', 'reports']
+    }
+];
+
+const getIndianFinancialYear = (date = new Date()) => {
+    const year = date.getFullYear();
+    const month = date.getMonth(); // 0-indexed (3 = April)
+    const startYear = month >= 3 ? year : year - 1;
+    return `${startYear}-${startYear + 1}`;
+};
+
+const formatFooterClock = (date) => {
+    const dStr = date.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+    }).replaceAll('/', '-');
+    const tStr = date.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+    });
+    return { dateStr: dStr, timeStr: tStr };
+};
+
 export function AppLayout() {
     const [isMobileOpen, setIsMobileOpen] = useState(false);
     const [isQuickSheetOpen, setIsQuickSheetOpen] = useState(false);
+    const [openMenuId, setOpenMenuId] = useState(null);
+    const [showRightPanel, setShowRightPanel] = useState(true);
+    const [showF10Modal, setShowF10Modal] = useState(false);
+    const [f10Query, setF10Query] = useState('');
+    const [f10SelectedIdx, setF10SelectedIdx] = useState(0);
+    const [showShortcutsModal, setShowShortcutsModal] = useState(false);
     const [installPrompt, setInstallPrompt] = useState(null);
     const [isInstalled, setIsInstalled] = useState(() => {
         if (typeof window === 'undefined') return false;
@@ -55,10 +119,25 @@ export function AppLayout() {
     });
     const [showInstallGuide, setShowInstallGuide] = useState(false);
     const [showScrollTop, setShowScrollTop] = useState(false);
+    const [nowClock, setNowClock] = useState(() => new Date());
 
+    const [openTabs, setOpenTabs] = useState(['/']);
+    const [recentPaths, setRecentPaths] = useState(['/orders', '/process', '/assembling', '/dispatch']);
+
+    const menuBarRef = useRef(null);
+    const f10InputRef = useRef(null);
     const location = useLocation();
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { hasPermission, user, logout, refreshUser } = useAuth();
 
+    // Live footer IST clock
+    useEffect(() => {
+        const timer = setInterval(() => setNowClock(new Date()), 1000);
+        return () => clearInterval(timer);
+    }, []);
+
+    // PWA install events
     useEffect(() => {
         const handleBeforeInstall = (e) => {
             e.preventDefault();
@@ -68,7 +147,6 @@ export function AppLayout() {
             setIsInstalled(true);
             setInstallPrompt(null);
         };
-
         window.addEventListener('beforeinstallprompt', handleBeforeInstall);
         window.addEventListener('appinstalled', handleAppInstalled);
         return () => {
@@ -77,18 +155,107 @@ export function AppLayout() {
         };
     }, []);
 
+    // Scroll to top indicator
     useEffect(() => {
-        const onScroll = () => {
-            setShowScrollTop(window.scrollY > 240);
-        };
+        const onScroll = () => setShowScrollTop(window.scrollY > 240);
         window.addEventListener('scroll', onScroll, { passive: true });
         return () => window.removeEventListener('scroll', onScroll);
     }, []);
 
+    // Sync user session on navigation (pure external side-effect only)
     useEffect(() => {
         refreshUser();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }, [location.pathname, refreshUser]);
+
+    const goToPath = useCallback(
+        (targetPath) => {
+            const norm = targetPath === '/bom' ? '/BOM' : targetPath;
+            setOpenMenuId(null);
+            setIsMobileOpen(false);
+            setIsQuickSheetOpen(false);
+            setOpenTabs((prev) => (prev.includes(norm) ? prev : [...prev.slice(-7), norm]));
+            if (norm !== '/') {
+                setRecentPaths((prev) => [norm, ...prev.filter((p) => p !== norm)].slice(0, 5));
+            }
+            navigate(targetPath);
+        },
+        [navigate]
+    );
+
+    // Close dropdown menus when clicking outside
+    useEffect(() => {
+        const handleOutside = (e) => {
+            if (menuBarRef.current && !menuBarRef.current.contains(e.target)) {
+                setOpenMenuId(null);
+            }
+        };
+        document.addEventListener('mousedown', handleOutside);
+        return () => document.removeEventListener('mousedown', handleOutside);
+    }, []);
+
+    // Global Plus Keyboard Shortcuts:
+    // - F10 or Ctrl/Cmd+K -> Quick Command Search
+    // - Escape -> Close overlays/dropdowns
+    // - Enter inside <form>/ERP inputs -> Jump cleanly to next field (desktop ERP speed!)
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (e.key === 'F10' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+                e.preventDefault();
+                setF10Query('');
+                setF10SelectedIdx(0);
+                setShowF10Modal((prev) => !prev);
+                return;
+            }
+
+            if (e.key === 'Escape') {
+                setOpenMenuId(null);
+                setShowF10Modal(false);
+                setShowShortcutsModal(false);
+                return;
+            }
+
+            // Plus-style Enter -> Next Field navigation inside forms
+            if (e.key !== 'Enter' || e.defaultPrevented) return;
+            const target = e.target;
+            if (!target || target.tagName === 'TEXTAREA' || target.tagName === 'BUTTON') return;
+            if (target.dataset?.rcCell || target.dataset?.enterIgnore) return;
+
+            const type = (target.getAttribute('type') || '').toLowerCase();
+            if (type === 'submit' || type === 'button' || type === 'checkbox' || type === 'radio') return;
+
+            const formScope = target.closest('form, .erp-form');
+            if (!formScope) return;
+
+            const focusables = Array.from(
+                formScope.querySelectorAll(
+                    'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([disabled]), select:not([disabled])'
+                )
+            ).filter((el) => el.offsetParent !== null);
+
+            const idx = focusables.indexOf(target);
+            if (idx === -1) return;
+
+            const nextEl = e.shiftKey ? focusables[idx - 1] : focusables[idx + 1];
+            if (nextEl) {
+                e.preventDefault();
+                nextEl.focus();
+                if (typeof nextEl.select === 'function' && nextEl.tagName === 'INPUT') {
+                    nextEl.select();
+                }
+            }
+        };
+
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, []);
+
+    useEffect(() => {
+        if (showF10Modal) {
+            const t = setTimeout(() => f10InputRef.current?.focus(), 30);
+            return () => clearTimeout(t);
+        }
+    }, [showF10Modal]);
 
     const handleInstallClick = async () => {
         if (installPrompt) {
@@ -112,189 +279,256 @@ export function AppLayout() {
         setIsQuickSheetOpen(false);
     };
 
-    const permittedModules = ERP_MODULES.filter((module) => {
-        if (module.id === 'dispatch') {
-            return (
-                hasPermission('dispatch', ACTIONS.VIEW) ||
-                hasPermission('assembling', ACTIONS.VIEW) ||
-                hasPermission('order', ACTIONS.VIEW)
-            );
-        }
-        return hasPermission(module.id, ACTIONS.VIEW);
-    });
+    const permittedModules = useMemo(() => {
+        return ERP_MODULES.filter((module) => {
+            if (module.id === 'dispatch') {
+                return (
+                    hasPermission('dispatch', ACTIONS.VIEW) ||
+                    hasPermission('assembling', ACTIONS.VIEW) ||
+                    hasPermission('order', ACTIONS.VIEW)
+                );
+            }
+            return hasPermission(module.id, ACTIONS.VIEW);
+        });
+    }, [hasPermission]);
 
-    const navItems = [
-        { id: 'dashboard', title: 'Dashboard', path: '/', icon: LayoutDashboard },
-        ...permittedModules,
-        ...(user?.role === 'super_admin'
-            ? [{ id: 'settings', title: 'Settings', path: '/settings', icon: Shield }]
-            : [])
-    ];
+    const navItems = useMemo(
+        () => [
+            { id: 'dashboard', title: 'Dashboard', description: 'Business Command Center', path: '/', icon: LayoutDashboard },
+            ...permittedModules,
+            ...(user?.role === 'super_admin'
+                ? [{ id: 'settings', title: 'Settings', description: 'Roles & Process Access', path: '/settings', icon: Shield }]
+                : [])
+        ],
+        [permittedModules, user?.role]
+    );
 
-    const currentItem = navItems.find((item) => item.path === location.pathname) || navItems[0];
+    const navById = useMemo(() => {
+        const m = new Map();
+        navItems.forEach((it) => m.set(it.id, it));
+        return m;
+    }, [navItems]);
+
+    const navByPath = useMemo(() => {
+        const m = new Map();
+        navItems.forEach((it) => m.set(it.path, it));
+        return m;
+    }, [navItems]);
+
+    const normalizedPath = location.pathname === '/bom' ? '/BOM' : location.pathname;
+    const currentItem = navByPath.get(normalizedPath) || navItems[0];
     const currentTitle = currentItem?.title || 'Rudra ERP';
-    const CurrentIcon = currentItem?.icon || LayoutDashboard;
 
-    const orderedDockCandidates = DOCK_PRIORITY.map((id) =>
-        navItems.find((item) => item.id === id)
-    ).filter(Boolean);
+    const leftDockTiles = useMemo(
+        () => LEFT_TILE_IDS.map((id) => navById.get(id)).filter(Boolean),
+        [navById]
+    );
+
+    // Build Plus top dropdown menu structure dynamically filtered by user permissions
+    const menuGroups = useMemo(() => {
+        const groups = MENU_GROUPS.map((g) => ({
+            ...g,
+            entries: g.items.map((id) => navById.get(id)).filter(Boolean)
+        })).filter((g) => g.entries.length > 0);
+
+        if (navById.has('settings')) {
+            groups.push({
+                id: 'setup',
+                label: 'Setup',
+                icon: Shield,
+                entries: [navById.get('settings')]
+            });
+        }
+        return groups;
+    }, [navById]);
+
+    // Right "Last Options & Quick Shortcuts" stack
+    const rightOptionLinks = useMemo(() => {
+        const recent = recentPaths
+            .map((p) => navByPath.get(p))
+            .filter(Boolean);
+        const defaults = navItems.filter((it) => it.id !== 'dashboard');
+        const combined = [...recent, ...defaults];
+        const seen = new Set();
+        return combined.filter((item) => {
+            if (seen.has(item.path)) return false;
+            seen.add(item.path);
+            return true;
+        }).slice(0, 9);
+    }, [recentPaths, navByPath, navItems]);
+
+    // Mobile Bottom 5-Dock items
+    const orderedDockCandidates = DOCK_PRIORITY.map((id) => navById.get(id)).filter(Boolean);
     const primaryDockItems = orderedDockCandidates.slice(0, 4);
-    const leftDockItems = primaryDockItems.slice(0, 2);
-    const rightDockItems = primaryDockItems.slice(2, 4);
+    const leftMobileDock = primaryDockItems.slice(0, 2);
+    const rightMobileDock = primaryDockItems.slice(2, 4);
+
+    // Ensure tabs stay accurate even if child pages call navigate() directly
+    const visibleOpenTabs = useMemo(
+        () => (openTabs.includes(normalizedPath) ? openTabs : [...openTabs.slice(-7), normalizedPath]),
+        [openTabs, normalizedPath]
+    );
+
+    // F10 Quick Search results (Modules + cached Orders & Customers + Print action)
+    const f10Results = useMemo(() => {
+        const q = f10Query.trim().toLowerCase();
+        const items = navItems.map((m) => ({
+            type: 'module',
+            key: `mod-${m.path}`,
+            title: m.title,
+            subtitle: m.description || m.path,
+            badge: 'MODULE',
+            onSelect: () => goToPath(m.path)
+        }));
+
+        const cachedOrders = queryClient.getQueryData(['orders']) || [];
+        if (Array.isArray(cachedOrders) && navById.has('order')) {
+            cachedOrders.slice(0, 40).forEach((o) => {
+                items.push({
+                    type: 'order',
+                    key: `ord-${o._id}`,
+                    title: `${o.piNo || 'Order'} — ${o.name || ''}`,
+                    subtitle: `${o.partyCode || ''} ${(o.items || []).map((i) => i.rudraCode).join(', ')}`.trim(),
+                    badge: o.status || 'ORDER',
+                    onSelect: () => goToPath('/orders')
+                });
+            });
+        }
+
+        const cachedCustomers = queryClient.getQueryData(['customers']) || [];
+        if (Array.isArray(cachedCustomers) && navById.has('customer')) {
+            cachedCustomers.slice(0, 40).forEach((c) => {
+                items.push({
+                    type: 'party',
+                    key: `cust-${c._id}`,
+                    title: c.firmName || c.personalName || 'Party',
+                    subtitle: `${c.partyCode || ''} ${c.city ? `• ${c.city}` : ''}`.trim(),
+                    badge: 'PARTY',
+                    onSelect: () => goToPath('/customers')
+                });
+            });
+        }
+
+        items.push({
+            type: 'action',
+            key: 'act-print',
+            title: `Print Current Screen (${currentTitle})`,
+            subtitle: 'Ctrl+P — Open print preview for active screen',
+            badge: 'ACTION',
+            onSelect: () => window.print()
+        });
+
+        const filtered = q
+            ? items.filter(
+                  (it) =>
+                      it.title.toLowerCase().includes(q) ||
+                      it.subtitle.toLowerCase().includes(q) ||
+                      it.badge.toLowerCase().includes(q)
+              )
+            : items.slice(0, 12);
+
+        return filtered.slice(0, 12);
+    }, [f10Query, navItems, queryClient, navById, currentTitle, goToPath]);
+
+    const handleCloseTab = (e, tabPath) => {
+        e.stopPropagation();
+        if (tabPath === '/') return;
+        const remaining = visibleOpenTabs.filter((t) => t !== tabPath);
+        const safeTabs = remaining.length > 0 ? remaining : ['/'];
+        setOpenTabs(safeTabs);
+        if (normalizedPath === tabPath) {
+            navigate(safeTabs[safeTabs.length - 1] || '/');
+        }
+    };
+
+    const { dateStr, timeStr } = formatFooterClock(nowClock);
+    const fyLabel = getIndianFinancialYear(nowClock);
 
     return (
-        <div
-            className="min-h-screen w-full max-w-full overflow-x-clip relative bg-[#edf1f7]"
-            style={{
-                backgroundImage:
-                    'radial-gradient(circle at 12% 10%, rgba(148, 163, 184, 0.22), transparent 42%), radial-gradient(circle at 88% 85%, rgba(191, 219, 254, 0.26), transparent 45%)'
-            }}
-        >
-            {/* Mobile/Tablet Sidebar Backdrop */}
-            {isMobileOpen && (
-                <div
-                    className="fixed inset-0 bg-slate-900/25 backdrop-blur-[3px] z-40 lg:hidden transition-opacity no-print"
-                    onClick={() => setIsMobileOpen(false)}
-                />
-            )}
-
-            {/* Mobile Quick Navigation Backdrop */}
-            {isQuickSheetOpen && (
-                <div
-                    className="fixed inset-0 bg-slate-900/30 backdrop-blur-[3px] z-40 lg:hidden transition-opacity no-print"
-                    onClick={() => setIsQuickSheetOpen(false)}
-                />
-            )}
-
-            {/* Frosted Crystal Translucent Sidebar */}
-            <aside
-                className={`
-                    fixed inset-y-0 left-0 z-50 w-64
-                    bg-white/62 backdrop-blur-2xl backdrop-saturate-150
-                    text-slate-700 border-r border-white/80 ring-1 ring-slate-900/[0.06]
-                    shadow-[8px_0_32px_-12px_rgba(15,23,42,0.14)]
-                    transition-transform duration-300 ease-in-out
-                    lg:translate-x-0 flex flex-col no-print
-                    ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'}
-                `}
-            >
-                <div className="h-16 flex items-center justify-between px-5 bg-white/45 border-b border-slate-200/70">
-                    <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-extrabold text-sm shadow-xs">
-                            R
-                        </div>
-                        <div className="leading-tight">
-                            <span className="font-bold text-[15px] tracking-tight text-slate-900 block">
-                                Rudra ERP
-                            </span>
-                            <span className="text-[10px] font-semibold text-slate-500 tracking-wide uppercase">
-                                Industrial Suite
-                            </span>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => setIsMobileOpen(false)}
-                        className="lg:hidden text-slate-500 hover:text-slate-900 p-1.5 rounded-lg hover:bg-slate-900/5"
-                        aria-label="Close Navigation Menu"
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
-                </div>
-
-                <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-                    {navItems.map((item) => {
-                        const Icon = item.icon;
-                        return (
-                            <NavLink
-                                key={item.id}
-                                to={item.path}
-                                end={item.path === '/'}
-                                onClick={closeMobileDrawers}
-                                className={({ isActive }) =>
-                                    `flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-semibold transition-all ${
-                                        isActive
-                                            ? 'bg-slate-900 text-white shadow-sm'
-                                            : 'text-slate-600 hover:bg-slate-900/[0.05] hover:text-slate-950'
-                                    }`
-                                }
-                            >
-                                {({ isActive }) => (
-                                    <>
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <Icon
-                                                strokeWidth={1.75}
-                                                className={`w-[17px] h-[17px] shrink-0 ${
-                                                    isActive ? 'text-white' : 'text-slate-500'
-                                                }`}
-                                            />
-                                            <span className="truncate">{item.title}</span>
-                                        </div>
-                                        {isActive && (
-                                            <span className="w-1.5 h-1.5 rounded-full bg-white/80 shrink-0" />
-                                        )}
-                                    </>
-                                )}
-                            </NavLink>
-                        );
-                    })}
-                </nav>
-
-                {!isInstalled && (
-                    <div className="p-3.5 border-t border-slate-200/70 bg-white/35">
-                        <button
-                            type="button"
-                            onClick={handleInstallClick}
-                            className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
-                        >
-                            <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            Install App
-                        </button>
-                    </div>
-                )}
-            </aside>
-
-            {/* Main Content Wrapper */}
-            <div className="min-h-screen flex flex-col w-full lg:ml-64 lg:w-[calc(100%-16rem)] max-w-full transition-all">
-                {/* Frosted Crystal Top Header */}
-                <header className="h-14 sm:h-16 bg-white/70 backdrop-blur-2xl backdrop-saturate-150 border-b border-slate-200/75 px-3 sm:px-5 lg:px-8 flex items-center justify-between sticky top-0 z-30 w-full max-w-full no-print">
-                    <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 mr-2">
+        <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#eef3f8] text-slate-900">
+            {/* TOP SHELL BAR 1: Plus Company / Year / Search (F10) / User */}
+            <header className="plus-shell-chrome no-print sticky top-0 z-40 bg-white border-b border-slate-300 shadow-2xs">
+                <div className="h-11 px-2.5 sm:px-4 flex items-center justify-between gap-2 border-b border-slate-200/80">
+                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                         <button
                             type="button"
                             onClick={() => setIsMobileOpen(true)}
-                            className="p-2 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-900/5 rounded-xl lg:hidden shrink-0 active:scale-95 transition-all"
+                            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-md lg:hidden shrink-0 cursor-pointer"
                             aria-label="Open Navigation Menu"
                         >
-                            <Menu className="w-5 h-5" strokeWidth={1.75} />
+                            <Menu className="w-5 h-5" />
                         </button>
 
-                        <div className="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200/80 bg-white/80 text-slate-700 shrink-0 shadow-2xs">
-                            <CurrentIcon className="w-4 h-4" strokeWidth={1.75} />
-                        </div>
+                        <button
+                            type="button"
+                            onClick={() => goToPath('/')}
+                            className="flex items-center gap-2 shrink-0 cursor-pointer"
+                        >
+                            <div className="w-7 h-7 rounded-md bg-blue-600 text-white font-black text-xs flex items-center justify-center shadow-2xs">
+                                R
+                            </div>
+                            <div className="leading-none text-left">
+                                <span className="font-extrabold text-xs sm:text-sm text-slate-900 block tracking-tight">
+                                    Rudra ERP
+                                </span>
+                                <span className="text-[9px] font-bold text-blue-700 uppercase tracking-wider">
+                                    Plus Suite
+                                </span>
+                            </div>
+                        </button>
 
-                        <div className="min-w-0">
-                            <h1 className="text-sm sm:text-base md:text-lg font-bold text-slate-900 truncate tracking-tight">
-                                {currentTitle}
-                            </h1>
+                        <div className="hidden md:flex items-center gap-2 text-xs font-bold text-slate-700 pl-2 border-l border-slate-300">
+                            <span className="text-slate-900">1 : Rudra Hardware Enterprise</span>
+                            <span className="text-slate-300">|</span>
+                            <span className="text-blue-700">Year : {fyLabel}</span>
+                            <span className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[10px] font-extrabold text-slate-700">
+                                0001-HO
+                            </span>
                         </div>
                     </div>
 
-                    {/* Header Right Actions */}
-                    <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                    {/* Right Header Actions: Search F10 + Panel Toggle + Install + User + Logout */}
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setF10Query('');
+                                setF10SelectedIdx(0);
+                                setShowF10Modal(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 hover:bg-blue-50 border border-slate-300 hover:border-blue-400 rounded-md text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
+                            title="Quick Search Modules, Orders & Parties (F10)"
+                        >
+                            <Search className="w-3.5 h-3.5 text-blue-600" />
+                            <span className="hidden sm:inline">Search</span>
+                            <kbd className="hidden md:inline px-1 py-0.2 bg-white border border-slate-300 rounded text-[9px] font-mono text-slate-500">
+                                F10
+                            </kbd>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setShowShortcutsModal(true)}
+                            className="hidden sm:inline-flex items-center justify-center p-1.5 border border-slate-200 hover:bg-slate-100 text-slate-600 rounded-md cursor-pointer"
+                            title="Keyboard Shortcuts"
+                        >
+                            <Keyboard className="w-3.5 h-3.5" />
+                        </button>
+
                         {!isInstalled && (
                             <button
                                 type="button"
                                 onClick={handleInstallClick}
-                                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-white/80 border border-slate-200/90 hover:bg-white text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                                title="Install App to your device"
+                                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] font-bold rounded-md cursor-pointer"
+                                title="Install App"
                             >
-                                <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
-                                <span className="hidden sm:inline">Install App</span>
+                                <Download className="w-3.5 h-3.5 text-blue-600" />
+                                <span className="hidden xl:inline">Install</span>
                             </button>
                         )}
 
-                        <div className="flex items-center gap-2 bg-white/80 border border-slate-200/80 rounded-full pl-1 pr-2.5 py-1">
-                            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-[11px] shrink-0">
+                        <div className="flex items-center gap-1.5 bg-slate-100 border border-slate-300 rounded-md px-2 py-1">
+                            <div className="w-5 h-5 rounded bg-slate-900 text-white flex items-center justify-center font-bold text-[10px] shrink-0">
                                 {user?.name
                                     ?.split(' ')
                                     .map((n) => n[0])
@@ -302,7 +536,7 @@ export function AppLayout() {
                                     .toUpperCase()
                                     .slice(0, 2) || 'U'}
                             </div>
-                            <span className="text-xs font-semibold text-slate-700 hidden md:block max-w-[120px] truncate">
+                            <span className="text-[11px] font-bold text-slate-800 hidden sm:inline max-w-[110px] truncate">
                                 {user?.name || 'User'}
                             </span>
                         </div>
@@ -313,40 +547,390 @@ export function AppLayout() {
                                 logout();
                                 window.location.href = '/login';
                             }}
-                            className="inline-flex items-center gap-1 text-xs px-2.5 sm:px-3 py-1.5 bg-slate-900/5 hover:bg-rose-50 hover:text-rose-700 text-slate-700 rounded-lg font-semibold transition-colors shrink-0 cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-slate-300 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 text-slate-700 text-[11px] font-bold rounded-md transition-colors cursor-pointer"
+                            title="Logout"
                         >
-                            <LogOut className="w-3.5 h-3.5 hidden sm:inline" strokeWidth={1.75} />
-                            Logout
+                            <LogOut className="w-3.5 h-3.5" />
+                            <span className="hidden md:inline">Exit</span>
                         </button>
                     </div>
-                </header>
+                </div>
 
-                {/* Page Content */}
-                <main className="px-3.5 py-4 sm:px-5 sm:py-5 md:px-7 md:py-6 pb-24 lg:pb-8 flex-1 w-full max-w-full min-w-0 flex flex-col">
+                {/* TOP BAR 2: Plus 2.0 Horizontal Dropdown Menu Bar (Desktop lg+) */}
+                <div
+                    ref={menuBarRef}
+                    className="hidden lg:flex items-center justify-between h-8 px-3 bg-[#f8fafc] border-b border-slate-300 text-xs select-none"
+                >
+                    <div className="flex items-center gap-1">
+                        {menuGroups.map((group) => {
+                            const GIcon = group.icon;
+                            const isOpen = openMenuId === group.id;
+                            const hasActiveChild = group.entries.some((e) => e.path === normalizedPath);
+                            return (
+                                <div key={group.id} className="relative">
+                                    <button
+                                        type="button"
+                                        onClick={() => setOpenMenuId((prev) => (prev === group.id ? null : group.id))}
+                                        onMouseEnter={() => {
+                                            if (openMenuId) setOpenMenuId(group.id);
+                                        }}
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold transition-colors cursor-pointer ${
+                                            isOpen
+                                                ? 'bg-blue-600 text-white'
+                                                : hasActiveChild
+                                                ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                                                : 'text-slate-700 hover:bg-slate-200/70'
+                                        }`}
+                                    >
+                                        <GIcon className="w-3.5 h-3.5" />
+                                        <span>{group.label}</span>
+                                        <ChevronDown className="w-3 h-3 opacity-70" />
+                                    </button>
+
+                                    {isOpen && (
+                                        <div className="absolute left-0 top-full mt-0.5 w-60 bg-white border border-slate-300 rounded-md shadow-lg py-1 z-50">
+                                            {group.entries.map((entry) => {
+                                                const EIcon = entry.icon;
+                                                const active = entry.path === normalizedPath;
+                                                return (
+                                                    <button
+                                                        key={entry.id}
+                                                        type="button"
+                                                        onClick={() => goToPath(entry.path)}
+                                                        className={`w-full px-3 py-1.5 flex items-center justify-between text-left text-xs transition-colors cursor-pointer ${
+                                                            active
+                                                                ? 'bg-blue-600 text-white font-bold'
+                                                                : 'text-slate-700 hover:bg-blue-50 hover:text-blue-800 font-semibold'
+                                                        }`}
+                                                    >
+                                                        <span className="flex items-center gap-2">
+                                                            <EIcon className="w-3.5 h-3.5 shrink-0" />
+                                                            <span>{entry.title}</span>
+                                                        </span>
+                                                        <ChevronRight className="w-3 h-3 opacity-50" />
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+
+                        {/* Utility Menu Dropdown (Print, F10 Search, Shortcuts) */}
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={() => setOpenMenuId((prev) => (prev === 'utility' ? null : 'utility'))}
+                                onMouseEnter={() => {
+                                    if (openMenuId) setOpenMenuId('utility');
+                                }}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold transition-colors cursor-pointer ${
+                                    openMenuId === 'utility'
+                                        ? 'bg-blue-600 text-white'
+                                        : 'text-slate-700 hover:bg-slate-200/70'
+                                }`}
+                            >
+                                <Wrench className="w-3.5 h-3.5" />
+                                <span>Utility</span>
+                                <ChevronDown className="w-3 h-3 opacity-70" />
+                            </button>
+
+                            {openMenuId === 'utility' && (
+                                <div className="absolute left-0 top-full mt-0.5 w-60 bg-white border border-slate-300 rounded-md shadow-lg py-1 z-50">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setOpenMenuId(null);
+                                            setShowF10Modal(true);
+                                        }}
+                                        className="w-full px-3 py-1.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 cursor-pointer"
+                                    >
+                                        <span className="flex items-center gap-2">
+                                            <Search className="w-3.5 h-3.5" /> Quick Launcher
+                                        </span>
+                                        <span className="text-[10px] font-mono text-slate-400">F10</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setOpenMenuId(null);
+                                            window.print();
+                                        }}
+                                        className="w-full px-3 py-1.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 cursor-pointer"
+                                    >
+                                        <span className="flex items-center gap-2">
+                                            <Printer className="w-3.5 h-3.5" /> Print Current Screen
+                                        </span>
+                                        <span className="text-[10px] font-mono text-slate-400">Ctrl+P</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setOpenMenuId(null);
+                                            setShowShortcutsModal(true);
+                                        }}
+                                        className="w-full px-3 py-1.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 cursor-pointer"
+                                    >
+                                        <span className="flex items-center gap-2">
+                                            <Keyboard className="w-3.5 h-3.5" /> ERP Shortcuts Help
+                                        </span>
+                                        <ChevronRight className="w-3 h-3 opacity-50" />
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500">
+                        <span className="text-slate-700">{currentTitle}</span>
+                        <button
+                            type="button"
+                            onClick={() => setShowRightPanel((v) => !v)}
+                            className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer"
+                            title={showRightPanel ? 'Hide Right Shortcuts' : 'Show Right Shortcuts'}
+                        >
+                            {showRightPanel ? <ChevronRight className="w-3 h-3" /> : <ChevronLeft className="w-3 h-3" />}
+                            <span>{showRightPanel ? 'Hide Shortcuts' : 'Last Options'}</span>
+                        </button>
+                    </div>
+                </div>
+
+                {/* TOP BAR 3: Plus MDI Open Window Tabs Strip */}
+                <div className="hidden lg:flex items-center gap-1 px-2.5 pt-1 bg-[#e5ebf3] border-b border-slate-300 overflow-x-auto no-scrollbar">
+                    {visibleOpenTabs.map((tabPath) => {
+                        const mod = navByPath.get(tabPath);
+                        if (!mod) return null;
+                        const TabIcon = mod.icon;
+                        const active = normalizedPath === tabPath;
+                        return (
+                            <div
+                                key={tabPath}
+                                onClick={() => goToPath(tabPath)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-t-md text-[11px] font-bold border-x border-t cursor-pointer shrink-0 transition-colors ${
+                                    active
+                                        ? 'bg-white text-slate-900 border-slate-300 border-t-2 border-t-blue-600 -mb-px pb-[5px]'
+                                        : 'bg-slate-200/70 text-slate-600 border-slate-300/70 hover:bg-white/80'
+                                }`}
+                            >
+                                <TabIcon className={`w-3 h-3 ${active ? 'text-blue-600' : 'text-slate-500'}`} />
+                                <span>{mod.title}</span>
+                                {tabPath !== '/' && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => handleCloseTab(e, tabPath)}
+                                        className="ml-0.5 p-0.5 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-800 cursor-pointer"
+                                        title="Close tab"
+                                    >
+                                        <X className="w-2.5 h-2.5" />
+                                    </button>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </header>
+
+            {/* Mobile/Tablet Sidebar Backdrop & Drawer */}
+            {isMobileOpen && (
+                <div
+                    className="fixed inset-0 bg-slate-900/35 backdrop-blur-[2px] z-50 lg:hidden no-print"
+                    onClick={() => setIsMobileOpen(false)}
+                />
+            )}
+            <aside
+                className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-300 shadow-2xl transition-transform duration-200 lg:hidden flex flex-col no-print ${
+                    isMobileOpen ? 'translate-x-0' : '-translate-x-full'
+                }`}
+            >
+                <div className="h-12 flex items-center justify-between px-4 border-b border-slate-200 bg-slate-50">
+                    <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-md bg-blue-600 text-white font-black text-xs flex items-center justify-center">
+                            R
+                        </div>
+                        <span className="font-bold text-sm text-slate-900">Rudra ERP Plus</span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setIsMobileOpen(false)}
+                        className="p-1 text-slate-500 hover:text-slate-900 rounded"
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
+                </div>
+
+                <nav className="flex-1 p-3 space-y-4 overflow-y-auto">
+                    {menuGroups.map((group) => (
+                        <div key={group.id}>
+                            <div className="px-2 pb-1 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                                {group.label}
+                            </div>
+                            <div className="space-y-0.5">
+                                {group.entries.map((entry) => {
+                                    const Icon = entry.icon;
+                                    const active = entry.path === normalizedPath;
+                                    return (
+                                        <button
+                                            key={entry.id}
+                                            type="button"
+                                            onClick={() => goToPath(entry.path)}
+                                            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-bold transition-colors ${
+                                                active
+                                                    ? 'bg-blue-600 text-white'
+                                                    : 'text-slate-700 hover:bg-slate-100'
+                                            }`}
+                                        >
+                                            <Icon className="w-4 h-4 shrink-0" />
+                                            <span className="truncate">{entry.title}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ))}
+                </nav>
+            </aside>
+
+            {/* MAIN 3-ZONE PLUS WORKSPACE (Left Tiles + Center Canvas + Right Last Options Stack) */}
+            <div className="flex-1 flex w-full max-w-full min-w-0">
+                {/* ZONE 1: Left Vertical Icon Tiles Dock (Desktop lg+) */}
+                <nav
+                    aria-label="Quick Module Tiles"
+                    className="plus-shell-chrome no-print hidden lg:flex flex-col items-center gap-1.5 w-[82px] shrink-0 p-1.5 pt-2.5 bg-[#e8eef6] border-r border-slate-300 select-none"
+                >
+                    {leftDockTiles.map((item) => {
+                        const Icon = item.icon;
+                        const active = normalizedPath === item.path;
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => goToPath(item.path)}
+                                className={`w-full py-2 px-1 rounded-md border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                                    active
+                                        ? 'bg-blue-600 border-blue-700 text-white shadow-xs'
+                                        : 'bg-white border-slate-300/90 text-slate-700 hover:border-blue-400 hover:bg-blue-50/50'
+                                }`}
+                            >
+                                <Icon className={`w-5 h-5 ${active ? 'text-white' : 'text-slate-700'}`} strokeWidth={1.75} />
+                                <span className="text-[10px] font-bold leading-tight text-center truncate w-full px-0.5">
+                                    {SHORT_LABELS[item.id] || item.title}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </nav>
+
+                {/* ZONE 2: Center Main Page Workspace */}
+                <main className="plus-workspace flex-1 min-w-0 p-2 sm:p-3 lg:p-3.5 pb-24 lg:pb-10 flex flex-col">
                     <Outlet />
                 </main>
+
+                {/* ZONE 3: Right "Last Options & Quick Shortcuts" Vertical Button Stack (Desktop xl+) */}
+                {showRightPanel && (
+                    <aside
+                        aria-label="Quick Options"
+                        className="plus-shell-chrome no-print hidden xl:flex flex-col w-[166px] shrink-0 p-2 pt-2.5 bg-[#e8eef6] border-l border-slate-300 select-none gap-1.5"
+                    >
+                        <div className="px-2 py-1.5 rounded-md bg-slate-200/80 border border-slate-300 text-center text-[11px] font-extrabold text-slate-600">
+                            Last Options
+                        </div>
+                        {rightOptionLinks.map((item) => {
+                            const active = normalizedPath === item.path;
+                            return (
+                                <button
+                                    key={item.path}
+                                    type="button"
+                                    onClick={() => goToPath(item.path)}
+                                    className={`w-full px-2.5 py-2 rounded-md border text-[11px] font-bold text-center truncate transition-colors cursor-pointer ${
+                                        active
+                                            ? 'bg-blue-600 text-white border-blue-700 shadow-xs'
+                                            : 'bg-white text-slate-800 border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 shadow-2xs'
+                                    }`}
+                                    title={item.title}
+                                >
+                                    {item.title}
+                                </button>
+                            );
+                        })}
+
+                        <button
+                            type="button"
+                            onClick={() => window.print()}
+                            className="mt-1 w-full px-2.5 py-2 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-900 hover:text-white text-[11px] font-bold text-slate-700 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                            <Printer className="w-3.5 h-3.5" />
+                            Print (Ctrl+P)
+                        </button>
+                    </aside>
+                )}
             </div>
 
-            {/* Subtle Frosted Back-to-Top Helper Button */}
+            {/* BOTTOM STATUS & UTILITY BAR (Desktop lg+) */}
+            <footer className="plus-shell-chrome no-print hidden lg:flex fixed bottom-0 inset-x-0 h-7 bg-white border-t border-slate-300 px-3 items-center justify-between text-[11px] text-slate-700 z-30">
+                <div className="flex items-center gap-2.5">
+                    <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                        Live Sync
+                    </span>
+                    <span className="text-slate-300">|</span>
+                    <span className="text-slate-500 font-medium">
+                        <strong>F10</strong> Quick Jump • <strong>Enter</strong> Next Field • <strong>Ctrl+P</strong> Print
+                    </span>
+                </div>
+
+                <div className="font-bold text-slate-800">
+                    {user?.name || 'User'}{' '}
+                    <span className="text-slate-400 font-semibold">
+                        ({user?.role === 'super_admin' ? 'Super Admin' : user?.role || 'Staff'})
+                    </span>
+                </div>
+
+                <div className="flex items-center gap-3 font-bold text-slate-800 tabular-nums">
+                    <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="p-0.5 text-slate-600 hover:text-slate-950 cursor-pointer"
+                        title="Print Screen"
+                    >
+                        <Printer className="w-3.5 h-3.5" />
+                    </button>
+                    <span>{dateStr}</span>
+                    <span className="inline-flex items-center gap-1 text-blue-700">
+                        <Clock className="w-3 h-3" />
+                        {timeStr}
+                    </span>
+                </div>
+            </footer>
+
+            {/* Subtle Back-to-Top Helper Button */}
             {showScrollTop && (
                 <button
                     type="button"
                     onClick={handleScrollToTop}
                     aria-label="Scroll to top"
-                    className="fixed bottom-[5.15rem] right-3.5 lg:bottom-6 lg:right-6 z-30 no-print flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/85 backdrop-blur-xl text-slate-800 border border-slate-300/80 shadow-md hover:bg-slate-900 hover:text-white hover:border-slate-900 text-xs font-semibold transition-all active:scale-95 cursor-pointer"
+                    className="plus-shell-chrome fixed bottom-[5.15rem] right-3.5 lg:bottom-9 lg:right-48 z-30 no-print flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white text-slate-800 border border-slate-300 shadow-sm hover:bg-blue-600 hover:text-white hover:border-blue-600 text-[11px] font-bold transition-colors cursor-pointer"
                 >
-                    <ArrowUp className="w-3.5 h-3.5" strokeWidth={2} />
-                    <span className="hidden sm:inline">Top</span>
+                    <ArrowUp className="w-3.5 h-3.5" />
+                    <span>Top</span>
                 </button>
             )}
 
-            {/* Translucent Crystal Mobile Bottom Dock */}
+            {/* Mobile Quick Navigation Backdrop */}
+            {isQuickSheetOpen && (
+                <div
+                    className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px] z-40 lg:hidden no-print"
+                    onClick={() => setIsQuickSheetOpen(false)}
+                />
+            )}
+
+            {/* Mobile Bottom Navigation Dock (< lg) */}
             <nav
                 aria-label="Mobile Navigation"
-                className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/78 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/85 ring-1 ring-slate-900/[0.06] shadow-[0_-8px_28px_-8px_rgba(15,23,42,0.10)] px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] no-print mobile-bottom-dock"
+                className="plus-shell-chrome lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-300 shadow-[0_-6px_20px_-8px_rgba(15,23,42,0.12)] px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] no-print mobile-bottom-dock"
             >
                 <div className="grid grid-cols-5 items-center gap-1 max-w-lg mx-auto">
-                    {leftDockItems.map((item) => {
+                    {leftMobileDock.map((item) => {
                         const Icon = item.icon;
                         return (
                             <NavLink
@@ -355,25 +939,14 @@ export function AppLayout() {
                                 end={item.path === '/'}
                                 onClick={closeMobileDrawers}
                                 className={({ isActive }) =>
-                                    `flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all active:scale-95 ${
-                                        isActive
-                                            ? 'text-slate-950 font-bold'
-                                            : 'text-slate-500 hover:text-slate-800 font-medium'
+                                    `flex flex-col items-center justify-center py-1 px-1 rounded-md transition-all ${
+                                        isActive ? 'text-blue-700 font-bold' : 'text-slate-500 font-medium'
                                     }`
                                 }
                             >
                                 {({ isActive }) => (
                                     <>
-                                        <span
-                                            className={`w-5 h-0.5 rounded-full mb-1 transition-opacity ${
-                                                isActive ? 'bg-slate-900 opacity-100' : 'opacity-0'
-                                            }`}
-                                        />
-                                        <div
-                                            className={`p-1.5 rounded-xl transition-colors ${
-                                                isActive ? 'bg-slate-900/[0.07]' : 'bg-transparent'
-                                            }`}
-                                        >
+                                        <div className={`p-1.5 rounded-md ${isActive ? 'bg-blue-50 text-blue-700' : ''}`}>
                                             <Icon className="w-[18px] h-[18px]" strokeWidth={1.75} />
                                         </div>
                                         <span className="text-[10px] leading-tight mt-0.5 truncate max-w-full">
@@ -385,33 +958,23 @@ export function AppLayout() {
                         );
                     })}
 
-                    {/* Clean Center Modules Switcher */}
                     <button
                         type="button"
                         onClick={() => setIsQuickSheetOpen((prev) => !prev)}
-                        className="flex flex-col items-center justify-center py-1 px-1 rounded-xl focus:outline-none cursor-pointer active:scale-95 transition-transform"
+                        className="flex flex-col items-center justify-center py-1 px-1 rounded-md cursor-pointer"
                         aria-label="Open All Modules"
                     >
-                        <span className="w-5 h-0.5 opacity-0 mb-1" />
                         <div
-                            className={`px-3 py-1.5 rounded-xl flex items-center justify-center transition-colors ${
-                                isQuickSheetOpen
-                                    ? 'bg-slate-700 text-white'
-                                    : 'bg-slate-900 text-white shadow-xs'
+                            className={`px-3 py-1.5 rounded-md flex items-center justify-center ${
+                                isQuickSheetOpen ? 'bg-slate-800 text-white' : 'bg-blue-600 text-white shadow-xs'
                             }`}
                         >
-                            {isQuickSheetOpen ? (
-                                <X className="w-[18px] h-[18px]" strokeWidth={1.9} />
-                            ) : (
-                                <LayoutGrid className="w-[18px] h-[18px]" strokeWidth={1.75} />
-                            )}
+                            {isQuickSheetOpen ? <X className="w-[18px] h-[18px]" /> : <LayoutGrid className="w-[18px] h-[18px]" />}
                         </div>
-                        <span className="text-[10px] font-bold text-slate-900 leading-tight mt-0.5">
-                            Modules
-                        </span>
+                        <span className="text-[10px] font-bold text-slate-800 leading-tight mt-0.5">Modules</span>
                     </button>
 
-                    {rightDockItems.map((item) => {
+                    {rightMobileDock.map((item) => {
                         const Icon = item.icon;
                         return (
                             <NavLink
@@ -420,25 +983,14 @@ export function AppLayout() {
                                 end={item.path === '/'}
                                 onClick={closeMobileDrawers}
                                 className={({ isActive }) =>
-                                    `flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all active:scale-95 ${
-                                        isActive
-                                            ? 'text-slate-950 font-bold'
-                                            : 'text-slate-500 hover:text-slate-800 font-medium'
+                                    `flex flex-col items-center justify-center py-1 px-1 rounded-md transition-all ${
+                                        isActive ? 'text-blue-700 font-bold' : 'text-slate-500 font-medium'
                                     }`
                                 }
                             >
                                 {({ isActive }) => (
                                     <>
-                                        <span
-                                            className={`w-5 h-0.5 rounded-full mb-1 transition-opacity ${
-                                                isActive ? 'bg-slate-900 opacity-100' : 'opacity-0'
-                                            }`}
-                                        />
-                                        <div
-                                            className={`p-1.5 rounded-xl transition-colors ${
-                                                isActive ? 'bg-slate-900/[0.07]' : 'bg-transparent'
-                                            }`}
-                                        >
+                                        <div className={`p-1.5 rounded-md ${isActive ? 'bg-blue-50 text-blue-700' : ''}`}>
                                             <Icon className="w-[18px] h-[18px]" strokeWidth={1.75} />
                                         </div>
                                         <span className="text-[10px] leading-tight mt-0.5 truncate max-w-full">
@@ -452,184 +1004,216 @@ export function AppLayout() {
                 </div>
             </nav>
 
-            {/* Crystal Quick Modules & Actions Bottom Sheet */}
+            {/* Mobile All-Modules Sheet */}
             {isQuickSheetOpen && (
-                <div className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white/85 backdrop-blur-2xl backdrop-saturate-150 rounded-t-3xl shadow-2xl border-t border-white ring-1 ring-slate-900/[0.06] max-h-[80vh] overflow-y-auto pb-[calc(1.25rem+env(safe-area-inset-bottom))] no-print">
-                    <div className="sticky top-0 bg-white/80 backdrop-blur-xl z-10 px-5 pt-3 pb-3 border-b border-slate-200/70">
-                        <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-3" />
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <h2 className="text-sm font-bold text-slate-900">
-                                    Workspace Modules
-                                </h2>
-                                <p className="text-[11px] font-medium text-slate-500">
-                                    Navigate quickly or trigger mobile actions
-                                </p>
-                            </div>
+                <div className="plus-shell-chrome lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-2xl shadow-2xl border-t border-slate-300 max-h-[80vh] overflow-y-auto pb-[calc(1.25rem+env(safe-area-inset-bottom))] no-print">
+                    <div className="sticky top-0 bg-slate-50 z-10 px-4 pt-3 pb-2.5 border-b border-slate-200 flex items-center justify-between">
+                        <div>
+                            <h2 className="text-sm font-bold text-slate-900">All ERP Modules</h2>
+                            <p className="text-[11px] text-slate-500">Plus Quick Switcher</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setIsQuickSheetOpen(false)}
+                            className="p-1.5 rounded-md bg-slate-200/70 text-slate-600"
+                        >
+                            <X className="w-4 h-4" />
+                        </button>
+                    </div>
+                    <div className="p-4 grid grid-cols-3 gap-2">
+                        {navItems.map((item) => {
+                            const Icon = item.icon;
+                            const isActive = normalizedPath === item.path;
+                            return (
+                                <NavLink
+                                    key={item.id}
+                                    to={item.path}
+                                    end={item.path === '/'}
+                                    onClick={closeMobileDrawers}
+                                    className={`flex flex-col items-center justify-center text-center gap-1.5 p-2.5 rounded-lg border ${
+                                        isActive
+                                            ? 'bg-blue-600 text-white border-blue-700'
+                                            : 'bg-slate-50 border-slate-200 text-slate-700'
+                                    }`}
+                                >
+                                    <Icon className="w-4 h-4" />
+                                    <span className="text-[11px] font-bold leading-tight line-clamp-1">
+                                        {SHORT_LABELS[item.id] || item.title}
+                                    </span>
+                                </NavLink>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
+            {/* F10 QUICK COMMAND PALETTE (Plus Quick Launcher) */}
+            {showF10Modal && (
+                <div
+                    className="plus-shell-chrome no-print fixed inset-0 bg-slate-900/45 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4"
+                    onClick={() => setShowF10Modal(false)}
+                >
+                    <div
+                        className="bg-white rounded-lg border border-slate-300 shadow-2xl w-full max-w-lg overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center gap-2 px-3 py-2.5 border-b border-slate-200 bg-slate-50">
+                            <Search className="w-4 h-4 text-blue-600 shrink-0" />
+                            <input
+                                ref={f10InputRef}
+                                type="text"
+                                data-enter-ignore="true"
+                                value={f10Query}
+                                onChange={(e) => {
+                                    setF10Query(e.target.value);
+                                    setF10SelectedIdx(0);
+                                }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'ArrowDown') {
+                                        e.preventDefault();
+                                        setF10SelectedIdx((i) => Math.min(i + 1, Math.max(f10Results.length - 1, 0)));
+                                    } else if (e.key === 'ArrowUp') {
+                                        e.preventDefault();
+                                        setF10SelectedIdx((i) => Math.max(i - 1, 0));
+                                    } else if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        const chosen = f10Results[f10SelectedIdx];
+                                        if (chosen) {
+                                            setShowF10Modal(false);
+                                            chosen.onSelect();
+                                        }
+                                    }
+                                }}
+                                placeholder="Jump to module, PI order, party name, or print..."
+                                className="w-full bg-transparent text-xs sm:text-sm font-semibold text-slate-900 outline-none"
+                            />
                             <button
                                 type="button"
-                                onClick={() => setIsQuickSheetOpen(false)}
-                                className="p-2 rounded-xl bg-slate-900/5 text-slate-600 hover:bg-slate-900/10 cursor-pointer"
-                                aria-label="Close Quick Modules"
+                                onClick={() => setShowF10Modal(false)}
+                                className="text-[10px] font-mono px-1.5 py-0.5 bg-white border border-slate-300 rounded text-slate-500"
+                            >
+                                ESC
+                            </button>
+                        </div>
+                        <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                            {f10Results.length === 0 ? (
+                                <div className="p-6 text-center text-xs text-slate-400">
+                                    No matching module or record found.
+                                </div>
+                            ) : (
+                                f10Results.map((res, idx) => (
+                                    <button
+                                        key={res.key}
+                                        type="button"
+                                        onClick={() => {
+                                            setShowF10Modal(false);
+                                            res.onSelect();
+                                        }}
+                                        onMouseEnter={() => setF10SelectedIdx(idx)}
+                                        className={`w-full px-3.5 py-2 flex items-center justify-between text-left text-xs cursor-pointer ${
+                                            idx === f10SelectedIdx ? 'bg-blue-600 text-white' : 'hover:bg-slate-50 text-slate-800'
+                                        }`}
+                                    >
+                                        <div className="min-w-0 pr-2">
+                                            <div className="font-bold truncate">{res.title}</div>
+                                            {res.subtitle && (
+                                                <div
+                                                    className={`text-[10px] truncate ${
+                                                        idx === f10SelectedIdx ? 'text-blue-100' : 'text-slate-400'
+                                                    }`}
+                                                >
+                                                    {res.subtitle}
+                                                </div>
+                                            )}
+                                        </div>
+                                        <span
+                                            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase shrink-0 ${
+                                                idx === f10SelectedIdx
+                                                    ? 'bg-white/20 text-white'
+                                                    : 'bg-slate-100 text-slate-600'
+                                            }`}
+                                        >
+                                            {res.badge}
+                                        </span>
+                                    </button>
+                                ))
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* KEYBOARD SHORTCUTS HELP MODAL */}
+            {showShortcutsModal && (
+                <div
+                    className="plus-shell-chrome no-print fixed inset-0 bg-slate-900/45 z-50 flex items-center justify-center p-4"
+                    onClick={() => setShowShortcutsModal(false)}
+                >
+                    <div
+                        className="bg-white rounded-lg border border-slate-300 shadow-2xl max-w-md w-full p-5 space-y-3"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+                            <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                                <Keyboard className="w-4 h-4 text-blue-600" /> Plus ERP Keyboard Shortcuts
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setShowShortcutsModal(false)}
+                                className="text-slate-400 hover:text-slate-700"
                             >
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
-                    </div>
-
-                    <div className="p-4 space-y-4">
-                        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    handleScrollToTop();
-                                    setIsQuickSheetOpen(false);
-                                }}
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/80 border border-slate-200/80 text-slate-700 text-xs font-semibold shrink-0 active:scale-95"
-                            >
-                                <ArrowUp className="w-3.5 h-3.5 text-slate-700" strokeWidth={1.75} />
-                                Scroll Top
-                            </button>
-
-                            {!isInstalled && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setIsQuickSheetOpen(false);
-                                        handleInstallClick();
-                                    }}
-                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/80 border border-slate-200/80 text-slate-700 text-xs font-semibold shrink-0 active:scale-95"
-                                >
-                                    <Download className="w-3.5 h-3.5 text-slate-700" strokeWidth={1.75} />
-                                    Install App
-                                </button>
-                            )}
-
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    logout();
-                                    window.location.href = '/login';
-                                }}
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50/90 border border-rose-200 text-rose-700 text-xs font-semibold shrink-0 active:scale-95"
-                            >
-                                <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
-                                Logout
-                            </button>
+                        <div className="space-y-2 text-xs">
+                            {[
+                                ['F10 / Ctrl+K', 'Open Quick Search & Module Launcher'],
+                                ['Enter (in Forms)', 'Move cursor to next input field'],
+                                ['Shift + Enter', 'Move cursor to previous field'],
+                                ['Arrow Up / Down', 'Navigate Route Card rows & F10 menu'],
+                                ['Ctrl + P', 'Print active screen / Route Card / Sheet'],
+                                ['Esc', 'Close open menus & popups']
+                            ].map(([keyLabel, desc]) => (
+                                <div key={keyLabel} className="flex items-center justify-between py-1 border-b border-slate-100 last:border-0">
+                                    <span className="text-slate-600 font-medium">{desc}</span>
+                                    <kbd className="px-2 py-0.5 bg-slate-100 border border-slate-300 rounded font-mono text-[10px] font-bold text-slate-800">
+                                        {keyLabel}
+                                    </kbd>
+                                </div>
+                            ))}
                         </div>
-
-                        {/* Monochrome Clean Modules Grid */}
-                        <div className="grid grid-cols-3 gap-2.5">
-                            {navItems.map((item) => {
-                                const Icon = item.icon;
-                                const isActive = location.pathname === item.path;
-                                return (
-                                    <NavLink
-                                        key={item.id}
-                                        to={item.path}
-                                        end={item.path === '/'}
-                                        onClick={closeMobileDrawers}
-                                        className={`flex flex-col items-center justify-center text-center gap-2 p-3 rounded-2xl border transition-all active:scale-95 ${
-                                            isActive
-                                                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                                                : 'bg-white/75 border-slate-200/80 text-slate-700 hover:bg-white'
-                                        }`}
-                                    >
-                                        <div
-                                            className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
-                                                isActive
-                                                    ? 'bg-white/15 border-white/20 text-white'
-                                                    : 'bg-slate-100/80 border-slate-200/70 text-slate-700'
-                                            }`}
-                                        >
-                                            <Icon className="w-4 h-4" strokeWidth={1.75} />
-                                        </div>
-                                        <span className="text-[11px] font-semibold leading-tight line-clamp-1">
-                                            {SHORT_LABELS[item.id] || item.title}
-                                        </span>
-                                    </NavLink>
-                                );
-                            })}
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setIsQuickSheetOpen(false);
-                                setIsMobileOpen(true);
-                            }}
-                            className="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-900 text-white text-xs font-semibold cursor-pointer"
-                        >
-                            <span>Open Sidebar Drawer</span>
-                            <ChevronRight className="w-4 h-4 text-slate-400" />
-                        </button>
                     </div>
                 </div>
             )}
 
             {/* PWA Install Guidance Modal */}
             {showInstallGuide && (
-                <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 no-print">
-                    <div className="bg-white/95 backdrop-blur-xl rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <div className="flex items-center gap-2.5">
-                                <div className="p-2 bg-slate-100 text-slate-800 rounded-xl border border-slate-200">
-                                    <Download className="w-4 h-4" strokeWidth={1.75} />
-                                </div>
-                                <h3 className="font-bold text-slate-900 text-base">
-                                    Install Rudra ERP App
-                                </h3>
-                            </div>
+                <div className="plus-shell-chrome no-print fixed inset-0 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-lg max-w-md w-full p-5 shadow-2xl border border-slate-300">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                                <Download className="w-4 h-4 text-blue-600" /> Install Rudra ERP App
+                            </h3>
                             <button
                                 type="button"
                                 onClick={() => setShowInstallGuide(false)}
-                                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+                                className="text-slate-400 hover:text-slate-600"
                             >
-                                <X className="w-5 h-5" />
+                                <X className="w-4 h-4" />
                             </button>
                         </div>
-
-                        <div className="py-4 space-y-3 text-xs sm:text-sm text-slate-600">
-                            <p className="font-medium text-slate-700">
-                                Rudra ERP ko apne device par app ki tarah install karne ke steps:
-                            </p>
-
-                            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70 space-y-1">
-                                <span className="font-bold text-slate-800 block text-xs">
-                                    Android / Chrome Browser:
-                                </span>
-                                <p className="text-xs text-slate-600">
-                                    Browser ke top-right 3 dots par tap karein aur{' '}
-                                    <strong className="text-slate-900">&quot;Install app&quot;</strong> ya{' '}
-                                    <strong className="text-slate-900">&quot;Add to Home screen&quot;</strong> select karein.
-                                </p>
+                        <div className="py-3 space-y-2.5 text-xs text-slate-600">
+                            <div className="bg-slate-50 p-2.5 rounded border border-slate-200">
+                                <strong className="text-slate-800 block">Android / Chrome:</strong> Menu (⋮) → &quot;Install app&quot;
                             </div>
-
-                            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70 space-y-1">
-                                <span className="font-bold text-slate-800 block text-xs">
-                                    iPhone / iPad (Safari):
-                                </span>
-                                <p className="text-xs text-slate-600">
-                                    Niche <strong>Share</strong> button tap karein aur scroll karke{' '}
-                                    <strong className="text-slate-900">&quot;Add to Home Screen&quot;</strong> par tap karein.
-                                </p>
-                            </div>
-
-                            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70 space-y-1">
-                                <span className="font-bold text-slate-800 block text-xs">
-                                    PC / Laptop (Chrome / Edge):
-                                </span>
-                                <p className="text-xs text-slate-600">
-                                    Browser address bar ke right side me{' '}
-                                    <strong className="text-slate-900">Install icon</strong> par click karein.
-                                </p>
+                            <div className="bg-slate-50 p-2.5 rounded border border-slate-200">
+                                <strong className="text-slate-800 block">PC / Laptop:</strong> Address bar right side → Click Install icon (⊕)
                             </div>
                         </div>
-
                         <button
                             type="button"
                             onClick={() => setShowInstallGuide(false)}
-                            className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                            className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded text-xs cursor-pointer"
                         >
                             Got It
                         </button>

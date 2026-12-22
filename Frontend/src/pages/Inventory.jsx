@@ -460,23 +460,23 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
     }, [viewMode, inventoryTab, filteredFlatItems, rejectedPoolItems, filteredGroups]);
 
     return (
-        <div className="space-y-6 pb-16 w-full max-w-full min-w-0">
-            <div className="no-print space-y-6">
-            <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-4 pb-4 border-b border-slate-200">
+        <div className="space-y-4 pb-10 w-full max-w-full min-w-0">
+            <div className="no-print space-y-4">
+            <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-3 pb-3 border-b border-slate-300">
                 <div className="flex items-center gap-3">
-                    <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl shrink-0">
-                        <Package className="w-6 h-6" />
+                    <div className="p-2.5 bg-indigo-100 text-indigo-600 rounded-md shrink-0">
+                        <Package className="w-5 h-5" />
                     </div>
                     <div>
-                        <h1 className="text-xl font-bold text-slate-800">Master Inventory</h1>
-                        <p className="text-sm text-slate-500">
+                        <h1 className="text-lg sm:text-xl font-bold text-slate-900">Master Inventory</h1>
+                        <p className="text-xs sm:text-sm text-slate-500">
                             Godown 1: Process Materials & Rejected Rework • Godown 2: After-Market & Finished Goods
                         </p>
                     </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
                     {/* View Switch: Excel Sheet vs Grouped Cards */}
-                    <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-300">
                         <button
                             type="button"
                             onClick={() => setViewMode('excel')}
@@ -1929,8 +1929,8 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
     };
 
     return (
-        <div className="space-y-6 pb-24">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 sm:px-6 py-4 rounded-xl border border-slate-200 shadow-sm sticky top-2 z-10">
+        <div className="erp-form space-y-4 pb-12">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 py-2.5 rounded-md border border-slate-300 shadow-2xs sticky top-1 z-10">
                 <div className="flex items-center gap-2 sm:gap-3 text-sm min-w-0">
                     <button
                         onClick={() => onNavigate(isEditing ? 'detail' : 'list', group)}
@@ -1940,7 +1940,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                     </button>
                     <span className="text-slate-400 hidden sm:inline">Inventory</span>
                     <span className="text-slate-300 hidden sm:inline">›</span>
-                    <span className="font-bold text-slate-800 text-base sm:text-lg truncate">
+                    <span className="font-bold text-slate-800 text-base truncate">
                         {isEditing ? group.groupName : 'New Master Group'}
                     </span>
                 </div>
@@ -1948,7 +1948,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                     <button
                         type="button"
                         onClick={() => onNavigate(isEditing ? 'detail' : 'list', group)}
-                        className="flex-1 sm:flex-initial px-4 sm:px-6 py-2 bg-white border border-slate-200 text-slate-600 text-sm font-semibold rounded-lg hover:bg-slate-50"
+                        className="flex-1 sm:flex-initial px-4 py-1.5 bg-white border border-slate-300 text-slate-700 text-sm font-semibold rounded-md hover:bg-slate-50"
                     >
                         Cancel
                     </button>
@@ -1956,7 +1956,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                         type="button"
                         disabled={isSaving}
                         onClick={handleSubmit}
-                        className="flex-1 sm:flex-initial px-4 sm:px-6 py-2 bg-indigo-600 text-white text-sm font-bold rounded-lg hover:bg-indigo-700 shadow-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                        className="flex-1 sm:flex-initial px-4 py-1.5 bg-blue-600 text-white text-sm font-bold rounded-md hover:bg-blue-700 shadow-2xs flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                         {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
                         Save Group
@@ -1964,7 +1964,7 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+            <div className="bg-white rounded-md shadow-2xs border border-slate-300 p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <FormInput
                     label="Group Name (e.g., Brass Sub-Parts, Fasteners, Rejected Rework)"
                     name="groupName"

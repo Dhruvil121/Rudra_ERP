@@ -236,15 +236,15 @@ export default function DispatchModule() {
     }
 
     return (
-        <div className="space-y-5 max-w-7xl mx-auto pb-16 w-full min-w-0">
+        <div className="space-y-3.5 max-w-7xl mx-auto pb-10 w-full min-w-0">
             {/* Header */}
-            <div className="no-print flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
+            <div className="no-print flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-slate-300">
                 <div className="flex items-center gap-3 min-w-0">
-                    <div className="p-2.5 sm:p-3 bg-emerald-100 text-emerald-700 rounded-xl shrink-0">
-                        <Truck className="w-5 h-5 sm:w-6 sm:h-6" />
+                    <div className="p-2 bg-emerald-100 text-emerald-700 rounded-md shrink-0">
+                        <Truck className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
-                        <h1 className="text-lg sm:text-xl font-bold text-slate-800 truncate">Dispatch & Logistics</h1>
+                        <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">Dispatch & Logistics</h1>
                         <p className="text-xs sm:text-sm text-slate-500">
                             Track all dispatched batches, delivery cities, transport modes & auto timestamps
                         </p>

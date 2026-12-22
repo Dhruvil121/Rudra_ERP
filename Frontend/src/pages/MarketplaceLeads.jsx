@@ -49,22 +49,22 @@ function LeadList({ onNavigate }) {
     });
 
     return (
-        <div className="space-y-4">
-            <div className="no-print flex justify-between items-center pb-4 border-b border-slate-200 gap-3 flex-wrap">
+        <div className="space-y-3.5">
+            <div className="no-print flex justify-between items-center pb-3 border-b border-slate-300 gap-3 flex-wrap">
                 <div>
-                    <h1 className="text-xl font-bold text-slate-800">Marketplace Leads</h1>
-                    <p className="text-sm text-slate-500">Incoming inquiries from external platforms</p>
+                    <h1 className="text-lg sm:text-xl font-bold text-slate-900">Marketplace Leads</h1>
+                    <p className="text-xs sm:text-sm text-slate-500">Incoming inquiries from external platforms</p>
                 </div>
                 <button
                     type="button"
                     onClick={() => window.print()}
-                    className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-lg hover:bg-slate-50 shadow-xs"
+                    className="flex items-center gap-2 px-3.5 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold rounded-md hover:bg-slate-50"
                 >
                     <Printer className="w-4 h-4 text-slate-500" /> Print List
                 </button>
             </div>
 
-            <div className="no-print bg-white p-3 rounded-xl shadow-xs border border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full">
+            <div className="no-print bg-white p-2.5 rounded-md shadow-2xs border border-slate-300 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full">
                 <div className="relative flex-1">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input

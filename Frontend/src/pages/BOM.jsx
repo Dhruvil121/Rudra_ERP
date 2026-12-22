@@ -822,9 +822,9 @@ function BOMForm({ initialData, onNavigate, onSave }) {
     const grandRecipeCost = totalFittingCost + totalPackagingCost;
 
     return (
-        <div className="space-y-6 max-w-[1550px] mx-auto pb-20 w-full min-w-0">
+        <div className="erp-form space-y-4 max-w-[1550px] mx-auto pb-12 w-full min-w-0">
             {/* Top Bar */}
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 sm:px-6 py-3.5 sm:py-4 rounded-xl border border-slate-200 sticky top-0 z-20 shadow-sm">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 py-2.5 rounded-md border border-slate-300 sticky top-0 z-20 shadow-2xs">
                 <div className="flex items-center gap-2 text-sm min-w-0">
                     <button onClick={() => onNavigate('list')} className="text-slate-400 hover:text-slate-600 shrink-0">
                         <ArrowLeft className="w-5 h-5" />
@@ -835,17 +835,17 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                         {isEditing ? `Edit Recipe: ${formData.finishedItemCode}` : 'New Split-BOM Recipe'}
                     </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                     <button
                         onClick={() => onNavigate('list')}
-                        className="flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 text-slate-600 text-sm font-semibold rounded-lg hover:bg-slate-50"
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 bg-white border border-slate-300 text-slate-700 text-sm font-semibold rounded-md hover:bg-slate-50"
                     >
                         <X className="w-4 h-4" /> Cancel
                     </button>
                     <PermissionGuard module="bom" action={isEditing ? ACTIONS.EDIT : ACTIONS.ADD}>
                         <button
                             onClick={handleSave}
-                            className="flex items-center gap-1.5 px-6 py-2.5 bg-indigo-600 text-white text-sm font-black rounded-lg hover:bg-indigo-700 shadow-md transition-all"
+                            className="flex items-center gap-1.5 px-4 py-1.5 bg-blue-600 text-white text-sm font-bold rounded-md hover:bg-blue-700 shadow-2xs transition-all"
                         >
                             <Check className="w-4 h-4" /> Save & Sync Recipe
                         </button>

@@ -22,12 +22,35 @@ body,
   overflow-x: clip;
   box-sizing: border-box;
   font-family: var(--font-sans);
-  background-color: #f6f8fc;
+  background-color: #eef3f8;
   color: #0f172a;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Plus Hybrid Compact ERP Workspace Layer */
+.plus-workspace .max-w-7xl,
+.plus-workspace .max-w-6xl {
+  max-width: 100%;
+}
+
+.plus-workspace table thead th {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.plus-workspace input:not([type='checkbox']):not([type='radio']),
+.plus-workspace select {
+  min-height: 30px;
+}
+
+.plus-workspace .erp-form input:not([type='checkbox']):not([type='radio']):focus,
+.plus-workspace .erp-form select:focus,
+.plus-workspace .erp-form textarea:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
 }
 
 *,
@@ -105,7 +128,9 @@ th,
 
   aside,
   header,
+  footer,
   nav,
+  .plus-shell-chrome,
   .mobile-bottom-dock,
   .no-print {
     display: none !important;

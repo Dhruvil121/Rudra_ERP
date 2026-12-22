@@ -196,16 +196,16 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
     const buffingWipCount = assemblies.filter(a => a.stockSource === 'buffing').length;
 
     return (
-        <div className="space-y-4 max-w-7xl mx-auto pb-16 w-full max-w-full min-w-0">
-            <div className="no-print space-y-4">
-            {/* Top Header — Mobile Responsive */}
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
+        <div className="space-y-3.5 max-w-7xl mx-auto pb-10 w-full max-w-full min-w-0">
+            <div className="no-print space-y-3.5">
+            {/* Top Header — Plus Hybrid Density */}
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-slate-300">
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                    <div className="p-2.5 sm:p-3 bg-indigo-100 text-indigo-600 rounded-xl shrink-0">
-                        <Layers className="w-5 h-5 sm:w-6 sm:h-6" />
+                    <div className="p-2 bg-indigo-100 text-indigo-600 rounded-md shrink-0">
+                        <Layers className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
-                        <h1 className="text-lg sm:text-xl font-bold text-slate-800 truncate">Final Assembling & Packaging</h1>
+                        <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">Final Assembling & Packaging</h1>
                         <p className="text-xs sm:text-sm text-slate-500 line-clamp-1 sm:line-clamp-none">
                             Assemble finished hardware sets from Buffing WIP or Master Inventory & sync BOM stock
                         </p>
@@ -216,14 +216,14 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                     <button
                         type="button"
                         onClick={() => window.print()}
-                        className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-lg hover:bg-slate-50 shadow-xs transition-colors"
+                        className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold rounded-md hover:bg-slate-50 transition-colors"
                     >
                         <Printer className="w-4 h-4 text-slate-500" /> Print List
                     </button>
                     {canAdd && (
                         <button
                             onClick={() => onOpenForm(null)}
-                            className="flex items-center justify-center gap-2 px-3.5 py-2 bg-indigo-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-700 shadow-sm transition-colors"
+                            className="flex items-center justify-center gap-2 px-3.5 py-1.5 bg-blue-600 text-white text-xs sm:text-sm font-semibold rounded-md hover:bg-blue-700 shadow-2xs transition-colors"
                         >
                             <Plus className="w-4 h-4" /> New Assembly Batch
                         </button>
@@ -231,9 +231,9 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
                 </div>
             </div>
 
-            {/* KPI Summary Cards — Compact 2-cols on mobile, 3-cols on desktop */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
-                <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center gap-2.5 sm:gap-3.5">
+            {/* KPI Summary Cards — Compact Plus Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                <div className="bg-white p-2.5 sm:p-3.5 rounded-md border border-slate-300 shadow-2xs flex items-center gap-2.5 sm:gap-3">
                     <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
                         <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
@@ -1001,9 +1001,9 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
     };
 
     return (
-        <div className="space-y-6 max-w-7xl mx-auto pb-16 w-full min-w-0">
-            {/* Top Bar — Matches BOM Form Layout */}
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 sm:px-6 py-3.5 sm:py-4 rounded-xl border border-slate-200 sticky top-0 z-20 shadow-sm">
+        <div className="erp-form space-y-3.5 max-w-7xl mx-auto pb-10 w-full min-w-0">
+            {/* Top Bar — Plus Form Header */}
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-3.5 py-2.5 rounded-md border border-slate-300 sticky top-0 z-20 shadow-2xs">
                 <div className="flex items-center gap-2 text-sm min-w-0">
                     <button onClick={onBack} className="text-slate-400 hover:text-slate-600 shrink-0">
                         <ArrowLeft className="w-5 h-5" />

@@ -46,11 +46,11 @@ function CustomerList({ onNavigate }) {
     });
 
     return (
-        <div className="space-y-4 w-full max-w-full min-w-0">
-            <div className="no-print flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
+        <div className="space-y-3.5 w-full max-w-full min-w-0">
+            <div className="no-print flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-slate-300">
                 <div>
-                    <h1 className="text-xl font-bold text-slate-800">Customers (Party Master)</h1>
-                    <p className="text-sm text-slate-500">
+                    <h1 className="text-lg sm:text-xl font-bold text-slate-900">Customers (Party Master)</h1>
+                    <p className="text-xs sm:text-sm text-slate-500">
                         Code-Based Customer Master <span className="text-slate-400 ml-1">{filteredCustomers.length} active</span>
                     </p>
                 </div>
@@ -58,14 +58,14 @@ function CustomerList({ onNavigate }) {
                     <button
                         type="button"
                         onClick={() => window.print()}
-                        className="flex items-center justify-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-md hover:bg-slate-50 transition-colors"
+                        className="flex items-center justify-center gap-2 px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold rounded-md hover:bg-slate-50 transition-colors"
                     >
                         <Printer className="w-4 h-4 text-slate-500" /> Print List
                     </button>
                     <PermissionGuard module="customer" action={ACTIONS.ADD}>
                         <button
                             onClick={() => onNavigate('form')}
-                            className="flex items-center justify-center gap-2 px-4 py-2 bg-slate-800 text-white text-sm font-semibold rounded-md hover:bg-slate-700 transition-colors"
+                            className="flex items-center justify-center gap-2 px-3.5 py-1.5 bg-blue-600 text-white text-xs sm:text-sm font-semibold rounded-md hover:bg-blue-700 transition-colors"
                         >
                             <Plus className="w-4 h-4" /> New Customer
                         </button>
@@ -73,7 +73,7 @@ function CustomerList({ onNavigate }) {
                 </div>
             </div>
 
-            <div className="no-print flex justify-between items-center bg-white p-3 rounded-md shadow-sm border border-slate-100 w-full">
+            <div className="no-print flex justify-between items-center bg-white p-2.5 rounded-md shadow-2xs border border-slate-300 w-full">
                 <div className="flex items-center gap-4 flex-1 w-full">
                     <div className="relative w-full sm:w-80">
                         <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
@@ -232,8 +232,8 @@ function CustomerDetail({ customer, onNavigate }) {
     };
 
     return (
-        <div className="space-y-4 max-w-5xl mx-auto w-full min-w-0">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 py-3 rounded-t-md border-b border-slate-200">
+        <div className="space-y-3.5 max-w-5xl mx-auto w-full min-w-0">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-3.5 py-2.5 rounded-md border border-slate-300 shadow-2xs">
                 <div className="flex items-center gap-2 text-sm min-w-0 flex-wrap">
                     <button onClick={() => onNavigate('list')} className="text-slate-400 hover:text-slate-600 transition-colors shrink-0">
                         <ArrowLeft className="w-4 h-4" />
@@ -380,8 +380,8 @@ function CustomerForm({ customer, onNavigate }) {
     const isPending = createCustomer.isPending || updateCustomer.isPending;
 
     return (
-        <div className="space-y-4 max-w-5xl mx-auto w-full min-w-0">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 py-3 rounded-t-md border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+        <div className="erp-form space-y-3.5 max-w-5xl mx-auto w-full min-w-0">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-3.5 py-2.5 rounded-md border border-slate-300 sticky top-0 z-10 shadow-2xs">
                 <div className="flex items-center gap-2 text-sm min-w-0">
                     <button onClick={() => onNavigate(isEditing ? 'detail' : 'list', customer)} className="text-slate-400 hover:text-slate-600 shrink-0">
                         <ArrowLeft className="w-4 h-4" />

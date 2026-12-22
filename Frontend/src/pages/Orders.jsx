@@ -167,20 +167,20 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
         });
 
     return (
-        <div className="space-y-4 max-w-7xl mx-auto pb-12 w-full max-w-full min-w-0">
-            <div className="no-print flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-4 border-b border-slate-200">
+        <div className="space-y-3.5 max-w-7xl mx-auto pb-8 w-full max-w-full min-w-0">
+            <div className="no-print flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-slate-300">
                 <div>
-                    <h1 className="text-xl font-bold text-slate-800">Orders &amp; Party Date Sheet</h1>
-                    <p className="text-sm text-slate-500">
+                    <h1 className="text-lg sm:text-xl font-bold text-slate-900">Orders &amp; Party Date Sheet</h1>
+                    <p className="text-xs sm:text-sm text-slate-500">
                         Party-wise Date Order / Dispatch / Pending Ledger &amp; Proforma Invoices <span className="text-slate-400 ml-1">{orders.length} PIs</span>
                     </p>
                 </div>
                 <div className="no-print flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                    <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-lg">
+                    <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-300 rounded-md">
                         <button
                             type="button"
                             onClick={() => setListMode('matrix')}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold transition-colors cursor-pointer ${
                                 listMode === 'matrix'
                                     ? 'bg-slate-900 text-white shadow-2xs'
                                     : 'text-slate-600 hover:text-slate-900'
@@ -191,7 +191,7 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                         <button
                             type="button"
                             onClick={() => setListMode('pi_list')}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold transition-colors cursor-pointer ${
                                 listMode === 'pi_list'
                                     ? 'bg-slate-900 text-white shadow-2xs'
                                     : 'text-slate-600 hover:text-slate-900'
@@ -204,7 +204,7 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                         <button
                             type="button"
                             onClick={() => window.print()}
-                            className="flex items-center justify-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-lg hover:bg-slate-50 transition-colors shadow-xs"
+                            className="flex items-center justify-center gap-2 px-3.5 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold rounded-md hover:bg-slate-50 transition-colors"
                         >
                             <Printer className="w-4 h-4 text-slate-500" /> Print List
                         </button>
@@ -212,7 +212,7 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                     <PermissionGuard module="order" action={ACTIONS.ADD}>
                         <button
                             onClick={() => onNavigate('form')}
-                            className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
+                            className="flex items-center justify-center gap-2 px-3.5 py-1.5 bg-blue-600 text-white text-xs sm:text-sm font-semibold rounded-md hover:bg-blue-700 transition-colors shadow-2xs"
                         >
                             <Plus className="w-4 h-4" /> New Order (PI)
                         </button>
@@ -561,7 +561,7 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
     const hasShortage = bomData?.hasShortage || false;
 
     return (
-        <div className="space-y-4 max-w-6xl mx-auto pb-12">
+        <div className="space-y-3.5 max-w-6xl mx-auto pb-8">
             {/* Live BOM Stock Warning in Order Detail */}
             {hasShortage && shortageItems.length > 0 && (
                 <div className="no-print bg-red-50 border-2 border-red-300 rounded-xl p-4 shadow-sm animate-fade-in">
@@ -1277,8 +1277,8 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
     };
 
     return (
-        <div className="space-y-4 max-w-7xl mx-auto pb-12 w-full min-w-0">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-4 py-3 rounded-t-md border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+        <div className="erp-form space-y-3.5 max-w-7xl mx-auto pb-8 w-full min-w-0">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 bg-white px-3.5 py-2.5 rounded-md border border-slate-300 sticky top-0 z-10 shadow-2xs">
                 <div className="flex items-center gap-2 text-sm min-w-0">
                     <button onClick={() => onNavigate(isEditing ? 'detail' : 'list', order)} className="text-slate-400 hover:text-slate-600 shrink-0">
                         <ArrowLeft className="w-4 h-4" />
