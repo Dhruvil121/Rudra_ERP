@@ -9,7 +9,7 @@ import {
     Printer,
     Trash2
 } from 'lucide-react';
-import { deleteRouteCardTemplate } from '../../config/routeCardTemplates';
+import { deleteRouteCardTemplate, findMatchingRouteCardTemplate } from '../../config/routeCardTemplates';
 
 const getTodayStr = () => {
     try {
@@ -68,20 +68,30 @@ const resolveRouteCardHeader = ({
     order,
     activeVariant,
     routeCardMeta = {},
+    resolvedDefaults = {},
     sectionGroups = [],
     defaultOrderQty = 0
 }) => {
     const jobNo = routeCardMeta.jobNo || order?.piNo || '-';
     const logoName = routeCardMeta.logo || order?.brandName || '';
-    const partyName = routeCardMeta.partyName || order?.name || '';
-    const partyCode = routeCardMeta.partyCode || activeVariant?.partyCode || order?.partyCode || '';
-    const partCode =
-        routeCardMeta.partCode ||
-        (activeVariant
-            ? `${activeVariant.rudraCode} ${activeVariant.size || ''}`.trim()
-            : order?.items?.[0]?.rudraCode || '');
+    const partyCode = routeCardMeta.partyCode || resolvedDefaults.partyCode || order?.partyCode || '';
+    const rawItemCode = routeCardMeta.itemCode ?? resolvedDefaults.itemCode ?? activeVariant?.itemPartyCode ?? '';
+    const itemCode =
+        String(rawItemCode || '').trim().toUpperCase() !== String(partyCode || '').trim().toUpperCase()
+            ? rawItemCode
+            : '';
+    const size = routeCardMeta.size ?? resolvedDefaults.size ?? activeVariant?.rawSize ?? order?.items?.[0]?.size ?? '';
+
+    const defaultPartCode =
+        resolvedDefaults.partCode || activeVariant?.rudraCode || order?.items?.[0]?.rudraCode || '';
+    let partCode = routeCardMeta.partCode || defaultPartCode;
+    // If legacy saved partCode mashed "9046 ROSE" together while Size is now shown separately, strip trailing size cleanly
+    if (size && defaultPartCode && partCode.toUpperCase() === `${defaultPartCode} ${size}`.trim().toUpperCase()) {
+        partCode = defaultPartCode;
+    }
+
     const finishName =
-        routeCardMeta.finish || activeVariant?.finishing || order?.items?.[0]?.finishing || '';
+        routeCardMeta.finish || resolvedDefaults.finish || activeVariant?.finishing || order?.items?.[0]?.finishing || '';
     const planQty =
         routeCardMeta.planQty !== undefined && routeCardMeta.planQty !== ''
             ? routeCardMeta.planQty
@@ -99,9 +109,10 @@ const resolveRouteCardHeader = ({
     return {
         jobNo,
         logoName,
-        partyName,
         partyCode,
+        itemCode,
         partCode,
+        size,
         finishName,
         planQty,
         liveTotalProd,
@@ -118,6 +129,7 @@ export default function RouteCardView({
     activeVariant,
     sequence,
     routeCardMeta,
+    resolvedDefaults = {},
     onUpdateMeta,
     onFieldChange,
     onStepUpdate,
@@ -144,9 +156,10 @@ export default function RouteCardView({
     const {
         jobNo,
         logoName,
-        partyName,
         partyCode,
+        itemCode,
         partCode,
+        size,
         finishName,
         planQty,
         liveTotalProd,
@@ -161,27 +174,24 @@ export default function RouteCardView({
                 order,
                 activeVariant,
                 routeCardMeta,
+                resolvedDefaults,
                 sectionGroups,
                 defaultOrderQty
             }),
-        [order, activeVariant, routeCardMeta, sectionGroups, defaultOrderQty]
+        [order, activeVariant, routeCardMeta, resolvedDefaults, sectionGroups, defaultOrderQty]
     );
 
     // Auto-detect suggested finish template from Order Finishing
-    const suggestedTemplate = useMemo(() => {
-        const fin = String(activeVariant?.finishing || order?.items?.[0]?.finishing || '')
-            .trim()
-            .toUpperCase();
-        if (!fin) return null;
-        return (
-            (routeCardTemplates || []).find(
-                (t) =>
-                    t.finish?.toUpperCase() === fin ||
-                    t.name?.toUpperCase() === fin ||
-                    t.name?.toUpperCase().includes(fin)
-            ) || null
-        );
-    }, [activeVariant, order, routeCardTemplates]);
+    const suggestedTemplate = useMemo(
+        () => findMatchingRouteCardTemplate(routeCardTemplates, finishName, size),
+        [finishName, size, routeCardTemplates]
+    );
+
+    const activeTemplateId =
+        selectedTemplateId ||
+        routeCardMeta?.templateId ||
+        (sequence.length > 0 && suggestedTemplate ? suggestedTemplate.id : '') ||
+        '';
 
     const handleTriggerApply = (tplId) => {
         if (!tplId) return;
@@ -224,7 +234,7 @@ export default function RouteCardView({
                         </span>
 
                         <select
-                            value={selectedTemplateId}
+                            value={activeTemplateId}
                             disabled={isDispatched || !canSave}
                             onChange={(e) => handleTriggerApply(e.target.value)}
                             className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none focus:border-slate-900 cursor-pointer"
@@ -237,14 +247,20 @@ export default function RouteCardView({
                             ))}
                         </select>
 
-                        {suggestedTemplate && !isDispatched && canSave && (
-                            <button
-                                type="button"
-                                onClick={() => handleTriggerApply(suggestedTemplate.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-bold cursor-pointer"
-                            >
-                                Apply Match: {suggestedTemplate.name}
-                            </button>
+                        {suggestedTemplate && (
+                            activeTemplateId === suggestedTemplate.id && sequence.length > 0 ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold">
+                                    Auto Finish: {suggestedTemplate.name}
+                                </span>
+                            ) : !isDispatched && canSave ? (
+                                <button
+                                    type="button"
+                                    onClick={() => handleTriggerApply(suggestedTemplate.id)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-bold cursor-pointer"
+                                >
+                                    Apply Match: {suggestedTemplate.name}
+                                </button>
+                            ) : null
                         )}
 
                         <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg cursor-pointer shrink-0">
@@ -302,7 +318,7 @@ export default function RouteCardView({
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                     {(routeCardTemplates || []).map((tpl) => {
                         const isCustom = !tpl.id.startsWith('rc-') || tpl.id.startsWith('rc-custom-');
-                        const active = selectedTemplateId === tpl.id;
+                        const active = activeTemplateId === tpl.id;
                         return (
                             <div
                                 key={tpl.id}
@@ -348,7 +364,7 @@ export default function RouteCardView({
                             ROUTE CARD
                         </span>
                         <span className="text-[11px] font-bold bg-black/20 px-2 py-0.5 rounded">
-                            {partCode || 'PART'} • {finishName || 'FINISH'}
+                            {[partCode, itemCode ? `(${itemCode})` : '', size, finishName].filter(Boolean).join(' • ') || 'FINISH'}
                         </span>
                     </div>
                     <div className="lg:col-span-6 grid grid-cols-3 divide-x divide-slate-400 bg-slate-50 text-[11px]">
@@ -379,8 +395,8 @@ export default function RouteCardView({
                     </div>
                 </div>
 
-                {/* Compact Core Excel Header Bar (Always Visible) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 divide-x divide-y divide-slate-300 border-b border-slate-400 text-[11px]">
+                {/* Compact Core Excel Header Bar (Party Name hidden; includes Party Code, Item Code & Size) */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 divide-x divide-y divide-slate-300 border-b border-slate-400 text-[11px]">
                     <ExcelInlineCell
                         label="JOB NO"
                         value={jobNo}
@@ -394,21 +410,29 @@ export default function RouteCardView({
                         disabled={isDispatched}
                     />
                     <ExcelInlineCell
-                        label="PARTY NAME"
-                        value={partyName}
-                        onChange={(v) => onUpdateMeta({ partyName: v })}
-                        disabled={isDispatched}
-                    />
-                    <ExcelInlineCell
                         label="PARTY CODE"
                         value={partyCode}
                         onChange={(v) => onUpdateMeta({ partyCode: v })}
                         disabled={isDispatched}
                     />
                     <ExcelInlineCell
+                        label="ITEM CODE"
+                        value={itemCode}
+                        placeholder="Party Item Code"
+                        onChange={(v) => onUpdateMeta({ itemCode: v })}
+                        disabled={isDispatched}
+                    />
+                    <ExcelInlineCell
                         label="PART CODE"
                         value={partCode}
                         onChange={(v) => onUpdateMeta({ partCode: v })}
+                        disabled={isDispatched}
+                    />
+                    <ExcelInlineCell
+                        label="SIZE"
+                        value={size}
+                        placeholder="e.g. ROSE / 12&quot;"
+                        onChange={(v) => onUpdateMeta({ size: v })}
                         disabled={isDispatched}
                     />
                     <ExcelInlineCell
@@ -981,6 +1005,7 @@ export function RouteCardPrintSheet({
     activeVariant,
     sequence,
     routeCardMeta = {},
+    resolvedDefaults = {},
     defaultOrderQty = 0
 }) {
     const sectionGroups = useMemo(() => groupStepsBySection(sequence), [sequence]);
@@ -990,10 +1015,11 @@ export function RouteCardPrintSheet({
                 order,
                 activeVariant,
                 routeCardMeta,
+                resolvedDefaults,
                 sectionGroups,
                 defaultOrderQty
             }),
-        [order, activeVariant, routeCardMeta, sectionGroups, defaultOrderQty]
+        [order, activeVariant, routeCardMeta, resolvedDefaults, sectionGroups, defaultOrderQty]
     );
 
     const hallRows = [
@@ -1064,12 +1090,12 @@ export function RouteCardPrintSheet({
                         <td colSpan={2} className="border border-slate-900 px-1.5 py-1" />
                     </tr>
 
-                    {/* Row 3: PARTY NAME | PARTY CODE | L PRODUCE | L REJ | QTY EACH CARRET | DEPT */}
+                    {/* Row 3: PARTY CODE | ITEM CODE | L PRODUCE | L REJ | QTY EACH CARRET | DEPT (Party Name hidden) */}
                     <tr>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PARTY NAME</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.partyName}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PARTY CODE</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{header.partyCode}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.partyCode}</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">ITEM CODE</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.itemCode}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">L PRODUCE</td>
                         <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.lProduce ?? ''}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">L REJ</td>
@@ -1080,7 +1106,7 @@ export function RouteCardPrintSheet({
                         <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.dept || ''}</td>
                     </tr>
 
-                    {/* Row 4: PART CODE | FINISH | R PRODUCE | R REJ | (spacer) | ZONE */}
+                    {/* Row 4: PART CODE | FINISH | R PRODUCE | R REJ | SIZE | ZONE */}
                     <tr>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PART CODE</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.partCode}</td>
@@ -1090,7 +1116,8 @@ export function RouteCardPrintSheet({
                         <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.rProduce ?? ''}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">R REJ</td>
                         <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.rRej ?? ''}</td>
-                        <td colSpan={2} className="border border-slate-900 px-1.5 py-1" />
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">SIZE</td>
+                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.size}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">ZONE:</td>
                         <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.zone || ''}</td>
                     </tr>

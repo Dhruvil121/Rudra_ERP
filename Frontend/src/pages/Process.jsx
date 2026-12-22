@@ -28,6 +28,8 @@ import {
     useDispatchOrder
 } from "../hooks/useProcessData";
 import { useCalculateOrderBOM } from "../hooks/useBOMData";
+import { useBOMs } from "../hooks/useBOMMasterData";
+import { findBomWithPartyMatch } from "../utils/bomParty";
 import {
     useInventory,
     useReserveRejected,
@@ -42,6 +44,7 @@ import RouteCardView, { RouteCardPrintSheet } from "../components/process/RouteC
 import {
     loadRouteCardTemplates,
     saveRouteCardTemplate,
+    findMatchingRouteCardTemplate,
     inferGroupForStage,
     ROUTE_CARD_DEFAULT_FIELDS
 } from "../config/routeCardTemplates";
@@ -504,14 +507,19 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                     </div>
 
                                     <div>
-                                        <div className="text-xs font-semibold text-slate-800">{order.name}</div>
+                                        <div className="text-xs font-semibold text-slate-800 font-mono">
+                                            {order.partyCode ? `Party Code: ${order.partyCode}` : 'Workshop Order'}
+                                        </div>
                                         {order.brandName && (
-                                            <div className="text-[11px] text-slate-400">{order.brandName}</div>
+                                            <div className="text-[11px] text-slate-400">Logo: {order.brandName}</div>
                                         )}
                                     </div>
 
                                     <div className="text-xs text-indigo-600 font-medium truncate">
-                                        Products: {(order.items || []).map((i) => `${i.rudraCode}${i.size ? ` (${i.size}: ${i.qty})` : ` (${i.qty})`}`).join(', ') || '-'}
+                                        Products: {(order.items || []).map((i) => {
+                                            const itemCode = i.partyCode && i.partyCode !== order.partyCode ? `${i.partyCode} ` : '';
+                                            return `${itemCode}(${i.rudraCode})${i.size ? ` ${i.size}` : ''}: ${i.qty}`;
+                                        }).join(', ') || '-'}
                                     </div>
 
                                     <div className="flex items-center justify-between pt-2 border-t border-slate-50 text-xs">
@@ -553,7 +561,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                 <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                                     <th className="py-3 px-3 w-8"></th>
                                     <th className="py-3 px-3.5">Order ID (PI No.)</th>
-                                    <th className="py-3 px-3.5">Client Name</th>
+                                    <th className="py-3 px-3.5">Party Code / Brand</th>
                                     <th className="py-3 px-3.5">Products & Size Variants</th>
                                     <th className="py-3 px-3 text-center">Urgent / Normal</th>
                                     <th className="py-3 px-3">Status</th>
@@ -589,12 +597,15 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                             </td>
                                             <td className="py-3 px-3.5 font-bold text-indigo-600 whitespace-nowrap">{order.piNo}</td>
                                             <td className="py-3 px-3.5">
-                                                <div className="font-semibold text-slate-800">{order.name}</div>
+                                                <div className="font-semibold text-slate-800 font-mono">{order.partyCode || '-'}</div>
                                                 <div className="text-[11px] text-slate-400">{order.brandName || '-'}</div>
                                             </td>
                                             <td className="py-3 px-3.5 text-indigo-600 font-medium">
                                                 {(order.items || [])
-                                                    .map((i) => `${i.rudraCode}${i.size ? ` (${i.size}: ${i.qty})` : ` (${i.qty})`}`)
+                                                    .map((i) => {
+                                                        const itemCode = i.partyCode && i.partyCode !== order.partyCode ? `${i.partyCode} ` : '';
+                                                        return `${itemCode}(${i.rudraCode})${i.size ? ` ${i.size}` : ''}: ${i.qty}`;
+                                                    })
                                                     .join(', ') || '-'}
                                             </td>
                                             <td className="py-3 px-3 text-center whitespace-nowrap">
@@ -659,7 +670,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                         <tr className="bg-slate-100 font-bold uppercase text-slate-700">
                             <th className="p-2 border border-slate-300">#</th>
                             <th className="p-2 border border-slate-300">PI No.</th>
-                            <th className="p-2 border border-slate-300">Client & Brand</th>
+                            <th className="p-2 border border-slate-300">Party Code &amp; Brand</th>
                             <th className="p-2 border border-slate-300">Products & Size Variants</th>
                             <th className="p-2 border border-slate-300 text-center">Urgent / Normal</th>
                             <th className="p-2 border border-slate-300">Status</th>
@@ -673,9 +684,12 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                 <tr key={order._id || idx}>
                                     <td className="p-2 border border-slate-300">{idx + 1}</td>
                                     <td className="p-2 border border-slate-300 font-bold">{order.piNo}</td>
-                                    <td className="p-2 border border-slate-300">{order.name}{order.brandName ? ` (${order.brandName})` : ''}</td>
+                                    <td className="p-2 border border-slate-300">{order.partyCode || '-'}{order.brandName ? ` (${order.brandName})` : ''}</td>
                                     <td className="p-2 border border-slate-300">
-                                        {(order.items || []).map(i => `${i.rudraCode}${i.size ? ` (${i.size}: ${i.qty})` : ` (${i.qty})`}`).join(', ') || '-'}
+                                        {(order.items || []).map(i => {
+                                            const itemCode = i.partyCode && i.partyCode !== order.partyCode ? `${i.partyCode} ` : '';
+                                            return `${itemCode}(${i.rudraCode})${i.size ? ` ${i.size}` : ''}: ${i.qty}`;
+                                        }).join(', ') || '-'}
                                     </td>
                                     <td className="p-2 border border-slate-300 text-center">
                                         {urgentQty > 0 ? `${urgentQty} Urgent` : ''}{urgentQty > 0 && normalQty > 0 ? ' / ' : ''}{normalQty > 0 ? `${normalQty} Normal` : ''}
@@ -711,6 +725,7 @@ function ProcessDetail({ order, onBack }) {
     const { data: allSequences = [], isLoading: allLoading } = useAllProcessSequences(order._id);
     const { data: inventoryGroups = [] } = useInventory();
     const { data: customers = [] } = useCustomerList();
+    const { data: boms = [] } = useBOMs();
 
     // Mutations
     const saveMutation = useSaveProcessSequence();
@@ -727,17 +742,23 @@ function ProcessDetail({ order, onBack }) {
     // Build Variant Tabs (Each line item gets an independent process sequence)
     const orderVariants = useMemo(() => {
         const items = order.items || [];
+        const headerPartyUpper = (order.partyCode || '').trim().toUpperCase();
         return items
-            .map((item, idx) => ({
-                variantKey: String(item._id || item.id || `item-${idx}`),
-                rudraCode: item.rudraCode || 'ITEM',
-                partyCode: item.partyCode || order.partyCode || '',
-                finishing: item.finishing || '',
-                size: item.size || `Batch ${idx + 1}`,
-                qty: Number(item.qty || 0),
-                priority: item.priority || 'normal',
-                rawItem: item
-            }))
+            .map((item, idx) => {
+                const rawItemParty = (item.partyCode || '').trim().toUpperCase();
+                return {
+                    variantKey: String(item._id || item.id || `item-${idx}`),
+                    rudraCode: (item.rudraCode || 'ITEM').trim().toUpperCase(),
+                    partyCode: headerPartyUpper,
+                    itemPartyCode: rawItemParty && rawItemParty !== headerPartyUpper ? rawItemParty : '',
+                    finishing: item.finishing || '',
+                    rawSize: item.size || '',
+                    size: item.size || `Batch ${idx + 1}`,
+                    qty: Number(item.qty || 0),
+                    priority: item.priority || 'normal',
+                    rawItem: item
+                };
+            })
             .sort((a, b) => (a.priority === 'urgent' ? -1 : 1) - (b.priority === 'urgent' ? -1 : 1));
     }, [order.items, order.partyCode]);
 
@@ -774,6 +795,100 @@ function ProcessDetail({ order, onBack }) {
 
     const { data: bomData, isLoading: bomLoading } = useCalculateOrderBOM(scopedOrderForBOM);
 
+    // Resolve clean defaults (Party Code kept separate from Party Item Code & Size from Order/BOM)
+    const resolvedDefaults = useMemo(() => {
+        const targetItem = activeVariant?.rawItem || order?.items?.[0] || {};
+        const rCode = String(targetItem.rudraCode || activeVariant?.rudraCode || '').trim().toUpperCase();
+        const headerCode = String(order?.partyCode || '').trim().toUpperCase();
+        const rawItemParty = String(targetItem.partyCode || activeVariant?.itemPartyCode || '').trim().toUpperCase();
+        const cleanOrderItemCode = rawItemParty && rawItemParty !== headerCode ? rawItemParty : '';
+
+        const { bom: bomMatch, mapping } = findBomWithPartyMatch(boms, {
+            rudraCode: rCode,
+            partyCode: headerCode,
+            partyName: order?.name || '',
+            partyItemCode: cleanOrderItemCode
+        });
+
+        const itemCode = cleanOrderItemCode || (mapping?.partyItemCode && mapping.partyItemCode !== headerCode ? mapping.partyItemCode : '');
+        const size = String(activeVariant?.rawSize || targetItem.size || bomMatch?.defaultSize || '').trim();
+        const finish = String(targetItem.finishing || activeVariant?.finishing || bomMatch?.defaultFinishing || '').trim();
+
+        return {
+            partyCode: headerCode,
+            itemCode,
+            partCode: rCode,
+            size,
+            finish
+        };
+    }, [boms, order, activeVariant]);
+
+    const buildTemplateSequenceAndMeta = (tpl, { singleSectionOnly = false, existingMeta = {} } = {}) => {
+        if (!tpl) return { generated: [], nextMeta: existingMeta };
+
+        const targetSections = singleSectionOnly
+            ? [{ section: 'GENERAL', steps: tpl.sections?.[0]?.steps || [] }]
+            : tpl.sections || [];
+
+        const startingQty =
+            existingMeta.planQty !== undefined && existingMeta.planQty !== ''
+                ? Number(existingMeta.planQty) || 0
+                : defaultOrderQty;
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        const generated = [];
+
+        targetSections.forEach((secObj) => {
+            const secName = secObj.section || 'GENERAL';
+            (secObj.steps || []).forEach((stageName, sIdx) => {
+                const startQty = startingQty;
+                const fields = calculateStepFields({
+                    size: resolvedDefaults.size || defaultOrderSize,
+                    startDate: sIdx === 0 ? todayStr : '',
+                    inputQty: startQty,
+                    givenQty: startQty,
+                    rejection: 0,
+                    pending: 0,
+                    partSection: secName
+                });
+                generated.push({
+                    stepId: generateId(),
+                    processName: stageName,
+                    processType: 'custom',
+                    partSection: secName,
+                    partyId: '',
+                    partyName: '',
+                    partyGroupFilter: inferGroupForStage(stageName),
+                    givenQty: startQty,
+                    receivedQty: 0,
+                    pendingQty: 0,
+                    inventoryUsage: [],
+                    activeFields: ROUTE_CARD_DEFAULT_FIELDS,
+                    fields
+                });
+            });
+        });
+
+        const nextMeta = {
+            ...existingMeta,
+            templateId: tpl.id,
+            jobNo: existingMeta.jobNo || order.piNo || '',
+            logo: existingMeta.logo || order.brandName || '',
+            partyCode: existingMeta.partyCode || resolvedDefaults.partyCode || order.partyCode || '',
+            itemCode: existingMeta.itemCode || resolvedDefaults.itemCode || '',
+            partCode: existingMeta.partCode || resolvedDefaults.partCode || '',
+            size: existingMeta.size || resolvedDefaults.size || '',
+            finish: resolvedDefaults.finish || tpl.finish || existingMeta.finish || '',
+            startDate: existingMeta.startDate || todayStr,
+            rHallLabel: tpl.hallLabels?.rHall || existingMeta.rHallLabel || 'R-HALL',
+            kHallLabel: tpl.hallLabels?.kHall || existingMeta.kHallLabel || 'K-HALL',
+            planQty: startingQty,
+            totalProd: startingQty
+        };
+
+        return { generated, nextMeta };
+    };
+
     // Resolve active remote document
     const activeRemoteDoc = useMemo(() => {
         if (activeVariantKey === 'all') {
@@ -801,18 +916,38 @@ function ProcessDetail({ order, onBack }) {
     const [showRejectedPanel, setShowRejectedPanel] = useState(false);
     const [routeCardTemplates, setRouteCardTemplates] = useState(() => loadRouteCardTemplates());
 
-    // Sync local state when switching variants or loading remote data
+    // Sync local state when switching variants or loading remote data; auto-apply Order Finish template when unconfigured
     useEffect(() => {
-        if (activeRemoteDoc) {
-            setSequence(activeRemoteDoc.steps || []);
+        if (singleLoading || allLoading) return;
+
+        if (activeRemoteDoc && Array.isArray(activeRemoteDoc.steps) && activeRemoteDoc.steps.length > 0) {
+            setSequence(activeRemoteDoc.steps);
             setRejectedUsage(activeRemoteDoc.rejectedUsage || []);
             setRouteCardMeta(activeRemoteDoc.routeCardMeta || {});
+            return;
+        }
+
+        const existingMeta = activeRemoteDoc?.routeCardMeta || {};
+        const targetFinish = existingMeta.finish || resolvedDefaults.finish;
+        const matchedTpl = findMatchingRouteCardTemplate(
+            routeCardTemplates,
+            targetFinish,
+            resolvedDefaults.size,
+            { fallbackToCommon: Boolean(targetFinish) }
+        );
+
+        if (matchedTpl) {
+            const { generated, nextMeta } = buildTemplateSequenceAndMeta(matchedTpl, { existingMeta });
+            setSequence(generated);
+            setRejectedUsage(activeRemoteDoc?.rejectedUsage || []);
+            setRouteCardMeta(nextMeta);
         } else {
             setSequence([]);
-            setRejectedUsage([]);
-            setRouteCardMeta({});
+            setRejectedUsage(activeRemoteDoc?.rejectedUsage || []);
+            setRouteCardMeta(existingMeta);
         }
-    }, [activeRemoteDoc, activeVariantKey]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeRemoteDoc, activeVariantKey, singleLoading, allLoading, resolvedDefaults.finish, resolvedDefaults.size, resolvedDefaults.itemCode]);
 
     // Find available rejected pieces in inventory
     const availableRejectedPieces = useMemo(() => {
@@ -1164,65 +1299,11 @@ function ProcessDetail({ order, onBack }) {
         const tpl = routeCardTemplates.find((t) => t.id === tplId);
         if (!tpl) return;
 
-        const targetSections = singleSectionOnly
-            ? [{ section: 'GENERAL', steps: tpl.sections?.[0]?.steps || [] }]
-            : tpl.sections || [];
-
-        const startingQty =
-            routeCardMeta.planQty !== undefined && routeCardMeta.planQty !== ''
-                ? Number(routeCardMeta.planQty) || 0
-                : defaultOrderQty;
-
-        const todayStr = new Date().toISOString().split('T')[0];
-        const generated = [];
-
-        targetSections.forEach((secObj) => {
-            const secName = secObj.section || 'GENERAL';
-            (secObj.steps || []).forEach((stageName, sIdx) => {
-                const startQty = startingQty;
-                const fields = calculateStepFields({
-                    size: defaultOrderSize,
-                    startDate: sIdx === 0 ? todayStr : '',
-                    inputQty: startQty,
-                    givenQty: startQty,
-                    rejection: 0,
-                    pending: 0,
-                    partSection: secName
-                });
-                generated.push({
-                    stepId: generateId(),
-                    processName: stageName,
-                    processType: 'custom',
-                    partSection: secName,
-                    partyId: '',
-                    partyName: '',
-                    partyGroupFilter: inferGroupForStage(stageName),
-                    givenQty: startQty,
-                    receivedQty: 0,
-                    pendingQty: 0,
-                    inventoryUsage: [],
-                    activeFields: ROUTE_CARD_DEFAULT_FIELDS,
-                    fields
-                });
-            });
+        const { generated, nextMeta } = buildTemplateSequenceAndMeta(tpl, {
+            singleSectionOnly,
+            existingMeta: routeCardMeta
         });
-
-        const nextMeta = {
-            ...routeCardMeta,
-            jobNo: routeCardMeta.jobNo || order.piNo || '',
-            logo: routeCardMeta.logo || order.brandName || '',
-            partyName: routeCardMeta.partyName || order.name || '',
-            partyCode: routeCardMeta.partyCode || activeVariant?.partyCode || order.partyCode || '',
-            partCode:
-                routeCardMeta.partCode ||
-                (activeVariant ? `${activeVariant.rudraCode} ${activeVariant.size || ''}`.trim() : order?.items?.[0]?.rudraCode || ''),
-            finish: tpl.finish || routeCardMeta.finish || activeVariant?.finishing || '',
-            startDate: routeCardMeta.startDate || todayStr,
-            rHallLabel: tpl.hallLabels?.rHall || routeCardMeta.rHallLabel || 'R-HALL',
-            kHallLabel: tpl.hallLabels?.kHall || routeCardMeta.kHallLabel || 'K-HALL',
-            planQty: startingQty,
-            totalProd: startingQty
-        };
+        nextMeta.finish = tpl.finish || nextMeta.finish;
 
         setSequence(generated);
         setRouteCardMeta(nextMeta);
@@ -1685,6 +1766,7 @@ function ProcessDetail({ order, onBack }) {
                     activeVariant={activeVariant}
                     sequence={sequence}
                     routeCardMeta={routeCardMeta}
+                    resolvedDefaults={resolvedDefaults}
                     defaultOrderQty={defaultOrderQty}
                 />
             ) : (
@@ -1693,7 +1775,9 @@ function ProcessDetail({ order, onBack }) {
                     <div>
                         <h1 className="text-xl font-black uppercase">Rudra ERP — Process Job Sheet</h1>
                         <p className="text-xs text-slate-600">
-                            Order PI: <strong>{order.piNo}</strong> | Client: <strong>{order.name}</strong> ({order.partyCode || '-'})
+                            Order PI: <strong>{order.piNo}</strong> | Party Code: <strong>{order.partyCode || '-'}</strong>
+                            {resolvedDefaults.itemCode ? <> | Item Code: <strong>{resolvedDefaults.itemCode}</strong></> : null}
+                            {resolvedDefaults.size ? <> | Size: <strong>{resolvedDefaults.size}</strong></> : null}
                         </p>
                     </div>
                     <div className="text-right text-xs">
@@ -1777,8 +1861,12 @@ function ProcessDetail({ order, onBack }) {
                                 )}
                             </div>
                             <p className="text-xs text-slate-500 truncate">
-                                <span className="font-semibold text-slate-700">{order.name}</span>
-                                {order.partyCode ? ` (${order.partyCode})` : ''} •{' '}
+                                <span className="font-semibold text-slate-700 font-mono">
+                                    {order.partyCode ? `Party Code: ${order.partyCode}` : 'Workshop Order'}
+                                </span>
+                                {resolvedDefaults.itemCode ? ` • Item: ${resolvedDefaults.itemCode}` : ''}
+                                {resolvedDefaults.size ? ` • Size: ${resolvedDefaults.size}` : ''}
+                                {' • '}
                                 {order.items?.reduce((a, i) => a + Number(i.qty || 0), 0)} Sets
                             </p>
                         </div>
@@ -2159,6 +2247,7 @@ function ProcessDetail({ order, onBack }) {
                     activeVariant={activeVariant}
                     sequence={sequence}
                     routeCardMeta={routeCardMeta}
+                    resolvedDefaults={resolvedDefaults}
                     onUpdateMeta={handleUpdateRouteCardMeta}
                     onFieldChange={handleFieldChange}
                     onStepUpdate={handleStepUpdate}

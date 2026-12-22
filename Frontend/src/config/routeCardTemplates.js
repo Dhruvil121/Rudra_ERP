@@ -299,6 +299,77 @@ export const deleteRouteCardTemplate = (id) => {
     }
 };
 
+const normalizeFinishText = (val) =>
+    String(val || '')
+        .toUpperCase()
+        .replace(/[.\-_()/]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+export const findMatchingRouteCardTemplate = (
+    templates = [],
+    finishVal = '',
+    optionOrSize = '',
+    { fallbackToCommon = false } = {}
+) => {
+    const list = Array.isArray(templates) ? templates : [];
+    if (list.length === 0) return null;
+
+    const finNorm = normalizeFinishText(finishVal);
+    const optNorm = normalizeFinishText(optionOrSize);
+    if (!finNorm) {
+        return fallbackToCommon ? (list.find((t) => t.id === 'rc-common') || list[0]) : null;
+    }
+
+    const isKnobOrSingle = optNorm.includes('KNOB') || optNorm.includes('SINGLE');
+    if (isKnobOrSingle) {
+        const singleTpl = list.find((t) => t.id === 'rc-single');
+        if (singleTpl) return singleTpl;
+    }
+
+    const nonSingle = list.filter((t) => t.id !== 'rc-single');
+
+    // 1. Exact normalized match on template finish or name
+    const exact = nonSingle.find(
+        (t) =>
+            normalizeFinishText(t.finish) === finNorm ||
+            normalizeFinishText(t.name) === finNorm
+    );
+    if (exact) return exact;
+
+    // 2. Containment match
+    const partial = nonSingle.find((t) => {
+        const tf = normalizeFinishText(t.finish);
+        const tn = normalizeFinishText(t.name);
+        return (
+            (tf && (tf.includes(finNorm) || finNorm.includes(tf))) ||
+            (tn && (tn.includes(finNorm) || finNorm.includes(tn)))
+        );
+    });
+    if (partial) return partial;
+
+    // 3. Keyword shorthand matching (PVD GOLD, AB, BN, SS, CHINA, SATIN, Z.BLACK)
+    let targetId = '';
+    if (finNorm.includes('BN')) targetId = 'rc-bn-matt';
+    else if (finNorm.includes('PVD') && finNorm.includes('MATT')) targetId = 'rc-pvd-matt';
+    else if (finNorm.includes('PVD') || finNorm.includes('GOLD')) targetId = 'rc-pvd';
+    else if (finNorm.includes('AB') && finNorm.includes('MATT')) targetId = 'rc-ab-matt';
+    else if (finNorm.includes('AB')) targetId = 'rc-ab-glossy';
+    else if (finNorm.includes('SS') && finNorm.includes('GLOSS')) targetId = 'rc-ss-glossy';
+    else if (finNorm.includes('SS')) targetId = 'rc-ss-matt';
+    else if (finNorm.includes('CHINA') && finNorm.includes('SPRAY')) targetId = 'rc-china-black-spray';
+    else if (finNorm.includes('CHINA')) targetId = 'rc-china-black';
+    else if (finNorm.includes('SATIN') || finNorm.includes('S BLACK')) targetId = 'rc-satin-black';
+    else if (finNorm.includes('Z BLACK') || finNorm.includes('ZBLACK') || finNorm.includes('BLACK')) targetId = 'rc-z-black';
+
+    if (targetId) {
+        const byKeyword = list.find((t) => t.id === targetId);
+        if (byKeyword) return byKeyword;
+    }
+
+    return fallbackToCommon ? (list.find((t) => t.id === 'rc-common') || list[0]) : null;
+};
+
 export const inferGroupForStage = (stageName) => {
     const s = String(stageName || '').toLowerCase();
     if (s.includes('machin') || s.includes('cut') || s.includes('turn')) return 'turning';
