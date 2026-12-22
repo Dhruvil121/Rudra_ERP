@@ -23,7 +23,7 @@ export function sanitizeBomPayload(body) {
     }
 
     if (Array.isArray(clean.components)) {
-        clean.components = sanitizeSubItems(clean.components, { requireInventoryIds: true });
+        clean.components = sanitizeSubItems(clean.components);
     }
 
     if (Array.isArray(clean.packaging)) {

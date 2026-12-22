@@ -10,31 +10,24 @@ import { useBOMs, useSaveBOM, useDeleteBOM } from '../hooks/useBOMMasterData';
 import { useInventory, useQuickAddInventoryItem } from '../hooks/useInventoryData';
 import { useOrders } from '../hooks/useOrderData';
 import { useFeedback } from '../context/FeedbackContext';
+import { STANDARD_FITTING_KIT_PRESETS, STANDARD_PACKAGING_PRESETS } from '../utils/defaultKitPresets';
 
 const generateRowId = () => Math.random().toString(36).substring(2, 10);
 
-// Presets from User's Excel sheets (Image 2: BOLT & FITTING KITT, Image 4: PAKING)
-const STANDARD_FITTING_KIT_PRESETS = [
-    { fieldName: 'PVC RING WHITE', quantity: 2, rate: 0.42, total: 0.84, unit: 'Pcs' },
-    { fieldName: 'SPRING', quantity: 2, rate: 1.75, total: 3.50, unit: 'Pcs' },
-    { fieldName: 'LOCK CAME', quantity: 2, rate: 2.25, total: 4.50, unit: 'Pcs' },
-    { fieldName: '0.5MM SLIM VOSOR', quantity: 4, rate: 0.60, total: 2.40, unit: 'Pcs' },
-    { fieldName: '15MM SIRCLIP', quantity: 2, rate: 0.95, total: 1.90, unit: 'Pcs' },
-    { fieldName: '8mm SQUARE ROAD (SPINDL)', quantity: 1, rate: 8.00, total: 8.00, unit: 'Pcs' },
-    { fieldName: 'M5 GRUB BOLT', quantity: 10, rate: 0.80, total: 8.00, unit: 'Pcs' },
-    { fieldName: 'MALE-FEMALE', quantity: 4, rate: 4.50, total: 18.00, unit: 'Pcs' },
-    { fieldName: '4*19 SCREW', quantity: 10, rate: 0.17, total: 1.70, unit: 'Pcs' },
-    { fieldName: '2.5mm KEY', quantity: 1, rate: 1.10, total: 1.10, unit: 'Pcs' },
-    { fieldName: 'BEG AND PACKING', quantity: 1, rate: 1.50, total: 1.50, unit: 'Pcs' }
-];
-
-const STANDARD_PACKAGING_PRESETS = [
-    { fieldName: 'CLOTH BAG MORTISH', quantity: 2, rate: 5.50, total: 11.00, unit: 'Pcs' },
-    { fieldName: 'CLOTH BAG ROSE', quantity: 2, rate: 3.00, total: 6.00, unit: 'Pcs' },
-    { fieldName: 'PRINT BOX', quantity: 1, rate: 32.00, total: 32.00, unit: 'Box' },
-    { fieldName: 'CARTUN', quantity: 1, rate: 5.00, total: 5.00, unit: 'Box' },
-    { fieldName: 'BHIDA PATI', quantity: 1, rate: 1.50, total: 1.50, unit: 'Pcs' }
-];
+const buildPresetRows = (presets, invItems, templateRow) =>
+    presets.map((p) => {
+        const matched = (invItems || []).find(
+            (it) => it.name?.trim().toUpperCase() === p.fieldName.trim().toUpperCase()
+        );
+        return {
+            ...templateRow,
+            ...p,
+            id: generateRowId(),
+            inventorySubItemId: matched?._id || matched?.id || '',
+            inventoryGroupId: matched?.groupId || '',
+            unit: matched?.uom || p.unit || 'Pcs'
+        };
+    });
 
 export default function BOMModule() {
     const [view, setView] = useState('list');
@@ -424,63 +417,6 @@ function BOMForm({ initialData, onNavigate, onSave }) {
     const quickAddItemMutation = useQuickAddInventoryItem();
     const { showToast } = useFeedback();
 
-    const [formData, setFormData] = useState(() => {
-        if (initialData) {
-            return {
-                ...initialData,
-                inHouseParts:
-                    initialData.inHouseParts?.length > 0
-                        ? initialData.inHouseParts
-                        : [{ ...INITIAL_IN_HOUSE, id: generateRowId() }],
-                components:
-                    initialData.components?.length > 0
-                        ? initialData.components.map(c => ({
-                              ...c,
-                              rate: c.rate ?? 0,
-                              total: c.total ?? Number(((Number(c.quantity) || 1) * (Number(c.rate) || 0)).toFixed(2))
-                          }))
-                        : [{ ...INITIAL_AFTER_MARKET, id: generateRowId() }],
-                packaging:
-                    initialData.packaging?.length > 0
-                        ? initialData.packaging.map(p => ({
-                              ...p,
-                              rate: p.rate ?? 0,
-                              total: p.total ?? Number(((Number(p.quantity) || 1) * (Number(p.rate) || 0)).toFixed(2))
-                          }))
-                        : [{ ...INITIAL_PACKAGING, id: generateRowId() }]
-            };
-        }
-        return {
-            finishedItemCode: '',
-            productName: '',
-            defaultSize: '',
-            defaultFinishing: '',
-            hsnSac: '',
-            version: '1.0',
-            isActive: true,
-            inHouseParts: [
-                { ...INITIAL_IN_HOUSE, id: generateRowId(), fieldName: 'Round Dabi', qtyInPieces: 1 },
-                { ...INITIAL_IN_HOUSE, id: generateRowId(), fieldName: 'Key Hole', qtyInPieces: 1 }
-            ],
-            components: [{ ...INITIAL_AFTER_MARKET, id: generateRowId() }],
-            packaging: [{ ...INITIAL_PACKAGING, id: generateRowId() }]
-        };
-    });
-
-    const [quickModal, setQuickModal] = useState({
-        open: false,
-        targetType: 'afterMarket', // 'finishedCode' | 'inHouse' | 'afterMarket' | 'packaging'
-        rowId: null,
-        groupId: 'COMMON_STORE',
-        newGroupName: '',
-        itemCode: '',
-        name: '',
-        category: 'After-Market',
-        uom: 'Pcs',
-        unitCost: 0,
-        stock: 0
-    });
-
     const allSubItems = useMemo(() => {
         return inventory.flatMap(group =>
             (group.subItems || []).map(sub => ({
@@ -498,6 +434,63 @@ function BOMForm({ initialData, onNavigate, onSave }) {
     const packagingInventoryItems = useMemo(() => {
         return allSubItems.filter(i => i.category === 'Packaging');
     }, [allSubItems]);
+
+    const [formData, setFormData] = useState(() => {
+        if (initialData) {
+            return {
+                ...initialData,
+                inHouseParts:
+                    initialData.inHouseParts?.length > 0
+                        ? initialData.inHouseParts
+                        : [{ ...INITIAL_IN_HOUSE, id: generateRowId() }],
+                components:
+                    initialData.components?.length > 0
+                        ? initialData.components.map(c => ({
+                              ...c,
+                              rate: c.rate ?? 0,
+                              total: c.total ?? Number(((Number(c.quantity) || 1) * (Number(c.rate) || 0)).toFixed(2))
+                          }))
+                        : buildPresetRows(STANDARD_FITTING_KIT_PRESETS, allSubItems, INITIAL_AFTER_MARKET),
+                packaging:
+                    initialData.packaging?.length > 0
+                        ? initialData.packaging.map(p => ({
+                              ...p,
+                              rate: p.rate ?? 0,
+                              total: p.total ?? Number(((Number(p.quantity) || 1) * (Number(p.rate) || 0)).toFixed(2))
+                          }))
+                        : buildPresetRows(STANDARD_PACKAGING_PRESETS, allSubItems, INITIAL_PACKAGING)
+            };
+        }
+        return {
+            finishedItemCode: '',
+            productName: '',
+            defaultSize: '',
+            defaultFinishing: '',
+            hsnSac: '',
+            version: '1.0',
+            isActive: true,
+            inHouseParts: [
+                { ...INITIAL_IN_HOUSE, id: generateRowId(), fieldName: 'Round Dabi', qtyInPieces: 1 },
+                { ...INITIAL_IN_HOUSE, id: generateRowId(), fieldName: 'Key Hole', qtyInPieces: 1 }
+            ],
+            components: buildPresetRows(STANDARD_FITTING_KIT_PRESETS, allSubItems, INITIAL_AFTER_MARKET),
+            packaging: buildPresetRows(STANDARD_PACKAGING_PRESETS, allSubItems, INITIAL_PACKAGING)
+        };
+    });
+
+    const [quickModal, setQuickModal] = useState({
+        open: false,
+        targetType: 'afterMarket', // 'finishedCode' | 'inHouse' | 'afterMarket' | 'packaging'
+        rowId: null,
+        groupId: 'COMMON_STORE',
+        newGroupName: '',
+        itemCode: '',
+        name: '',
+        category: 'After-Market',
+        uom: 'Pcs',
+        unitCost: 0,
+        stock: 0
+    });
 
     const finishedCodeSuggestions = useMemo(() => {
         const map = new Map();
@@ -598,7 +591,6 @@ function BOMForm({ initialData, onNavigate, onSave }) {
     };
 
     const removeComponentRow = (id) => {
-        if (formData.components.length === 1) return;
         setFormData(prev => ({
             ...prev,
             components: prev.components.filter(c => c._id !== id && c.id !== id)
@@ -608,13 +600,9 @@ function BOMForm({ initialData, onNavigate, onSave }) {
     const loadFittingKitPreset = () => {
         setFormData(prev => ({
             ...prev,
-            components: STANDARD_FITTING_KIT_PRESETS.map(p => ({
-                ...INITIAL_AFTER_MARKET,
-                ...p,
-                id: generateRowId()
-            }))
+            components: buildPresetRows(STANDARD_FITTING_KIT_PRESETS, fittingInventoryItems, INITIAL_AFTER_MARKET)
         }));
-        showToast('Standard Bolt & Fitting Kit Preset loaded (Image 2)!', 'success');
+        showToast('Standard Bolt & Fitting Kit Preset loaded (12 items, ₹45.50)!', 'success');
     };
 
     // Section 3: Packaging Handlers (Auto-syncs with Inventory Items)
@@ -660,7 +648,6 @@ function BOMForm({ initialData, onNavigate, onSave }) {
     };
 
     const removePackagingRow = (id) => {
-        if (formData.packaging.length === 1) return;
         setFormData(prev => ({
             ...prev,
             packaging: prev.packaging.filter(p => p._id !== id && p.id !== id)
@@ -670,13 +657,9 @@ function BOMForm({ initialData, onNavigate, onSave }) {
     const loadPackagingPreset = () => {
         setFormData(prev => ({
             ...prev,
-            packaging: STANDARD_PACKAGING_PRESETS.map(p => ({
-                ...INITIAL_PACKAGING,
-                ...p,
-                id: generateRowId()
-            }))
+            packaging: buildPresetRows(STANDARD_PACKAGING_PRESETS, packagingInventoryItems, INITIAL_PACKAGING)
         }));
-        showToast('Standard Packaging Preset loaded (Image 4)!', 'success');
+        showToast('Standard Packaging Preset loaded (9 items, ₹74.20)!', 'success');
     };
 
     // Quick Add Modal Trigger
@@ -784,11 +767,37 @@ function BOMForm({ initialData, onNavigate, onSave }) {
 
         const cleanComponents = formData.components
             .filter(c => c.inventorySubItemId || (c.fieldName && c.fieldName.trim() !== ''))
-            .map(({ id, ...rest }) => rest);
+            .map((c) => {
+                const rest = { ...c };
+                delete rest.id;
+                if (!rest.inventorySubItemId && rest.fieldName) {
+                    const matched = allSubItems.find(
+                        (it) => it.name?.trim().toUpperCase() === rest.fieldName.trim().toUpperCase()
+                    );
+                    if (matched) {
+                        rest.inventorySubItemId = matched._id || matched.id;
+                        rest.inventoryGroupId = matched.groupId;
+                    }
+                }
+                return rest;
+            });
 
         const cleanPackaging = formData.packaging
             .filter(p => p.inventorySubItemId || (p.fieldName && p.fieldName.trim() !== ''))
-            .map(({ id, ...rest }) => rest);
+            .map((p) => {
+                const rest = { ...p };
+                delete rest.id;
+                if (!rest.inventorySubItemId && rest.fieldName) {
+                    const matched = allSubItems.find(
+                        (it) => it.name?.trim().toUpperCase() === rest.fieldName.trim().toUpperCase()
+                    );
+                    if (matched) {
+                        rest.inventorySubItemId = matched._id || matched.id;
+                        rest.inventoryGroupId = matched.groupId;
+                    }
+                }
+                return rest;
+            });
 
         if (cleanInHouse.length === 0 && cleanComponents.length === 0 && cleanPackaging.length === 0) {
             showToast('Please add at least one In-House Part, Fitting Item, or Packaging Item', 'warning');
@@ -1201,8 +1210,7 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                                                 <button
                                                     type="button"
                                                     onClick={() => removeComponentRow(rowId)}
-                                                    disabled={formData.components.length === 1}
-                                                    className="p-1 text-slate-400 hover:text-red-500 disabled:opacity-30"
+                                                    className="p-1 text-slate-400 hover:text-red-500"
                                                 >
                                                     <Trash2 className="w-3.5 h-3.5" />
                                                 </button>
@@ -1325,8 +1333,7 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                                                 <button
                                                     type="button"
                                                     onClick={() => removePackagingRow(rowId)}
-                                                    disabled={formData.packaging.length === 1}
-                                                    className="p-1 text-slate-400 hover:text-red-500 disabled:opacity-30"
+                                                    className="p-1 text-slate-400 hover:text-red-500"
                                                 >
                                                     <Trash2 className="w-3.5 h-3.5" />
                                                 </button>

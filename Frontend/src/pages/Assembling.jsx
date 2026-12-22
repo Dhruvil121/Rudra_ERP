@@ -13,6 +13,7 @@ import { useBOMs } from '../hooks/useBOMMasterData';
 import { useInventory } from '../hooks/useInventoryData';
 import { useFeedback } from '../context/FeedbackContext';
 import { formatOrderProductName, normalizeUnitType } from '../utils/orderFormat';
+import { STANDARD_FITTING_KIT_PRESETS, STANDARD_PACKAGING_PRESETS } from '../utils/defaultKitPresets';
 
 const DEFAULT_TRANSPORT_SUGGESTIONS = [
     'Speed Post',
@@ -844,11 +845,11 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
     // Calculate required In-House Factory Parts & After-Market Materials for this Assembly Quantity
     const explodedRequirements = useMemo(() => {
         const sets = Number(formData.assembledSets) || 0;
-        if (!matchedBOM || sets <= 0) {
-            return { inHouse: [], afterMarket: [] };
+        if (sets <= 0 || (!matchedBOM && !formData.finishedItemCode)) {
+            return { inHouse: [], afterMarket: [], packaging: [] };
         }
 
-        const inHouse = (matchedBOM.inHouseParts || []).map(part => {
+        const inHouse = (matchedBOM?.inHouseParts || []).map(part => {
             const sub = allSubItems.find(
                 i =>
                     (part.inventorySubItemId && i._id === part.inventorySubItemId) ||
@@ -865,7 +866,9 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
             };
         });
 
-        const afterMarket = (matchedBOM.components || []).map(comp => {
+        const componentSource =
+            matchedBOM?.components?.length > 0 ? matchedBOM.components : STANDARD_FITTING_KIT_PRESETS;
+        const afterMarket = componentSource.map(comp => {
             const sub = allSubItems.find(
                 i =>
                     (comp.inventorySubItemId && i._id === comp.inventorySubItemId) ||
@@ -885,7 +888,9 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
             };
         });
 
-        const packaging = (matchedBOM.packaging || []).map(pkg => {
+        const packagingSource =
+            matchedBOM?.packaging?.length > 0 ? matchedBOM.packaging : STANDARD_PACKAGING_PRESETS;
+        const packaging = packagingSource.map(pkg => {
             const sub = allSubItems.find(
                 i =>
                     (pkg.inventorySubItemId && i._id === pkg.inventorySubItemId) ||
@@ -906,7 +911,7 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
         });
 
         return { inHouse, afterMarket, packaging };
-    }, [matchedBOM, formData.assembledSets, allSubItems]);
+    }, [matchedBOM, formData.assembledSets, formData.finishedItemCode, allSubItems]);
 
     const totalBoxes =
         Number(formData.piecesPerBox) > 0

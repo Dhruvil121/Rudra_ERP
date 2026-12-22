@@ -3,6 +3,7 @@ import dbConnect from "../../../lib/mongodb";
 import InventoryGroup from "../../models/Inventory";
 import Order from "../../models/Order";
 import { checkPermission, ACTIONS } from "../../../lib/auth";
+import { ensureDefaultKitInventory } from "../../../lib/defaultKitPresets";
 
 // Collision-safe Group ID generator (finds highest existing G-XXX number)
 async function generateNextGroupId() {
@@ -32,6 +33,7 @@ export async function GET() {
         }
 
         await dbConnect();
+        await ensureDefaultKitInventory();
         const inventory = await InventoryGroup.find({}).sort({ createdAt: -1 });
         return NextResponse.json(inventory, { status: 200 });
     } catch (error) {

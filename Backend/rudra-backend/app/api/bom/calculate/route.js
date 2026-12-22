@@ -3,6 +3,12 @@ import dbConnect from "../../../../lib/mongodb";
 import BOM from "../../../models/BOM";
 import InventoryGroup from "../../../models/Inventory";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
+import {
+    STANDARD_FITTING_KIT,
+    STANDARD_PACKAGING,
+    buildBomPresetRows,
+    ensureDefaultKitInventory,
+} from "../../../../lib/defaultKitPresets";
 
 export async function POST(req) {
     try {
@@ -22,20 +28,25 @@ export async function POST(req) {
             return NextResponse.json({ error: "finishedItemCode and quantity are required" }, { status: 400 });
         }
 
+        const { existingByName } = await ensureDefaultKitInventory();
         const bom = await BOM.findOne({
             finishedItemCode: { $regex: new RegExp(`^${finishedItemCode.trim()}$`, 'i') },
             isActive: true
         });
 
-        if (!bom) {
-            return NextResponse.json({
-                finishedItemCode,
-                orderQuantity: quantity,
-                explodedInHouse: [],
-                explodedBOM: [],
-                explodedPackaging: []
-            }, { status: 200 });
-        }
+        const activeBom = bom || {
+            inHouseParts: [],
+            components: buildBomPresetRows(STANDARD_FITTING_KIT, existingByName),
+            packaging: buildBomPresetRows(STANDARD_PACKAGING, existingByName),
+        };
+        const effectiveComponents =
+            activeBom.components?.length > 0
+                ? activeBom.components
+                : buildBomPresetRows(STANDARD_FITTING_KIT, existingByName);
+        const effectivePackaging =
+            activeBom.packaging?.length > 0
+                ? activeBom.packaging
+                : buildBomPresetRows(STANDARD_PACKAGING, existingByName);
 
         // Helper to find inventory item either by ObjectId or name match
         const findInventorySubItem = async (subItemId, fieldName) => {
@@ -62,7 +73,7 @@ export async function POST(req) {
         };
 
         // 1. Explode Left Side: In-House Factory Parts (For Process Module & Semi-Finished Inventory)
-        const explodedInHouse = await Promise.all((bom.inHouseParts || []).map(async (part) => {
+        const explodedInHouse = await Promise.all((activeBom.inHouseParts || []).map(async (part) => {
             const { subItem } = await findInventorySubItem(part.inventorySubItemId, part.fieldName);
             const requiredPieces = (Number(part.qtyInPieces) || 1) * Number(quantity);
             const totalWeightKg = Number(((requiredPieces * (Number(part.weightPerPcGrams) || 0)) / 1000).toFixed(3));
@@ -79,7 +90,7 @@ export async function POST(req) {
         }));
 
         // 2. Explode Center: After-Market Requirements (Bolt & Fitting Kit)
-        const explodedComponents = await Promise.all((bom.components || []).map(async (comp) => {
+        const explodedComponents = await Promise.all(effectiveComponents.map(async (comp) => {
             const { subItem, group } = await findInventorySubItem(comp.inventorySubItemId, comp.fieldName);
             const requiredQuantity = Number(comp.quantity || 1) * Number(quantity);
             const availableStock = subItem ? Number(subItem.stock || 0) : 0;
@@ -102,7 +113,7 @@ export async function POST(req) {
         }));
 
         // 3. Explode Right Side: Packaging Requirements (Paking - Bags, Print Box, Cartun, Bhida Pati)
-        const explodedPackaging = await Promise.all((bom.packaging || []).map(async (pack) => {
+        const explodedPackaging = await Promise.all(effectivePackaging.map(async (pack) => {
             const { subItem, group } = await findInventorySubItem(pack.inventorySubItemId, pack.fieldName);
             const requiredQuantity = Number(pack.quantity || 1) * Number(quantity);
             const availableStock = subItem ? Number(subItem.stock || 0) : 0;

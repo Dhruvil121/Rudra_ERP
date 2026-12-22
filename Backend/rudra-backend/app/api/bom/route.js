@@ -3,6 +3,12 @@ import dbConnect from "../../../lib/mongodb";
 import BOM from "../../models/BOM";
 import { checkPermission, ACTIONS } from "../../../lib/auth";
 import { sanitizeBomPayload } from "../../../lib/bomUtils";
+import {
+    STANDARD_FITTING_KIT,
+    STANDARD_PACKAGING,
+    buildBomPresetRows,
+    ensureDefaultKitInventory,
+} from "../../../lib/defaultKitPresets";
 
 export async function GET() {
     try {
@@ -18,7 +24,23 @@ export async function GET() {
         }
 
         await dbConnect();
+        const { existingByName } = await ensureDefaultKitInventory();
         const boms = await BOM.find({}).sort({ createdAt: -1 });
+
+        // Auto-backfill any legacy BOMs that were saved with empty Fitting Kit or Packaging
+        for (const bom of boms) {
+            let changed = false;
+            if (!Array.isArray(bom.components) || bom.components.length === 0) {
+                bom.components = buildBomPresetRows(STANDARD_FITTING_KIT, existingByName);
+                changed = true;
+            }
+            if (!Array.isArray(bom.packaging) || bom.packaging.length === 0) {
+                bom.packaging = buildBomPresetRows(STANDARD_PACKAGING, existingByName);
+                changed = true;
+            }
+            if (changed) await bom.save();
+        }
+
         return NextResponse.json(boms, { status: 200 });
     } catch (error) {
         console.error("GET BOMs error:", error);
@@ -37,8 +59,28 @@ export async function POST(req) {
         }
 
         await dbConnect();
+        const { existingByName } = await ensureDefaultKitInventory();
         const rawBody = await req.json();
         const body = sanitizeBomPayload(rawBody);
+
+        if (!Array.isArray(body.components) || body.components.length === 0) {
+            body.components = buildBomPresetRows(STANDARD_FITTING_KIT, existingByName);
+        } else {
+            body.components = body.components.map((c) => {
+                if (c.inventorySubItemId) return c;
+                const match = existingByName.get((c.fieldName || "").trim().toUpperCase());
+                return match ? { ...c, inventoryGroupId: match.groupId, inventorySubItemId: match.subItem._id } : c;
+            });
+        }
+        if (!Array.isArray(body.packaging) || body.packaging.length === 0) {
+            body.packaging = buildBomPresetRows(STANDARD_PACKAGING, existingByName);
+        } else {
+            body.packaging = body.packaging.map((p) => {
+                if (p.inventorySubItemId) return p;
+                const match = existingByName.get((p.fieldName || "").trim().toUpperCase());
+                return match ? { ...p, inventoryGroupId: match.groupId, inventorySubItemId: match.subItem._id } : p;
+            });
+        }
 
         const existingBom = await BOM.findOne({
             finishedItemCode: { $regex: new RegExp(`^${body.finishedItemCode.trim()}$`, "i") }
