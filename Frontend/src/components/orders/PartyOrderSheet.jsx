@@ -216,6 +216,31 @@ export default function PartyOrderSheet({
     // Cell Inspection Popover Modal
     const [cellDetail, setCellDetail] = useState(null);
 
+    const quickPartyItemSuggestions = useMemo(() => {
+        const cCode = (quickOrderModal.partyCode || '').trim().toUpperCase();
+        const cName = (quickOrderModal.customerName || '').trim().toLowerCase();
+        if (!cCode && !cName) return [];
+        const map = new Map();
+        (orders || []).forEach((o) => {
+            const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
+            const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
+            if (!matchCode && !matchName) return;
+            (o.items || []).forEach((i) => {
+                const ic = (i.partyCode || '').trim().toUpperCase();
+                if (!ic || ic === cCode) return;
+                if (!map.has(ic)) {
+                    map.set(ic, {
+                        code: ic,
+                        rudraCode: (i.rudraCode || '').trim().toUpperCase(),
+                        size: i.size || '',
+                        finishing: i.finishing || ''
+                    });
+                }
+            });
+        });
+        return Array.from(map.values());
+    }, [orders, quickOrderModal.partyCode, quickOrderModal.customerName]);
+
     // Product suggestions from BOM + Inventory + Past Orders
     const rudraSuggestions = useMemo(() => {
         const map = new Map();
@@ -478,11 +503,12 @@ export default function PartyOrderSheet({
             const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
             const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
             if (!matchCode && !matchName) continue;
-            const found = (o.items || []).find((i) =>
-                rCode
-                    ? (i.rudraCode || '').trim().toUpperCase() === rCode
-                    : (i.partyCode || '').trim().toUpperCase() === iCode
-            );
+            const found = (o.items || []).find((i) => {
+                const ic = (i.partyCode || '').trim().toUpperCase();
+                return rCode
+                    ? (i.rudraCode || '').trim().toUpperCase() === rCode && ic && ic !== cCode
+                    : ic === iCode && ic !== cCode;
+            });
             if (found) return found;
         }
         return null;
@@ -1185,6 +1211,7 @@ export default function PartyOrderSheet({
                                         1. Party Item Code
                                     </label>
                                     <input
+                                        list="pos-party-item-codes"
                                         type="text"
                                         value={quickOrderModal.itemPartyCode}
                                         onChange={(e) => {
@@ -1208,6 +1235,13 @@ export default function PartyOrderSheet({
                                     <span className="block text-[10px] text-slate-500 mt-0.5">
                                         Client Party Code: <strong>{quickOrderModal.partyCode || '-'}</strong>
                                     </span>
+                                    <datalist id="pos-party-item-codes">
+                                        {quickPartyItemSuggestions.map((s) => (
+                                            <option key={s.code} value={s.code}>
+                                                {s.rudraCode ? `(${s.rudraCode}) ` : ''}{s.size} {s.finishing}
+                                            </option>
+                                        ))}
+                                    </datalist>
                                 </div>
                                 <div>
                                     <label className="font-bold text-slate-600 block mb-1">

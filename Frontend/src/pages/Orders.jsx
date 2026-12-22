@@ -1066,6 +1066,31 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
         return Array.from(map.values());
     }, [boms, inventory]);
 
+    const partyItemSuggestions = useMemo(() => {
+        const cCode = (formData.partyCode || '').trim().toUpperCase();
+        const cName = (formData.name || '').trim().toLowerCase();
+        if (!cCode && !cName) return [];
+        const map = new Map();
+        (orders || []).forEach(o => {
+            const matchCode = cCode && (o.partyCode || '').trim().toUpperCase() === cCode;
+            const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
+            if (!matchCode && !matchName) return;
+            (o.items || []).forEach(i => {
+                const ic = (i.partyCode || '').trim().toUpperCase();
+                if (!ic || ic === cCode) return;
+                if (!map.has(ic)) {
+                    map.set(ic, {
+                        code: ic,
+                        rudraCode: (i.rudraCode || '').trim().toUpperCase(),
+                        size: i.size || '',
+                        finishing: i.finishing || ''
+                    });
+                }
+            });
+        });
+        return Array.from(map.values());
+    }, [orders, formData.partyCode, formData.name]);
+
     // Lookup past item mapping for this client so Party Code (header) and Party Item Code (row) stay distinct yet smart-synced
     const findPastItemMapping = (clientCode, clientName, { rudraCode, itemPartyCode } = {}) => {
         const cCode = (clientCode || '').trim().toUpperCase();
@@ -1080,8 +1105,9 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             const matchName = cName && (o.name || '').trim().toLowerCase() === cName;
             if (!matchCode && !matchName) continue;
             const found = (o.items || []).find((i) => {
-                if (rCode) return (i.rudraCode || '').trim().toUpperCase() === rCode;
-                return (i.partyCode || '').trim().toUpperCase() === iCode;
+                const ic = (i.partyCode || '').trim().toUpperCase();
+                if (rCode) return (i.rudraCode || '').trim().toUpperCase() === rCode && ic && ic !== cCode;
+                return ic === iCode && ic !== cCode;
             });
             if (found) return found;
         }
@@ -1569,6 +1595,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                         <div>
                                             <label className="font-bold text-slate-500 block mb-1">1. Party Item Code</label>
                                             <input
+                                                list="party-item-code-list"
                                                 type="text"
                                                 value={item.partyCode || ''}
                                                 placeholder="e.g. 178332"
@@ -1732,6 +1759,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                         </td>
                                         <td className="p-2">
                                             <input
+                                                list="party-item-code-list"
                                                 type="text"
                                                 value={item.partyCode || ''}
                                                 placeholder="e.g. 178332"
@@ -1897,6 +1925,13 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                             })}
                         </tbody>
                     </table>
+                    <datalist id="party-item-code-list">
+                        {partyItemSuggestions.map(s => (
+                            <option key={s.code} value={s.code}>
+                                {s.rudraCode ? `(${s.rudraCode}) ` : ''}{s.size} {s.finishing}
+                            </option>
+                        ))}
+                    </datalist>
                     <datalist id="rudra-code-list">
                         {productSuggestions.map(p => (
                             <option key={p.code} value={p.code}>
