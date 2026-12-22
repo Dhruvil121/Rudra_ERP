@@ -598,33 +598,33 @@ export default function PartyOrderSheet({
             <div className="no-print bg-white rounded-md border border-slate-300 p-2.5 sm:p-3 shadow-2xs space-y-2.5 w-full">
                 <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
                     {/* Search + Date Filters */}
-                    <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
-                        <div className="relative flex-1 min-w-[180px] sm:max-w-[230px]">
+                    <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 flex-1 min-w-0">
+                        <div className="relative flex-1 min-w-[140px] xl:max-w-[180px]">
                             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
                             <input
                                 type="text"
-                                placeholder="Search party, code, finish..."
+                                placeholder="Search code, finish..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full pl-8 pr-2.5 py-1 text-xs bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
+                                className="w-full pl-8 pr-2 py-1 text-xs bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                             />
                         </div>
 
-                        <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-2 py-0.5 text-xs shrink-0">
+                        <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1.5 py-0.5 text-xs shrink-0">
                             <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span className="text-[10px] font-bold text-slate-500 uppercase">From</span>
                             <input
                                 type="date"
                                 value={fromDate}
                                 onChange={(e) => setFromDate(e.target.value)}
-                                className="bg-transparent font-semibold text-slate-700 outline-none text-[11px]"
+                                className="bg-transparent font-semibold text-slate-700 outline-none text-[11px] w-[108px]"
                             />
                             <span className="text-[10px] font-bold text-slate-500 uppercase ml-0.5">To</span>
                             <input
                                 type="date"
                                 value={toDate}
                                 onChange={(e) => setToDate(e.target.value)}
-                                className="bg-transparent font-semibold text-slate-700 outline-none text-[11px]"
+                                className="bg-transparent font-semibold text-slate-700 outline-none text-[11px] w-[108px]"
                             />
                             {(fromDate || toDate) && (
                                 <button
@@ -648,7 +648,7 @@ export default function PartyOrderSheet({
                                         : 'text-slate-600 hover:text-slate-900'
                                 }`}
                             >
-                                Order Dates
+                                Order
                             </button>
                             <button
                                 type="button"
@@ -659,7 +659,7 @@ export default function PartyOrderSheet({
                                         : 'text-slate-600 hover:text-slate-900'
                                 }`}
                             >
-                                Dispatch Dates
+                                Dispatch
                             </button>
                         </div>
 
@@ -672,7 +672,7 @@ export default function PartyOrderSheet({
                             >
                                 <option value="all">All Rows</option>
                                 <option value="pending">Pending &gt; 0</option>
-                                <option value="completed">Completed (0 Pending)</option>
+                                <option value="completed">Completed</option>
                             </select>
                         </div>
                     </div>

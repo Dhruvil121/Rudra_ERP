@@ -416,27 +416,27 @@ function AssemblingList({ assemblies, orders, onOpenForm, onDispatch, isDispatch
 
                                     return (
                                         <tr key={order._id} className="hover:bg-slate-50 transition-colors">
-                                            <td className="p-4 font-bold text-indigo-600">{order.piNo}</td>
-                                            <td className="p-4">
+                                            <td className="p-3 font-bold text-indigo-600 whitespace-nowrap">{order.piNo}</td>
+                                            <td className="p-3">
                                                 <div className="text-sm font-semibold text-slate-800">{order.name}</div>
                                                 {order.partyCode && (
                                                     <div className="text-xs font-bold text-slate-400">{order.partyCode}</div>
                                                 )}
                                             </td>
-                                            <td className="p-4 text-sm font-bold text-blue-600">{codes || '-'}</td>
-                                            <td className="p-4 text-center">
+                                            <td className="p-3 text-sm font-bold text-blue-600 whitespace-nowrap">{codes || '-'}</td>
+                                            <td className="p-3 text-center whitespace-nowrap">
                                                 <span className="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-full">
                                                     {totalQty} Sets
                                                 </span>
                                             </td>
-                                            <td className="p-4 text-sm text-slate-600">{order.box || '-'}</td>
-                                            <td className="p-4">
+                                            <td className="p-3 text-sm text-slate-600 whitespace-nowrap">{order.box || '-'}</td>
+                                            <td className="p-3 whitespace-nowrap">
                                                 {order.inventorySynced ? (
-                                                    <span className="px-2.5 py-1 bg-green-100 text-green-700 text-xs font-bold rounded-full uppercase">
-                                                        Assembled & Synced
+                                                    <span className="px-2.5 py-1 bg-green-100 text-green-700 text-xs font-bold rounded-full uppercase whitespace-nowrap inline-block">
+                                                        Assembled &amp; Synced
                                                     </span>
                                                 ) : (
-                                                    <span className="px-2.5 py-1 bg-orange-100 text-orange-700 text-xs font-bold rounded-full uppercase">
+                                                    <span className="px-2.5 py-1 bg-orange-100 text-orange-700 text-xs font-bold rounded-full uppercase whitespace-nowrap inline-block">
                                                         Pending Assembly
                                                     </span>
                                                 )}

@@ -31,7 +31,7 @@ const SHORT_LABELS = {
     order: 'Orders',
     inventory: 'Inventory',
     process: 'Process',
-    assembling: 'Assembling',
+    assembling: 'Assembly',
     dispatch: 'Dispatch',
     reports: 'Reports',
     leads: 'Leads',
@@ -803,7 +803,7 @@ export function AppLayout() {
                 {/* ZONE 1: Plus 2.0 2-Column Sticky Left Tile Dock (Desktop lg+) */}
                 <nav
                     aria-label="Quick Module Tiles"
-                    className="plus-shell-chrome no-print hidden lg:flex flex-col justify-between w-[144px] xl:w-[152px] shrink-0 lg:sticky lg:top-[105px] lg:h-[calc(100vh-133px)] overflow-y-auto p-1.5 pt-2.5 bg-[#e6ecf4] border-r border-slate-300 select-none"
+                    className="plus-shell-chrome no-print hidden lg:flex flex-col justify-between w-[152px] xl:w-[160px] shrink-0 lg:sticky lg:top-[105px] lg:h-[calc(100vh-133px)] overflow-y-auto p-1.5 pt-2.5 bg-[#e6ecf4] border-r border-slate-300 select-none"
                 >
                     <div className="grid grid-cols-2 gap-1.5">
                         {leftDockTiles.map((item) => {

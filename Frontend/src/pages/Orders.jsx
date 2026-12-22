@@ -314,7 +314,8 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                 {/* Mobile & Tablet Cards View (xl:hidden) — No horizontal scrolling with sidebar */}
                 <div className="block xl:hidden divide-y divide-slate-100">
                     {filteredOrders?.map((order) => {
-                        const pStyle = PRIORITY_STYLES[order.orderPriority] || PRIORITY_STYLES.normal;
+                        const isOrderDone = ['dispatched', 'ready for assembly'].includes((order.status || '').toLowerCase());
+                        const pStyle = isOrderDone ? PRIORITY_STYLES.normal : (PRIORITY_STYLES[order.orderPriority] || PRIORITY_STYLES.normal);
                         const urgentQty = (order.items || [])
                             .filter(i => i.priority === 'urgent')
                             .reduce((a, i) => a + Number(i.qty || 0), 0);
@@ -330,8 +331,8 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                             >
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-1.5">
-                                        {order.orderPriority === 'urgent' && <AlertTriangle className="w-3.5 h-3.5 text-red-500 animate-pulse" />}
-                                        {order.orderPriority === 'mixed' && <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />}
+                                        {!isOrderDone && order.orderPriority === 'urgent' && <AlertTriangle className="w-3.5 h-3.5 text-red-500" />}
+                                        {!isOrderDone && order.orderPriority === 'mixed' && <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />}
                                         <span className="font-bold text-indigo-600 text-sm">{order.piNo || 'N/A'}</span>
                                         {order.partyCode && (
                                             <span className="px-1.5 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-bold rounded">
@@ -407,7 +408,8 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
                         {filteredOrders?.map((order) => {
-                            const pStyle = PRIORITY_STYLES[order.orderPriority] || PRIORITY_STYLES.normal;
+                            const isOrderDone = ['dispatched', 'ready for assembly'].includes((order.status || '').toLowerCase());
+                            const pStyle = isOrderDone ? PRIORITY_STYLES.normal : (PRIORITY_STYLES[order.orderPriority] || PRIORITY_STYLES.normal);
                             const urgentQty = (order.items || [])
                                 .filter(i => i.priority === 'urgent')
                                 .reduce((a, i) => a + Number(i.qty || 0), 0);
@@ -422,8 +424,8 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                                     className={`hover:bg-slate-50/80 transition-colors cursor-pointer ${pStyle.row}`}
                                 >
                                     <td className="py-3 px-3 text-center">
-                                        {order.orderPriority === 'urgent' && <AlertTriangle className="w-4 h-4 text-red-500 animate-pulse inline" />}
-                                        {order.orderPriority === 'mixed' && <AlertTriangle className="w-4 h-4 text-amber-500 inline" />}
+                                        {!isOrderDone && order.orderPriority === 'urgent' && <AlertTriangle className="w-4 h-4 text-red-500 inline" />}
+                                        {!isOrderDone && order.orderPriority === 'mixed' && <AlertTriangle className="w-4 h-4 text-amber-500 inline" />}
                                     </td>
                                     <td className="py-3 px-3.5 font-bold text-indigo-600 whitespace-nowrap">{order.piNo || 'N/A'}</td>
                                     <td className="py-3 px-3 font-semibold text-slate-700 whitespace-nowrap">{order.partyCode || '-'}</td>

@@ -425,7 +425,7 @@ export default function Dashboard() {
                     <Users className="w-4 h-4" />
                 </KpiCard>
                 <KpiCard
-                    title="Pending Orders"
+                    title="Pending PIs"
                     value={metrics.pendingOrders}
                     subtitle={`${orders.length} Period PIs`}
                     valueClass="text-amber-700"
@@ -435,9 +435,9 @@ export default function Dashboard() {
                     <ShoppingCart className="w-4 h-4" />
                 </KpiCard>
                 <KpiCard
-                    title="In Production"
+                    title="In Process"
                     value={metrics.activeMfg}
-                    subtitle="Active Sequences"
+                    subtitle="Active Flows"
                     valueClass="text-blue-700"
                     toneClass="bg-blue-50 text-blue-600 border-blue-200"
                     onClick={() => navigate('/process')}

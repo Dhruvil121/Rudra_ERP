@@ -480,48 +480,48 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                         <button
                             type="button"
                             onClick={() => setViewMode('excel')}
-                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                            className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                                 viewMode === 'excel'
                                     ? 'bg-white text-indigo-700 shadow-2xs'
                                     : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
-                            <FileSpreadsheet className="w-3.5 h-3.5" /> Excel Sheet View
+                            <FileSpreadsheet className="w-3.5 h-3.5" /> Sheet
                         </button>
                         <button
                             type="button"
                             onClick={() => setViewMode('groups')}
-                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                            className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                                 viewMode === 'groups'
                                     ? 'bg-white text-slate-800 shadow-2xs'
                                     : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
-                            <Layers className="w-3.5 h-3.5" /> Grouped Cards
+                            <Layers className="w-3.5 h-3.5" /> Cards
                         </button>
                     </div>
 
                     <button
                         type="button"
                         onClick={() => onOpenCalc && onOpenCalc(null, null)}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-md shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
+                        className="flex items-center gap-1 px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-md shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
                         title="Open Weight to Pieces Conversion Calculator"
                     >
-                        <Scale className="w-3.5 h-3.5" /> Weight ⇄ Pcs Calc
+                        <Scale className="w-3.5 h-3.5" /> Wt ⇄ Pcs
                     </button>
 
                     <button
                         type="button"
                         onClick={() => window.print()}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+                        className="flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
                     >
-                        <Printer className="w-3.5 h-3.5 text-slate-500" /> Print List
+                        <Printer className="w-3.5 h-3.5 text-slate-500" /> Print
                     </button>
 
                     <PermissionGuard module="inventory" action={ACTIONS.ADD}>
                         <button
                             onClick={() => onNavigate('form')}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-md hover:bg-blue-700 shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
+                            className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 text-white text-xs font-bold rounded-md hover:bg-blue-700 shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
                         >
                             <Plus className="w-3.5 h-3.5" /> New Group
                         </button>
@@ -586,7 +586,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                     <Search className="w-4 h-4 absolute left-3 top-2 text-slate-400" />
                     <input
                         type="text"
-                        placeholder="Search Group, SKU Code, or Item Name..."
+                        placeholder="Search SKU, Group or Item..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
@@ -742,13 +742,13 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                             </span>
                         </div>
                         <div className="flex flex-wrap lg:flex-nowrap gap-2 items-center">
-                            <div className="w-full sm:w-auto sm:flex-1 min-w-[200px]">
+                            <div className="w-full sm:w-auto sm:flex-1 min-w-[170px]">
                                 <input
                                     type="text"
                                     value={inlineItem.name}
                                     onChange={(e) => setInlineItem(p => ({ ...p, name: e.target.value }))}
-                                    placeholder="Particulars (e.g. PVC RING, CLOTH BAG, SPRING)..."
-                                    className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-md bg-white outline-none focus:border-blue-500 uppercase"
+                                    placeholder="Item Name (e.g. PVC Ring, Spring)..."
+                                    className="w-full px-2.5 py-1.5 text-xs font-semibold border border-slate-300 rounded-md bg-white outline-none focus:border-blue-500 uppercase"
                                 />
                             </div>
                             <div className="w-full sm:w-44 shrink-0">
@@ -1028,21 +1028,21 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                             )}
                         </div>
 
-                        {/* Spreadsheet Table (Matches Image 2 & 4) — Desktop View */}
+                        {/* Spreadsheet Table — Desktop View */}
                         <div className="hidden xl:block overflow-x-auto">
-                            <table className="w-full text-left border-collapse min-w-[960px]">
+                            <table className="w-full text-left border-collapse">
                             <thead>
-                                <tr className="bg-slate-100 border-b border-slate-300 text-xs font-black text-slate-700 uppercase tracking-wider">
-                                    <th className="py-2.5 px-2.5 w-10 text-center whitespace-nowrap">NO.</th>
-                                    <th className="py-2.5 px-2.5 min-w-[190px]">Particulars (Item Name)</th>
-                                    <th className="py-2.5 px-2.5 whitespace-nowrap">WH / Loc / M/C</th>
-                                    <th className="py-2.5 px-2.5 whitespace-nowrap">Category</th>
-                                    <th className="py-2.5 px-2.5 text-center whitespace-nowrap">QTY / Stock</th>
-                                    <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Unit Cost (₹)</th>
-                                    <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Total Cost (₹)</th>
-                                    <th className="py-2.5 px-2.5 text-center whitespace-nowrap">Weight (KG)</th>
-                                    <th className="py-2.5 px-2.5 text-center whitespace-nowrap">Status</th>
-                                    <th className="py-2.5 px-2.5 text-center whitespace-nowrap">IN / OUT / Act</th>
+                                <tr className="bg-slate-100 border-b border-slate-300 text-[11px] font-black text-slate-700 uppercase tracking-wide">
+                                    <th className="py-2 px-1.5 w-8 text-center whitespace-nowrap">#</th>
+                                    <th className="py-2 px-2 min-w-[140px]">Particulars</th>
+                                    <th className="py-2 px-1.5 whitespace-nowrap">Loc / M/C</th>
+                                    <th className="py-2 px-1.5 whitespace-nowrap">Category</th>
+                                    <th className="py-2 px-1.5 text-center whitespace-nowrap">Stock</th>
+                                    <th className="py-2 px-1.5 text-right whitespace-nowrap">Rate (₹)</th>
+                                    <th className="py-2 px-1.5 text-right whitespace-nowrap">Total (₹)</th>
+                                    <th className="py-2 px-1.5 text-center whitespace-nowrap">Wt (KG)</th>
+                                    <th className="py-2 px-1.5 text-center whitespace-nowrap">Status</th>
+                                    <th className="py-2 px-1.5 text-center whitespace-nowrap">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
@@ -1056,26 +1056,26 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
 
                                     return (
                                         <tr key={item._id || idx} className="hover:bg-slate-50 transition-colors">
-                                            <td className="p-3 text-center text-xs font-bold text-slate-400">
+                                            <td className="py-2 px-1.5 text-center text-xs font-bold text-slate-400">
                                                 {idx + 1}
                                             </td>
-                                            <td className="p-3">
-                                                <div className="text-sm font-bold text-slate-900">{item.name}</div>
-                                                <div className="text-[11px] text-slate-400 font-mono">
+                                            <td className="py-2 px-2 max-w-[200px]">
+                                                <div className="text-xs font-bold text-slate-900 truncate" title={item.name}>{item.name}</div>
+                                                <div className="text-[10px] text-slate-400 font-mono truncate">
                                                     {item.itemCode} • {item.groupName}
                                                     {Number(item.fitCapacity) > 0 && (
-                                                        <span className="ml-1.5 px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded font-sans font-bold text-[10px]">
-                                                            {item.packType === 'carton' ? `Fits ${item.fitCapacity} Boxes/Carton` : `Fits ${item.fitCapacity} Sets/Box`}
+                                                        <span className="ml-1 px-1 py-0.5 bg-amber-100 text-amber-800 rounded font-sans font-bold text-[9px]">
+                                                            {item.packType === 'carton' ? `${item.fitCapacity} Box/Ctn` : `${item.fitCapacity} Set/Box`}
                                                         </span>
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="p-3 text-xs">
+                                            <td className="py-2 px-1.5 text-[11px] whitespace-nowrap">
                                                 {(item.wh || item.side || item.row || item.mc) ? (
                                                     <div className="space-y-0.5">
                                                         {(item.wh || item.side || item.row) && (
                                                             <div className="font-bold text-slate-700">
-                                                                {[item.wh && `WH:${item.wh}`, item.side && `${item.side}`, item.row && `R:${item.row}`].filter(Boolean).join(' • ')}
+                                                                {[item.wh && `WH:${item.wh}`, item.side && `${item.side}`, item.row && `R:${item.row}`].filter(Boolean).join('•')}
                                                             </div>
                                                         )}
                                                         {item.mc && <div className="text-[10px] text-slate-400">M/C: {item.mc}</div>}
@@ -1084,26 +1084,26 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                     <span className="text-slate-300">-</span>
                                                 )}
                                             </td>
-                                            <td className="py-2.5 px-2.5 whitespace-nowrap">
-                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase whitespace-nowrap inline-block ${
+                                            <td className="py-2 px-1.5 whitespace-nowrap">
+                                                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold uppercase whitespace-nowrap inline-block ${
                                                     CATEGORY_BADGE_STYLES[item.category] || 'bg-slate-100 text-slate-600'
                                                 }`}>
                                                     {item.category}
                                                 </span>
                                             </td>
-                                            <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
-                                                <span className="text-sm font-black text-slate-800">
+                                            <td className="py-2 px-1.5 text-center whitespace-nowrap">
+                                                <span className="text-xs font-black text-slate-800">
                                                     {stock.toLocaleString('en-IN')}
                                                 </span>
-                                                <span className="text-[10px] text-slate-400 font-normal ml-1">{item.uom || 'Pcs'}</span>
+                                                <span className="text-[10px] text-slate-400 font-normal ml-0.5">{item.uom || 'Pcs'}</span>
                                             </td>
-                                            <td className="py-2.5 px-2.5 text-right text-sm font-semibold text-slate-700 whitespace-nowrap">
+                                            <td className="py-2 px-1.5 text-right text-xs font-semibold text-slate-700 whitespace-nowrap">
                                                 ₹{rate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                             </td>
-                                            <td className="py-2.5 px-2.5 text-right text-sm font-black text-indigo-700 whitespace-nowrap">
+                                            <td className="py-2 px-1.5 text-right text-xs font-black text-indigo-700 whitespace-nowrap">
                                                 ₹{total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                             </td>
-                                            <td className="py-2.5 px-2.5 text-center text-xs whitespace-nowrap">
+                                            <td className="py-2 px-1.5 text-center text-[11px] whitespace-nowrap">
                                                 {(() => {
                                                     const perPcWt = Number(item.weightPer1000 || 0);
                                                     const totWt = Number(item.totalWeightKg) > 0
@@ -1114,7 +1114,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                             <div>
                                                                 <span className="font-bold text-amber-800">{totWt} KG</span>
                                                                 {perPcWt > 0 && (
-                                                                    <div className="text-[10px] text-slate-400 font-medium">{perPcWt} kg/pc</div>
+                                                                    <div className="text-[9px] text-slate-400 font-medium">{perPcWt} kg/pc</div>
                                                                 )}
                                                             </div>
                                                         );
@@ -1125,30 +1125,30 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                     return <span className="text-slate-300 font-mono">-</span>;
                                                 })()}
                                             </td>
-                                            <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
+                                            <td className="py-2 px-1.5 text-center whitespace-nowrap">
                                                 {isOutOfStock ? (
-                                                    <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-black rounded-full whitespace-nowrap inline-block">
+                                                    <span className="px-1.5 py-0.5 bg-red-100 text-red-700 text-[10px] font-black rounded-full whitespace-nowrap inline-block">
                                                         Out of Stock
                                                     </span>
                                                 ) : isLow ? (
-                                                    <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-black rounded-full whitespace-nowrap inline-block">
+                                                    <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-black rounded-full whitespace-nowrap inline-block">
                                                         Low Stock
                                                     </span>
                                                 ) : (
-                                                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-black rounded-full whitespace-nowrap inline-block">
+                                                    <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-black rounded-full whitespace-nowrap inline-block">
                                                         In Stock
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
-                                                <div className="flex items-center justify-center gap-1 whitespace-nowrap shrink-0">
+                                            <td className="py-2 px-1.5 text-center whitespace-nowrap">
+                                                <div className="flex items-center justify-center gap-0.5 whitespace-nowrap shrink-0">
                                                     <button
                                                         type="button"
                                                         onClick={() => {
                                                             const q = window.prompt(`Add IN QTY for ${item.name}:`, '10');
                                                             if (q && Number(q) > 0) handleQuickStockMove(item, Number(q));
                                                         }}
-                                                        className="px-1.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black rounded whitespace-nowrap shrink-0"
+                                                        className="px-1.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black rounded whitespace-nowrap shrink-0 cursor-pointer"
                                                         title="Stock IN (+)"
                                                     >
                                                         +IN
@@ -1159,7 +1159,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                             const q = window.prompt(`Deduct OUT QTY for ${item.name}:`, '10');
                                                             if (q && Number(q) > 0) handleQuickStockMove(item, -Number(q));
                                                         }}
-                                                        className="px-1.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-black rounded whitespace-nowrap shrink-0"
+                                                        className="px-1.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-black rounded whitespace-nowrap shrink-0 cursor-pointer"
                                                         title="Stock OUT (-)"
                                                     >
                                                         -OUT
@@ -1168,7 +1168,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                         <button
                                                             type="button"
                                                             onClick={() => onOpenCalc && onOpenCalc(item, item.groupObj)}
-                                                            className="p-1.5 hover:bg-amber-100 text-amber-700 rounded-lg transition-colors"
+                                                            className="p-1 hover:bg-amber-100 text-amber-700 rounded transition-colors cursor-pointer"
                                                             title="Weight ⇄ Pieces Calculator (Raw Material)"
                                                         >
                                                             <Scale className="w-3.5 h-3.5" />
@@ -1177,7 +1177,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleStartEditFlatItem(item)}
-                                                        className="p-1.5 hover:bg-blue-100 text-blue-600 rounded-lg transition-colors"
+                                                        className="p-1 hover:bg-blue-100 text-blue-600 rounded transition-colors cursor-pointer"
                                                         title="Edit Item"
                                                     >
                                                         <Edit2 className="w-3.5 h-3.5" />
@@ -1185,7 +1185,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleDeleteFlatItem(item)}
-                                                        className="p-1.5 hover:bg-red-100 text-red-600 rounded-lg transition-colors"
+                                                        className="p-1 hover:bg-red-100 text-red-600 rounded transition-colors cursor-pointer"
                                                         title="Delete Item"
                                                     >
                                                         <Trash2 className="w-3.5 h-3.5" />
