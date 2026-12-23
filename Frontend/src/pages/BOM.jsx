@@ -5,7 +5,7 @@ import {
     DollarSign, AlertCircle, Printer
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
-import { ACTIONS } from '../context/AuthContext';
+import { ACTIONS } from '../context/authStore';
 import { useBOMs, useSaveBOM, useDeleteBOM } from '../hooks/useBOMMasterData';
 import { useInventory, useQuickAddInventoryItem } from '../hooks/useInventoryData';
 import { useOrders } from '../hooks/useOrderData';

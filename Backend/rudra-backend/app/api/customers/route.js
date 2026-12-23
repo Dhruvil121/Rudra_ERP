@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import dbConnect from "../../../lib/mongodb";
 import Customer from "../../models/Customer";
 import { checkPermission, ACTIONS } from "../../../lib/auth";
+import { resolveOrganizationContext, withOrgFilter } from "../../../lib/orgContext";
 
-export async function GET(req) {
+export async function GET() {
     try {
         let auth = await checkPermission('customer', ACTIONS.VIEW);
         if (!auth.authorized) {
@@ -14,10 +15,13 @@ export async function GET(req) {
         }
 
         await dbConnect();
-        const customers = await Customer.find({}).sort({ createdAt: -1 });
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
+
+        const customers = await Customer.find(withOrgFilter(org)).sort({ createdAt: -1 });
 
         return NextResponse.json(customers, { status: 200 });
-    } catch (error) {
+    } catch {
         return NextResponse.json({ error: "Failed to fetch customers" }, { status: 500 });
     }
 }
@@ -34,11 +38,13 @@ export async function POST(req) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const body = await req.json();
 
         // Auto-generate Party Code if not provided: {FIRM_INITIALS}-{NUMBER}-{CITY_INITIAL} (e.g. RE-9-R)
         if (!body.partyCode || !body.partyCode.trim()) {
-            const allCustomers = await Customer.find({}, { partyCode: 1 }).lean();
+            const allCustomers = await Customer.find(withOrgFilter(org), { partyCode: 1 }).lean();
             const firmInitials = String(body.firmName || '')
                 .trim()
                 .split(/[\s\-_&.,/\\()]+/)
@@ -87,14 +93,16 @@ export async function POST(req) {
 
         if (!body.group) body.group = 'sundry_debtors';
 
-        const existing = await Customer.findOne({
-            partyCode: { $regex: new RegExp(`^${body.partyCode}$`, 'i') }
-        });
+        const existing = await Customer.findOne(
+            withOrgFilter(org, {
+                partyCode: { $regex: new RegExp(`^${body.partyCode}$`, 'i') }
+            })
+        );
         if (existing) {
             return NextResponse.json({ error: `Party Code "${body.partyCode}" already exists.` }, { status: 400 });
         }
 
-        const newCustomer = await Customer.create(body);
+        const newCustomer = await Customer.create({ ...body, organizationId: org._id });
         return NextResponse.json(newCustomer, { status: 201 });
     } catch (error) {
         console.error("Create customer error:", error);

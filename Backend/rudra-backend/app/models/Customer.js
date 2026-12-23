@@ -2,7 +2,8 @@
 import mongoose from 'mongoose';
 
 const CustomerSchema = new mongoose.Schema({
-    partyCode: { type: String, trim: true, uppercase: true }, // Unique Client Code (e.g., PC-101)
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
+    partyCode: { type: String, trim: true, uppercase: true }, // Unique Client Code (e.g., RE-9-R)
     firmName: { type: String, required: true },
     brandName: { type: String },
     alias: { type: String },
@@ -23,5 +24,9 @@ const CustomerSchema = new mongoose.Schema({
     openingBalance: { type: Number, default: 0 },
     balanceType: { type: String, default: 'Debit' }
 }, { timestamps: true });
+
+if (mongoose.models.Customer && !mongoose.models.Customer.schema.path('organizationId')) {
+    delete mongoose.models.Customer;
+}
 
 export default mongoose.models.Customer || mongoose.model('Customer', CustomerSchema);

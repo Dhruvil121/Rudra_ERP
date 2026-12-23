@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "../../../lib/mongodb";
 import Order from "../../models/Order"
 import { checkPermission, ACTIONS } from "../../../lib/auth"
+import { resolveOrganizationContext, withOrgFilter } from "../../../lib/orgContext"
 
 // Helper: compute order-level priority from items
 function computeOrderPriority(items) {
@@ -25,7 +26,10 @@ export async function GET(req) {
         if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
         await dbConnect();
-        const orders = await Order.find({}).sort({ createdAt: -1 });
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
+
+        const orders = await Order.find(withOrgFilter(org)).sort({ createdAt: -1 });
         return NextResponse.json(orders, { status: 200 });
     } catch (error) {
         return NextResponse.json({ error: "Failed to fetch orders" }, { status: 500 });
@@ -38,12 +42,18 @@ export async function POST(req) {
         if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const body = await req.json();
 
-        // Auto-generate PI Number if not provided
+        // Auto-generate PI Number if not provided (scoped to current organization)
         if (!body.piNo) {
-            const count = await Order.countDocuments();
-            body.piNo = `PI-${1000 + count + 1}`;
+            const count = await Order.countDocuments(withOrgFilter(org));
+            let seq = 1000 + count + 1;
+            while (await Order.exists(withOrgFilter(org, { piNo: `PI-${seq}` }))) {
+                seq += 1;
+            }
+            body.piNo = `PI-${seq}`;
         }
 
         // Auto-compute order-level priority and normalize Pieces L/R quantities
@@ -62,6 +72,7 @@ export async function POST(req) {
         });
         body.orderPriority = computeOrderPriority(body.items);
 
+        body.organizationId = org._id;
         const newOrder = await Order.create(body);
         return NextResponse.json(newOrder, { status: 201 });
     } catch (error) {

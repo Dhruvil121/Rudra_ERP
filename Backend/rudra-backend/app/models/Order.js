@@ -21,7 +21,8 @@ const OrderItemSchema = new mongoose.Schema({
 });
 
 const OrderSchema = new mongoose.Schema({
-    piNo: { type: String, required: true, unique: true },
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
+    piNo: { type: String, required: true },
     name: { type: String, required: true },
     partyCode: String,
     date: String,
@@ -36,7 +37,13 @@ const OrderSchema = new mongoose.Schema({
     items: [OrderItemSchema]
 }, { timestamps: true });
 
-if (mongoose.models.Order && !mongoose.models.Order.schema.path('items')?.schema?.path('leftQty')) {
+OrderSchema.index({ organizationId: 1, piNo: 1 }, { unique: true, sparse: true });
+
+if (
+    mongoose.models.Order &&
+    (!mongoose.models.Order.schema.path('items')?.schema?.path('leftQty') ||
+        !mongoose.models.Order.schema.path('organizationId'))
+) {
     delete mongoose.models.Order;
 }
 

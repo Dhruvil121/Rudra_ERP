@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "../../../../lib/mongodb";
 import Customer from "../../../models/Customer";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
+import { resolveOrganizationContext, withOrgFilter } from "../../../../lib/orgContext";
 
 // GET: Fetch a single customer by ID
 export async function GET(req, { params }) {
@@ -12,8 +13,10 @@ export async function GET(req, { params }) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
-        const customer = await Customer.findById(id);
+        const customer = await Customer.findOne(withOrgFilter(org, { _id: id }));
 
         if (!customer) {
             return NextResponse.json({ error: "Customer not found" }, { status: 404 });
@@ -34,10 +37,16 @@ export async function PUT(req, { params }) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
         const body = await req.json();
 
-        const updatedCustomer = await Customer.findByIdAndUpdate(id, body, { new: true });
+        const updatedCustomer = await Customer.findOneAndUpdate(
+            withOrgFilter(org, { _id: id }),
+            body,
+            { new: true }
+        );
 
         if (!updatedCustomer) {
             return NextResponse.json({ error: "Customer not found" }, { status: 404 });
@@ -58,9 +67,11 @@ export async function DELETE(req, { params }) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
 
-        const deletedCustomer = await Customer.findByIdAndDelete(id);
+        const deletedCustomer = await Customer.findOneAndDelete(withOrgFilter(org, { _id: id }));
 
         if (!deletedCustomer) {
             return NextResponse.json({ error: "Customer not found" }, { status: 404 });

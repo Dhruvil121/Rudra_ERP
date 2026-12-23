@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, Outlet } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 import Dashboard from "../pages/Dashboard";
 import Products from "../pages/Products";
 import Orders from "../pages/Orders";
@@ -11,40 +11,10 @@ import DispatchModule from "../pages/Dispatch";
 import ReportsModule from "../pages/Reports";
 import SettingsModule from "../pages/Settings";
 import MarketplaceLeads from "../pages/MarketplaceLeads";
-import { useAuth, ACTIONS } from "../context/AuthContext";
+import { ProtectedRoute } from "../components/auth/ProtectedRoute";
 import Login from "../pages/Login";
 import BOM from "../pages/BOM";
-import BillingModule from "../pages/Billing";
-import PurchaseModule from "../pages/Purchase";
-import LedgerModule from "../pages/Ledger";
-import NotesModule from "../pages/Notes";
-import GstBackupModule from "../pages/GstBackup";
 import { RouteErrorBoundary } from "../components/common/RouteErrorBoundary";
-
-const ProtectedRoute = ({ module }) => {
-    const { user, hasPermission, loading } = useAuth();
-
-    // Wait while localStorage session is being restored on page refresh
-    if (loading) return null;
-
-    if (!user) return <Navigate to="/login" replace />;
-
-    // Always normalize module key to lowercase so "BOM" matches "bom" in user.permissions
-    if (module) {
-        const key = module.toLowerCase();
-        const allowed =
-            key === 'dispatch'
-                ? hasPermission('dispatch', ACTIONS.VIEW) ||
-                  hasPermission('assembling', ACTIONS.VIEW) ||
-                  hasPermission('order', ACTIONS.VIEW)
-                : hasPermission(key, ACTIONS.VIEW);
-        if (!allowed) {
-            return <Navigate to="/" replace />;
-        }
-    }
-
-    return <Outlet />;
-};
 
 const router = createBrowserRouter([
     { path: "/login", element: <Login />, errorElement: <RouteErrorBoundary /> },
@@ -107,6 +77,11 @@ const router = createBrowserRouter([
                         children: [{ index: true, element: <MarketplaceLeads /> }]
                     },
                     {
+                        path: "/admin",
+                        element: <ProtectedRoute />,
+                        children: [{ index: true, element: <SettingsModule /> }]
+                    },
+                    {
                         path: "/settings",
                         element: <ProtectedRoute />,
                         children: [{ index: true, element: <SettingsModule /> }]
@@ -123,28 +98,23 @@ const router = createBrowserRouter([
                     },
                     {
                         path: "/billing",
-                        element: <ProtectedRoute />,
-                        children: [{ index: true, element: <BillingModule /> }]
+                        element: <Navigate to="/" replace />
                     },
                     {
                         path: "/purchase",
-                        element: <ProtectedRoute />,
-                        children: [{ index: true, element: <PurchaseModule /> }]
+                        element: <Navigate to="/" replace />
                     },
                     {
                         path: "/ledger",
-                        element: <ProtectedRoute />,
-                        children: [{ index: true, element: <LedgerModule /> }]
+                        element: <Navigate to="/" replace />
                     },
                     {
                         path: "/notes",
-                        element: <ProtectedRoute />,
-                        children: [{ index: true, element: <NotesModule /> }]
+                        element: <Navigate to="/" replace />
                     },
                     {
                         path: "/gst-backup",
-                        element: <ProtectedRoute />,
-                        children: [{ index: true, element: <GstBackupModule /> }]
+                        element: <Navigate to="/" replace />
                     },
                     {
                         path: "*",

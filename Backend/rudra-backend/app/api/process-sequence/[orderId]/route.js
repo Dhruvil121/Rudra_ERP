@@ -4,6 +4,7 @@ import ProcessSequence from "../../../models/ProcessSequence";
 import Order from "../../../models/Order";
 import InventoryGroup from "../../../models/Inventory";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
+import { resolveOrganizationContext } from "../../../../lib/orgContext";
 
 const MODULE_LEVEL_ACTIONS = [
     "view",
@@ -126,6 +127,8 @@ export async function POST(req, { params }) {
         await dbConnect();
 
         const userRole = auth.user?.role;
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const isSuperAdmin = userRole === "super_admin";
         const userPermissions = getUserProcessPermissions(auth.user);
 
@@ -245,7 +248,8 @@ export async function POST(req, { params }) {
         const updateData = {
             orderId,
             steps: sanitizedSteps,
-            status: sanitizedSteps.length > 0 ? "In Progress" : "New"
+            status: sanitizedSteps.length > 0 ? "In Progress" : "New",
+            organizationId: org._id
         };
 
         // Include optional fields only if provided

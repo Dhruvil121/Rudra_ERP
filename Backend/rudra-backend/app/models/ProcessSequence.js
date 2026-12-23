@@ -35,6 +35,7 @@ const RejectedUsageSchema = new mongoose.Schema({
 });
 
 const ProcessSequenceSchema = new mongoose.Schema({
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
     orderId: { type: String, required: true },
     orderItemId: { type: String },       // Links to specific order line item (_id) for multi-size support
     sizeVariant: { type: String },       // e.g., "4mm", "6mm" — for filtering in Process UI
@@ -49,5 +50,9 @@ const ProcessSequenceSchema = new mongoose.Schema({
 // Compound index: allows multiple sequences per order (one per size variant)
 // but ensures each order+item combination is unique
 ProcessSequenceSchema.index({ orderId: 1, orderItemId: 1 }, { unique: true, sparse: true });
+
+if (mongoose.models.ProcessSequence && !mongoose.models.ProcessSequence.schema.path('organizationId')) {
+    delete mongoose.models.ProcessSequence;
+}
 
 export default mongoose.models.ProcessSequence || mongoose.model('ProcessSequence', ProcessSequenceSchema);

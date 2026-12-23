@@ -3,6 +3,7 @@ import dbConnect from "../../../lib/mongodb";
 import BOM from "../../models/BOM";
 import { checkPermission, ACTIONS } from "../../../lib/auth";
 import { sanitizeBomPayload, extractBomPartyMappings } from "../../../lib/bomUtils";
+import { resolveOrganizationContext, withOrgFilter } from "../../../lib/orgContext";
 import {
     STANDARD_FITTING_KIT,
     STANDARD_PACKAGING,
@@ -36,8 +37,10 @@ export async function GET() {
 
         await dbConnect();
         await ensureMultiPartyBomIndex();
-        const { existingByName } = await ensureDefaultKitInventory();
-        const boms = await BOM.find({}).sort({ createdAt: -1 });
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
+        const { existingByName } = await ensureDefaultKitInventory(org);
+        const boms = await BOM.find(withOrgFilter(org)).sort({ createdAt: -1 });
 
         // Auto-backfill legacy BOMs missing Fitting Kit, Packaging, or partyMappings array
         for (const bom of boms) {
@@ -81,9 +84,12 @@ export async function POST(req) {
 
         await dbConnect();
         await ensureMultiPartyBomIndex();
-        const { existingByName } = await ensureDefaultKitInventory();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
+        const { existingByName } = await ensureDefaultKitInventory(org);
         const rawBody = await req.json();
         const body = sanitizeBomPayload(rawBody);
+        body.organizationId = org._id;
 
         body.finishedItemCode = String(body.finishedItemCode || "").trim().toUpperCase();
         body.partyCode = String(body.partyCode || "").trim().toUpperCase();
@@ -110,7 +116,7 @@ export async function POST(req) {
             });
         }
 
-        const sameRudraBoms = await BOM.find({ finishedItemCode: body.finishedItemCode });
+        const sameRudraBoms = await BOM.find(withOrgFilter(org, { finishedItemCode: body.finishedItemCode }));
         const incomingMappings = extractBomPartyMappings(body);
         const existingBom = sameRudraBoms.find((b) => {
             const bMappings = extractBomPartyMappings(b);

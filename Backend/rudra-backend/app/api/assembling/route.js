@@ -5,6 +5,7 @@ import InventoryGroup from "../../models/Inventory";
 import Order from "../../models/Order";
 import ProcessSequence from "../../models/ProcessSequence";
 import { checkPermission, ACTIONS } from "../../../lib/auth";
+import { resolveOrganizationContext, withOrgFilter } from "../../../lib/orgContext";
 
 export async function GET() {
     try {
@@ -18,7 +19,10 @@ export async function GET() {
         }
 
         await dbConnect();
-        const records = await Assembly.find({}).sort({ createdAt: -1 });
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
+
+        const records = await Assembly.find(withOrgFilter(org)).sort({ createdAt: -1 });
         return NextResponse.json(records, { status: 200 });
     } catch (error) {
         console.error("GET Assembling error:", error);
@@ -36,6 +40,8 @@ export async function POST(req) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const body = await req.json();
 
         const {
@@ -132,18 +138,19 @@ export async function POST(req) {
             }
         }
 
-        // 3. Increment (or create) Finished Good Stock in Master Inventory
-        const fgGroup = await InventoryGroup.findOne({ "subItems.itemCode": cleanCode });
+        // 3. Increment (or create) Finished Good Stock in Master Inventory (scoped to org)
+        const fgGroup = await InventoryGroup.findOne(withOrgFilter(org, { "subItems.itemCode": cleanCode }));
         if (fgGroup) {
             await InventoryGroup.updateOne(
-                { "subItems.itemCode": cleanCode },
+                withOrgFilter(org, { "subItems.itemCode": cleanCode }),
                 { $inc: { "subItems.$.stock": setsNum } }
             );
         } else {
-            let targetFgGroup = await InventoryGroup.findOne({ groupName: "Finished Goods" });
+            let targetFgGroup = await InventoryGroup.findOne(withOrgFilter(org, { groupName: "Finished Goods" }));
             if (!targetFgGroup) {
-                const count = await InventoryGroup.countDocuments();
+                const count = await InventoryGroup.countDocuments(withOrgFilter(org));
                 targetFgGroup = await InventoryGroup.create({
+                    organizationId: org._id,
                     groupId: `G-${(count + 101).toString()}`,
                     groupName: "Finished Goods",
                     details: "Assembled Finished Products",
@@ -165,19 +172,20 @@ export async function POST(req) {
         const rejNum = Number(rejectedQty) || 0;
         if (rejNum > 0) {
             const rejCode = `${cleanCode}-REJ`;
-            const existingRejGroup = await InventoryGroup.findOne({ "subItems.itemCode": rejCode });
+            const existingRejGroup = await InventoryGroup.findOne(withOrgFilter(org, { "subItems.itemCode": rejCode }));
             if (existingRejGroup) {
                 await InventoryGroup.updateOne(
-                    { "subItems.itemCode": rejCode },
+                    withOrgFilter(org, { "subItems.itemCode": rejCode }),
                     { $inc: { "subItems.$.stock": rejNum } }
                 );
             } else {
-                let productGroup = await InventoryGroup.findOne({
-                    groupName: { $regex: new RegExp(`^${cleanCode}$`, "i") }
-                });
+                let productGroup = await InventoryGroup.findOne(
+                    withOrgFilter(org, { groupName: { $regex: new RegExp(`^${cleanCode}$`, "i") } })
+                );
                 if (!productGroup) {
-                    const grpCount = await InventoryGroup.countDocuments();
+                    const grpCount = await InventoryGroup.countDocuments(withOrgFilter(org));
                     productGroup = await InventoryGroup.create({
+                        organizationId: org._id,
                         groupId: `G-${(grpCount + 101).toString()}`,
                         groupName: cleanCode,
                         details: `Product group for ${productName || cleanCode} (Rejected & WIP Stock)`,
@@ -215,9 +223,11 @@ export async function POST(req) {
 
             if (existingSeq) {
                 existingSeq.steps.push(assemblyStep);
+                if (!existingSeq.organizationId) existingSeq.organizationId = org._id;
                 await existingSeq.save();
             } else {
                 await ProcessSequence.create({
+                    organizationId: org._id,
                     orderId,
                     steps: [assemblyStep],
                     status: "In Progress"
@@ -235,10 +245,11 @@ export async function POST(req) {
         }
 
         // 5. Create Assembly Log Record
-        const count = await Assembly.countDocuments();
+        const count = await Assembly.countDocuments(withOrgFilter(org));
         const batchNo = `ASM-${1000 + count + 1}`;
 
         const newAssembly = await Assembly.create({
+            organizationId: org._id,
             batchNo,
             orderId: orderId || "",
             orderItemId: orderItemId || "",
@@ -292,13 +303,15 @@ export async function PATCH(req) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { assemblyId, dispatchCity = "", transportName = "", trackingNo = "", dispatchedAt } = await req.json();
 
         if (!assemblyId) {
             return NextResponse.json({ error: "Assembly ID is required" }, { status: 400 });
         }
 
-        const existing = await Assembly.findById(assemblyId);
+        const existing = await Assembly.findOne(withOrgFilter(org, { _id: assemblyId }));
         if (!existing) {
             return NextResponse.json({ error: "Assembly record not found" }, { status: 404 });
         }

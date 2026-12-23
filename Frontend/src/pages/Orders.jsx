@@ -1,12 +1,11 @@
 import { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
     Search, Plus, Edit2, Trash2, ArrowLeft, Check, X, Printer,
     CheckCircle, Package, Loader2, Factory, Building2, AlertTriangle, Copy, Zap, Boxes,
-    Table2, List, FileText, BookOpen
+    Table2, List
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
-import { ACTIONS, useAuth } from '../context/AuthContext';
+import { ACTIONS, useAuth } from '../context/authStore';
 import { useOrders, useSaveOrder } from '../hooks/useOrderData';
 import { useAssemblies } from '../hooks/useAssemblingData';
 import { useCalculateOrderBOM } from '../hooks/useBOMData';
@@ -537,7 +536,6 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
 // 2. DETAIL VIEW (With Urgent Split Banner & Split BOM Breakdown)
 // ==========================================
 function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
-    const navigate = useNavigate();
     const { showConfirm, showToast } = useFeedback();
     const [showBOM, setShowBOM] = useState(true);
     const { data: bomData, isLoading: isBomLoading } = useCalculateOrderBOM(order);
@@ -629,22 +627,6 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
                             }`}
                     >
                         <Package className="w-3.5 h-3.5" /> {showBOM ? 'Hide Split BOM' : 'View Split BOM'}
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => navigate('/billing', { state: { orderId: order._id, docType: 'sales_invoice' } })}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#0f2942] hover:bg-[#173a5c] text-white text-sm font-semibold rounded-sm cursor-pointer"
-                    >
-                        <FileText className="w-3.5 h-3.5 text-teal-300" /> Create Invoice
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => navigate('/ledger')}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 border border-teal-300 text-teal-900 text-sm font-semibold rounded-sm cursor-pointer"
-                    >
-                        <BookOpen className="w-3.5 h-3.5" /> Party Ledger
                     </button>
 
                     <PermissionGuard module="order" action={ACTIONS.APPROVE}>

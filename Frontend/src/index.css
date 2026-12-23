@@ -30,9 +30,12 @@ body,
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Plus Hybrid Compact ERP Workspace Layer */
+/* Full-Screen Internal Workspace Expansion */
 .plus-workspace .max-w-7xl,
-.plus-workspace .max-w-6xl {
+.plus-workspace .max-w-6xl,
+.plus-workspace .max-w-5xl,
+.plus-workspace .max-w-4xl,
+.plus-workspace .max-w-\[1550px\] {
   max-width: 100%;
 }
 

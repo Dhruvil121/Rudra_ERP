@@ -15,12 +15,14 @@ const API_BASE = import.meta.env.VITE_API_BASE || '/api';
  */
 async function apiClient(endpoint, options = {}) {
     const token = localStorage.getItem('rudra_token');
+    const activeOrgId = localStorage.getItem('rudra_active_org_id');
 
     const config = {
         ...options,
         headers: {
             'Content-Type': 'application/json',
             ...(token && { Authorization: `Bearer ${token}` }),
+            ...(activeOrgId && { 'x-organization-id': activeOrgId }),
             ...options.headers,
         },
     };

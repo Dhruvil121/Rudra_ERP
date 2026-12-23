@@ -21,14 +21,17 @@ import {
     Repeat,
     BarChart3,
     Wrench,
-    Calculator
+    Building2,
+    Maximize2,
+    PanelLeft,
+    Check
 } from 'lucide-react';
-import { useAuth, ACTIONS } from '../context/AuthContext';
+import { useAuth, ACTIONS } from '../context/authStore';
 import { ERP_MODULES } from '../config/modules';
-import FloatingCalculator from '../components/common/FloatingCalculator';
 
 const SHORT_LABELS = {
     dashboard: 'Dashboard',
+    admin: 'Admin Panel',
     customer: 'Customers',
     order: 'Orders',
     inventory: 'Inventory',
@@ -37,54 +40,38 @@ const SHORT_LABELS = {
     dispatch: 'Dispatch',
     reports: 'Reports',
     leads: 'Leads',
-    BOM: 'BOM',
-    billing: 'Sales Bill',
-    purchase: 'Purchase',
-    ledger: 'Ledger',
-    notes: 'Notes',
-    gst_backup: 'GST/Backup',
-    settings: 'Settings'
+    BOM: 'BOM'
 };
 
 const MOBILE_LABELS = {
-    dashboard: 'Dashboard',
+    dashboard: 'Home',
+    admin: 'Admin',
     order: 'Orders',
     process: 'Process',
     assembling: 'Assembly',
     dispatch: 'Dispatch',
-    inventory: 'Inventory',
+    inventory: 'Stock',
     customer: 'Parties',
     reports: 'Reports',
     leads: 'Leads',
-    BOM: 'BOM',
-    billing: 'Billing',
-    purchase: 'Purchase',
-    ledger: 'Ledger',
-    notes: 'Notes',
-    gst_backup: 'GST',
-    settings: 'Setup'
+    BOM: 'BOM'
 };
 
 const DOCK_PRIORITY = [
     'dashboard',
+    'admin',
     'order',
-    'billing',
-    'ledger',
     'process',
     'assembling',
     'dispatch',
     'inventory',
-    'purchase',
     'customer',
-    'reports',
-    'gst_backup',
-    'notes',
     'BOM',
-    'leads',
-    'settings'
+    'reports',
+    'leads'
 ];
 
-const LEFT_TILE_IDS = ['dashboard', 'order', 'billing', 'purchase', 'ledger', 'process', 'assembling', 'dispatch', 'inventory', 'gst_backup'];
+const LEFT_TILE_IDS = ['admin', 'dashboard', 'order', 'process', 'assembling', 'dispatch', 'inventory', 'customer', 'BOM', 'reports'];
 
 const MENU_GROUPS = [
     {
@@ -97,13 +84,13 @@ const MENU_GROUPS = [
         id: 'transaction',
         label: 'Transaction',
         icon: Repeat,
-        items: ['order', 'billing', 'purchase', 'notes', 'process', 'assembling', 'dispatch', 'leads']
+        items: ['order', 'process', 'assembling', 'dispatch', 'leads']
     },
     {
         id: 'report',
-        label: 'Reports & GST',
+        label: 'Reports',
         icon: BarChart3,
-        items: ['ledger', 'reports', 'gst_backup']
+        items: ['reports']
     }
 ];
 
@@ -136,11 +123,12 @@ export function AppLayout() {
     const [isQuickSheetOpen, setIsQuickSheetOpen] = useState(false);
     const [openMenuId, setOpenMenuId] = useState(null);
     const [showRightPanel, setShowRightPanel] = useState(true);
+    const [pinPanelsInTabs, setPinPanelsInTabs] = useState(false);
+    const [showOrgSwitcher, setShowOrgSwitcher] = useState(false);
     const [showF10Modal, setShowF10Modal] = useState(false);
     const [f10Query, setF10Query] = useState('');
     const [f10SelectedIdx, setF10SelectedIdx] = useState(0);
     const [showShortcutsModal, setShowShortcutsModal] = useState(false);
-    const [showCalculator, setShowCalculator] = useState(false);
     const [installPrompt, setInstallPrompt] = useState(null);
     const [isInstalled, setIsInstalled] = useState(() => {
         if (typeof window === 'undefined') return false;
@@ -154,13 +142,15 @@ export function AppLayout() {
     const [nowClock, setNowClock] = useState(() => new Date());
 
     const [openTabs, setOpenTabs] = useState(['/']);
+    const [allTabsClosed, setAllTabsClosed] = useState(false);
 
     const menuBarRef = useRef(null);
+    const orgMenuRef = useRef(null);
     const f10InputRef = useRef(null);
     const location = useLocation();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
-    const { hasPermission, user, logout, refreshUser } = useAuth();
+    const { hasPermission, user, organizations = [], activeOrg, switchOrganization, logout, refreshUser } = useAuth();
 
     // Live footer IST clock
     useEffect(() => {
@@ -201,11 +191,13 @@ export function AppLayout() {
 
     const goToPath = useCallback(
         (targetPath) => {
-            const norm = targetPath === '/bom' ? '/BOM' : targetPath;
+            const norm = targetPath === '/bom' ? '/BOM' : targetPath === '/settings' ? '/admin' : targetPath;
             setOpenMenuId(null);
+            setShowOrgSwitcher(false);
             setIsMobileOpen(false);
             setIsQuickSheetOpen(false);
-            setOpenTabs((prev) => (prev.includes(norm) ? prev : [...prev.slice(-7), norm]));
+            setAllTabsClosed(false);
+            setOpenTabs((prev) => (prev.includes(norm) ? prev : [...prev.slice(-8), norm]));
             navigate(targetPath);
         },
         [navigate]
@@ -216,6 +208,9 @@ export function AppLayout() {
         const handleOutside = (e) => {
             if (menuBarRef.current && !menuBarRef.current.contains(e.target)) {
                 setOpenMenuId(null);
+            }
+            if (orgMenuRef.current && !orgMenuRef.current.contains(e.target)) {
+                setShowOrgSwitcher(false);
             }
         };
         document.addEventListener('mousedown', handleOutside);
@@ -308,9 +303,7 @@ export function AppLayout() {
     };
 
     const permittedModules = useMemo(() => {
-        const accountingIds = new Set(['billing', 'purchase', 'ledger', 'notes', 'gst_backup']);
         return ERP_MODULES.filter((module) => {
-            if (accountingIds.has(module.id)) return true;
             if (module.id === 'dispatch') {
                 return (
                     hasPermission('dispatch', ACTIONS.VIEW) ||
@@ -324,11 +317,11 @@ export function AppLayout() {
 
     const navItems = useMemo(
         () => [
-            { id: 'dashboard', title: 'Dashboard', description: 'Business Command Center', path: '/', icon: LayoutDashboard },
-            ...permittedModules,
             ...(user?.role === 'super_admin'
-                ? [{ id: 'settings', title: 'Settings', description: 'Roles & Process Access', path: '/settings', icon: Shield }]
-                : [])
+                ? [{ id: 'admin', title: 'Admin Panel', description: 'ERP Users, Organizations & Dynamic Controls', path: '/admin', icon: Shield }]
+                : []),
+            { id: 'dashboard', title: 'Dashboard', description: 'Business Command Center', path: '/', icon: LayoutDashboard },
+            ...permittedModules
         ],
         [permittedModules, user?.role]
     );
@@ -342,43 +335,48 @@ export function AppLayout() {
     const navByPath = useMemo(() => {
         const m = new Map();
         navItems.forEach((it) => m.set(it.path, it));
+        if (m.has('/admin')) m.set('/settings', m.get('/admin'));
         return m;
     }, [navItems]);
 
-    const normalizedPath = location.pathname === '/bom' ? '/BOM' : location.pathname;
-    const currentItem = navByPath.get(normalizedPath) || navItems[0];
-    const currentTitle = currentItem?.title || 'Rudra ERP';
+    const normalizedPath =
+        location.pathname === '/bom'
+            ? '/BOM'
+            : location.pathname === '/settings'
+            ? '/admin'
+            : location.pathname;
+    const currentItem = allTabsClosed ? null : (navByPath.get(normalizedPath) || navItems[0]);
+    const currentTitle = allTabsClosed ? 'Workspace' : (currentItem?.title || 'Rudra ERP');
 
     const leftDockTiles = useMemo(
         () => LEFT_TILE_IDS.map((id) => navById.get(id)).filter(Boolean),
         [navById]
     );
 
-    // Build Plus top dropdown menu structure dynamically filtered by user permissions
+    // Build top dropdown menu structure dynamically filtered by user permissions (Admin Panel first for super_admin)
     const menuGroups = useMemo(() => {
-        const groups = MENU_GROUPS.map((g) => ({
-            ...g,
-            entries: g.items.map((id) => navById.get(id)).filter(Boolean)
-        })).filter((g) => g.entries.length > 0);
-
-        if (navById.has('settings')) {
+        const groups = [];
+        if (navById.has('admin')) {
             groups.push({
-                id: 'setup',
-                label: 'Setup',
+                id: 'admin',
+                label: 'Admin Panel',
                 icon: Shield,
-                entries: [navById.get('settings')]
+                entries: [navById.get('admin')]
             });
         }
+        MENU_GROUPS.forEach((g) => {
+            const entries = g.items.map((id) => navById.get(id)).filter(Boolean);
+            if (entries.length > 0) groups.push({ ...g, entries });
+        });
         return groups;
     }, [navById]);
 
-    // Stable Right "Quick Access" stack (unique Rudra Industrial Suite navigation)
+    // Stable Right "Quick Access" stack (Core ERP modules only)
     const rightOptionLinks = useMemo(() => {
-        const orderIds = ['billing', 'purchase', 'ledger', 'notes', 'gst_backup', 'order', 'process', 'assembling', 'dispatch', 'inventory', 'customer', 'BOM', 'reports'];
+        const orderIds = ['admin', 'order', 'process', 'assembling', 'dispatch', 'inventory', 'customer', 'BOM', 'reports', 'leads'];
         const ordered = orderIds.map((id) => navById.get(id)).filter(Boolean);
         const remaining = navItems.filter((it) => it.id !== 'dashboard' && !orderIds.includes(it.id));
-        const combined = [...ordered, ...remaining];
-        return combined.slice(0, 12);
+        return [...ordered, ...remaining].slice(0, 12);
     }, [navById, navItems]);
 
     // Mobile Bottom 5-Dock items
@@ -387,11 +385,15 @@ export function AppLayout() {
     const leftMobileDock = primaryDockItems.slice(0, 2);
     const rightMobileDock = primaryDockItems.slice(2, 4);
 
-    // Ensure tabs stay accurate even if child pages call navigate() directly
-    const visibleOpenTabs = useMemo(
-        () => (openTabs.includes(normalizedPath) ? openTabs : [...openTabs.slice(-7), normalizedPath]),
-        [openTabs, normalizedPath]
-    );
+    // Ensure tabs stay accurate even if child pages call navigate() directly (and let Dashboard close cleanly!)
+    const visibleOpenTabs = useMemo(() => {
+        if (allTabsClosed) return [];
+        return openTabs.includes(normalizedPath) ? openTabs : [...openTabs.slice(-8), normalizedPath];
+    }, [allTabsClosed, openTabs, normalizedPath]);
+
+    const isInternalTab = !allTabsClosed && normalizedPath !== '/';
+    const showLeftDock = !isInternalTab || pinPanelsInTabs;
+    const showRightDock = showRightPanel && (!isInternalTab || pinPanelsInTabs);
 
     // F10 Quick Search results (Modules + cached Orders & Customers + Print action)
     const f10Results = useMemo(() => {
@@ -456,17 +458,19 @@ export function AppLayout() {
 
     const handleCloseTab = (e, tabPath) => {
         e.stopPropagation();
-        if (tabPath === '/') return;
         const remaining = visibleOpenTabs.filter((t) => t !== tabPath);
-        const safeTabs = remaining.length > 0 ? remaining : ['/'];
-        setOpenTabs(safeTabs);
+        setOpenTabs(remaining);
+        if (remaining.length === 0) {
+            setAllTabsClosed(true);
+            return;
+        }
         if (normalizedPath === tabPath) {
-            navigate(safeTabs[safeTabs.length - 1] || '/');
+            navigate(remaining[remaining.length - 1]);
         }
     };
 
     const { dateStr, timeStr } = formatFooterClock(nowClock);
-    const fyLabel = getIndianFinancialYear(nowClock);
+    const fyLabel = activeOrg?.financialYear || getIndianFinancialYear(nowClock);
     const displayName = (user?.name || 'User').trim();
     const displayRole = user?.role === 'super_admin' ? 'Super Admin' : user?.role || 'Staff';
     const showRoleParen = displayRole.toLowerCase() !== displayName.toLowerCase();
@@ -505,15 +509,89 @@ export function AppLayout() {
                             </div>
                         </button>
 
-                        <div className="hidden md:flex items-center gap-2 text-xs font-bold text-[#0f2942] pl-2 border-l border-slate-400/70">
-                            <span>1 : Rudra Hardware Enterprise</span>
-                            <span className="text-slate-400">|</span>
-                            <span className="text-[#0f766e]">FY {fyLabel}</span>
+                        {/* Dynamic Organization Switcher */}
+                        <div ref={orgMenuRef} className="relative hidden md:block pl-2 border-l border-slate-400/70">
+                            <button
+                                type="button"
+                                onClick={() => setShowOrgSwitcher((v) => !v)}
+                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-white/60 text-xs font-bold text-[#0f2942] transition-colors cursor-pointer"
+                                title="Switch Organization Workspace"
+                            >
+                                <Building2 className="w-3.5 h-3.5 text-[#0d9488]" />
+                                <span>{activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name}` : '1 : Rudra Hardware Enterprise'}</span>
+                                <span className="text-slate-400">|</span>
+                                <span className="text-[#0f766e]">FY {fyLabel}</span>
+                                {(organizations.length > 1 || user?.role === 'super_admin') && (
+                                    <ChevronDown className="w-3 h-3 opacity-70" />
+                                )}
+                            </button>
+
+                            {showOrgSwitcher && (
+                                <div className="absolute left-2 top-full mt-1 w-72 bg-white border border-slate-300 rounded-md shadow-xl py-1 z-50">
+                                    <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                                        Organizations ({organizations.length})
+                                    </div>
+                                    <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
+                                        {(organizations.length > 0 ? organizations : (activeOrg ? [activeOrg] : [])).map((org) => {
+                                            const isCurrent = String(org._id) === String(activeOrg?._id);
+                                            return (
+                                                <button
+                                                    key={org._id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        switchOrganization(org);
+                                                        setShowOrgSwitcher(false);
+                                                    }}
+                                                    className={`w-full px-3 py-2 flex items-center justify-between text-left text-xs transition-colors cursor-pointer ${
+                                                        isCurrent ? 'bg-teal-50 text-[#0f2942] font-bold' : 'hover:bg-slate-50 text-slate-700 font-semibold'
+                                                    }`}
+                                                >
+                                                    <div className="min-w-0 pr-2">
+                                                        <div className="truncate">{org.orgCode} : {org.name}</div>
+                                                        <div className="text-[10px] text-slate-400">
+                                                            FY {org.financialYear || fyLabel}{org.city ? ` • ${org.city}` : ''}
+                                                        </div>
+                                                    </div>
+                                                    {isCurrent && <Check className="w-3.5 h-3.5 text-[#0d9488] shrink-0" />}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    {user?.role === 'super_admin' && (
+                                        <div className="p-1.5 border-t border-slate-100 bg-slate-50">
+                                            <button
+                                                type="button"
+                                                onClick={() => goToPath('/admin')}
+                                                className="w-full px-2.5 py-1.5 rounded bg-[#0f2942] hover:bg-[#173a5c] text-white text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                                            >
+                                                <Shield className="w-3 h-3 text-teal-300" />
+                                                Create / Manage Organizations
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
 
-                    {/* Right Industrial Toolbar: Command Search (F10) + Shortcuts + User */}
+                    {/* Right Industrial Toolbar: Admin Panel + Command Search (F10) + Shortcuts + User */}
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        {user?.role === 'super_admin' && (
+                            <button
+                                type="button"
+                                onClick={() => goToPath('/admin')}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 border rounded text-[11px] font-bold shadow-2xs transition-colors cursor-pointer ${
+                                    normalizedPath === '/admin' && !allTabsClosed
+                                        ? 'bg-[#0f2942] text-white border-[#0f2942]'
+                                        : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border-indigo-300'
+                                }`}
+                                title="Open Super Admin Panel (Users & Multiple Organizations)"
+                            >
+                                <Shield className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Admin Panel</span>
+                            </button>
+                        )}
+
                         <button
                             type="button"
                             onClick={() => {
@@ -707,20 +785,37 @@ export function AppLayout() {
 
                     <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500">
                         <span className="text-slate-700">{currentTitle}</span>
-                        <button
-                            type="button"
-                            onClick={() => setShowRightPanel((v) => !v)}
-                            className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer"
-                            title={showRightPanel ? 'Hide Right Shortcuts' : 'Show Right Shortcuts'}
-                        >
-                            {showRightPanel ? <ChevronRight className="w-3 h-3" /> : <ChevronLeft className="w-3 h-3" />}
-                            <span>{showRightPanel ? 'Hide Shortcuts' : 'Last Options'}</span>
-                        </button>
+                        {isInternalTab && (
+                            <button
+                                type="button"
+                                onClick={() => setPinPanelsInTabs((v) => !v)}
+                                className={`hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer ${
+                                    pinPanelsInTabs
+                                        ? 'border-[#0d9488] bg-teal-50 text-[#0f2942]'
+                                        : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-700'
+                                }`}
+                                title={pinPanelsInTabs ? 'Expand tab to full screen' : 'Show side shortcut panels'}
+                            >
+                                {pinPanelsInTabs ? <Maximize2 className="w-3 h-3" /> : <PanelLeft className="w-3 h-3" />}
+                                <span>{pinPanelsInTabs ? 'Full Screen' : 'Show Panels'}</span>
+                            </button>
+                        )}
+                        {!isInternalTab && (
+                            <button
+                                type="button"
+                                onClick={() => setShowRightPanel((v) => !v)}
+                                className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer"
+                                title={showRightPanel ? 'Hide Right Shortcuts' : 'Show Right Shortcuts'}
+                            >
+                                {showRightPanel ? <ChevronRight className="w-3 h-3" /> : <ChevronLeft className="w-3 h-3" />}
+                                <span>{showRightPanel ? 'Hide Shortcuts' : 'Quick Access'}</span>
+                            </button>
+                        )}
                     </div>
                 </div>
 
-                {/* TOP BAR 3: Open Window Tabs Strip */}
-                <div className="hidden lg:flex items-center gap-1 px-2.5 pt-1 bg-[#d6dde5] border-b border-[#b9c2cc] overflow-x-auto no-scrollbar">
+                {/* TOP BAR 3: Open Window Tabs Strip (All tabs including Dashboard are easily closable) */}
+                <div className="hidden lg:flex items-center gap-1 px-2.5 pt-1 bg-[#d6dde5] border-b border-[#b9c2cc] overflow-x-auto no-scrollbar min-h-[29px]">
                     {visibleOpenTabs.map((tabPath) => {
                         const mod = navByPath.get(tabPath);
                         if (!mod) return null;
@@ -730,6 +825,9 @@ export function AppLayout() {
                             <div
                                 key={tabPath}
                                 onClick={() => goToPath(tabPath)}
+                                onAuxClick={(e) => {
+                                    if (e.button === 1) handleCloseTab(e, tabPath);
+                                }}
                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-t text-[11px] font-bold border-x border-t cursor-pointer shrink-0 transition-colors ${
                                     active
                                         ? 'bg-white text-[#0f2942] border-[#b0bac5] border-t-2 border-t-[#0d9488] -mb-px pb-[5px]'
@@ -738,19 +836,26 @@ export function AppLayout() {
                             >
                                 <TabIcon className={`w-3 h-3 ${active ? 'text-[#0d9488]' : 'text-slate-600'}`} />
                                 <span>{mod.title}</span>
-                                {tabPath !== '/' && (
-                                    <button
-                                        type="button"
-                                        onClick={(e) => handleCloseTab(e, tabPath)}
-                                        className="ml-0.5 p-0.5 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-800 cursor-pointer"
-                                        title="Close tab"
-                                    >
-                                        <X className="w-2.5 h-2.5" />
-                                    </button>
-                                )}
+                                <button
+                                    type="button"
+                                    onClick={(e) => handleCloseTab(e, tabPath)}
+                                    className="ml-0.5 p-0.5 rounded hover:bg-rose-100 text-slate-400 hover:text-rose-700 cursor-pointer"
+                                    title={`Close ${mod.title}`}
+                                >
+                                    <X className="w-2.5 h-2.5" />
+                                </button>
                             </div>
                         );
                     })}
+                    {allTabsClosed && (
+                        <button
+                            type="button"
+                            onClick={() => goToPath('/')}
+                            className="px-2.5 py-0.5 mb-0.5 rounded bg-white border border-slate-300 text-[11px] font-bold text-[#0f2942] hover:border-[#0d9488] cursor-pointer"
+                        >
+                            + Reopen Dashboard
+                        </button>
+                    )}
                 </div>
             </header>
 
@@ -814,78 +919,117 @@ export function AppLayout() {
                 </nav>
             </aside>
 
-            {/* MAIN 3-ZONE RUDRA INDUSTRIAL DESKTOP WORKSPACE */}
+            {/* MAIN DESKTOP WORKSPACE — Full-screen when internal tab is open, 3-zone launcher on Dashboard */}
             <div className="flex-1 flex w-full max-w-full min-w-0 items-start bg-[#e8ebee]">
-                {/* ZONE 1: Borderless 2-Column Desktop Shortcut Icons (Desktop lg+) */}
-                <nav
-                    aria-label="Quick Module Tiles"
-                    className="plus-shell-chrome no-print hidden lg:flex flex-col justify-between w-[156px] xl:w-[164px] shrink-0 lg:sticky lg:top-[105px] lg:h-[calc(100vh-133px)] overflow-y-auto px-2 py-2.5 bg-[#e8ebee] select-none"
-                >
-                    <div className="grid grid-cols-2 gap-x-1.5 gap-y-2.5">
-                        {leftDockTiles.map((item) => {
-                            const Icon = item.icon;
-                            const active = normalizedPath === item.path;
-                            return (
+                {/* ZONE 1: Borderless 2-Column Desktop Shortcut Icons (Visible on Dashboard or when Pinned) */}
+                {showLeftDock && (
+                    <nav
+                        aria-label="Quick Module Tiles"
+                        className="plus-shell-chrome no-print hidden lg:flex flex-col justify-between w-[156px] xl:w-[164px] shrink-0 lg:sticky lg:top-[105px] lg:h-[calc(100vh-133px)] overflow-y-auto px-2 py-2.5 bg-[#e8ebee] select-none"
+                    >
+                        <div className="grid grid-cols-2 gap-x-1.5 gap-y-2.5">
+                            {leftDockTiles.map((item) => {
+                                const Icon = item.icon;
+                                const active = !allTabsClosed && normalizedPath === item.path;
+                                return (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => goToPath(item.path)}
+                                        title={item.title}
+                                        className={`py-1.5 px-1 rounded flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                                            active
+                                                ? 'bg-white ring-1 ring-[#0d9488] text-[#0f2942] shadow-2xs'
+                                                : 'bg-transparent text-slate-900 hover:bg-white/70'
+                                        }`}
+                                    >
+                                        <Icon className={`w-6 h-6 ${active ? 'text-[#0d9488]' : 'text-[#0f2942]'}`} strokeWidth={1.8} />
+                                        <span className="text-[10.5px] font-bold leading-tight text-center truncate w-full px-0.5 text-[#0f2942]">
+                                            {SHORT_LABELS[item.id] || item.title}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {/* Bottom-Left Square Utility Icons */}
+                        <div className="grid grid-cols-3 gap-1.5 pt-2.5 mt-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setF10Query('');
+                                    setF10SelectedIdx(0);
+                                    setShowF10Modal(true);
+                                }}
+                                title="Command Search (F10)"
+                                className="h-8 rounded border border-slate-400 bg-white hover:border-[#0d9488] text-[#0f2942] flex items-center justify-center cursor-pointer shadow-2xs"
+                            >
+                                <Search className="w-3.5 h-3.5" strokeWidth={2.2} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setShowShortcutsModal(true)}
+                                title="Keyboard Shortcuts"
+                                className="h-8 rounded border border-slate-400 bg-white hover:border-[#0d9488] text-[#0f2942] flex items-center justify-center cursor-pointer shadow-2xs"
+                            >
+                                <Keyboard className="w-3.5 h-3.5" strokeWidth={2.2} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => window.print()}
+                                title="Print Screen (Ctrl+P)"
+                                className="h-8 rounded border border-slate-400 bg-white hover:border-[#0d9488] text-[#0f2942] flex items-center justify-center cursor-pointer shadow-2xs"
+                            >
+                                <Printer className="w-3.5 h-3.5" strokeWidth={2.2} />
+                            </button>
+                        </div>
+                    </nav>
+                )}
+
+                {/* ZONE 2: Full-Screen Center Main Page Workspace */}
+                <main className={`plus-workspace flex-1 w-full min-w-0 flex flex-col pb-24 lg:pb-12 ${isInternalTab && !pinPanelsInTabs ? 'p-2 sm:p-3 lg:px-4' : 'p-2 sm:p-3 lg:p-3.5'}`}>
+                    {allTabsClosed ? (
+                        <div className="bg-white rounded-xl border border-slate-300 p-6 sm:p-8 shadow-xs space-y-5">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+                                <div>
+                                    <h2 className="text-lg font-black text-[#0f2942]">Workspace Ready — Quick Launcher</h2>
+                                    <p className="text-xs text-slate-500">
+                                        {activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name} (FY ${fyLabel})` : 'Select any module to open full screen'}
+                                    </p>
+                                </div>
                                 <button
-                                    key={item.id}
                                     type="button"
-                                    onClick={() => goToPath(item.path)}
-                                    title={item.title}
-                                    className={`py-1.5 px-1 rounded flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                                        active
-                                            ? 'bg-white ring-1 ring-[#0d9488] text-[#0f2942] shadow-2xs'
-                                            : 'bg-transparent text-slate-900 hover:bg-white/70'
-                                    }`}
+                                    onClick={() => goToPath('/')}
+                                    className="px-3.5 py-1.5 rounded-lg bg-[#0f2942] hover:bg-[#173a5c] text-white text-xs font-bold cursor-pointer self-start sm:self-auto"
                                 >
-                                    <Icon className={`w-6 h-6 ${active ? 'text-[#0d9488]' : 'text-[#0f2942]'}`} strokeWidth={1.8} />
-                                    <span className="text-[10.5px] font-bold leading-tight text-center truncate w-full px-0.5 text-[#0f2942]">
-                                        {SHORT_LABELS[item.id] || item.title}
-                                    </span>
+                                    Reopen Dashboard
                                 </button>
-                            );
-                        })}
-                    </div>
-
-                    {/* Bottom-Left Square Utility Icons */}
-                    <div className="grid grid-cols-3 gap-1.5 pt-2.5 mt-2">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setF10Query('');
-                                setF10SelectedIdx(0);
-                                setShowF10Modal(true);
-                            }}
-                            title="Command Search (F10)"
-                            className="h-8 rounded border border-slate-400 bg-white hover:border-[#0d9488] text-[#0f2942] flex items-center justify-center cursor-pointer shadow-2xs"
-                        >
-                            <Search className="w-3.5 h-3.5" strokeWidth={2.2} />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setShowShortcutsModal(true)}
-                            title="Keyboard Shortcuts"
-                            className="h-8 rounded border border-slate-400 bg-white hover:border-[#0d9488] text-[#0f2942] flex items-center justify-center cursor-pointer shadow-2xs"
-                        >
-                            <Keyboard className="w-3.5 h-3.5" strokeWidth={2.2} />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => window.print()}
-                            title="Print Screen (Ctrl+P)"
-                            className="h-8 rounded border border-slate-400 bg-white hover:border-[#0d9488] text-[#0f2942] flex items-center justify-center cursor-pointer shadow-2xs"
-                        >
-                            <Printer className="w-3.5 h-3.5" strokeWidth={2.2} />
-                        </button>
-                    </div>
-                </nav>
-
-                {/* ZONE 2: Center Main Page Workspace */}
-                <main className="plus-workspace flex-1 min-w-0 p-2 sm:p-3 lg:p-3.5 pb-24 lg:pb-12 flex flex-col">
-                    <Outlet />
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                                {navItems.map((item) => {
+                                    const MIcon = item.icon;
+                                    return (
+                                        <button
+                                            key={item.id}
+                                            type="button"
+                                            onClick={() => goToPath(item.path)}
+                                            className="p-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white hover:border-[#0d9488] hover:shadow-sm text-left transition-all cursor-pointer space-y-1.5"
+                                        >
+                                            <MIcon className="w-5 h-5 text-[#0d9488]" />
+                                            <div className="text-xs font-bold text-slate-900">{item.title}</div>
+                                            <div className="text-[11px] text-slate-500 line-clamp-2">{item.description}</div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ) : (
+                        <Outlet />
+                    )}
                 </main>
 
-                {/* ZONE 3: Floating White "Quick Access" Stack (Desktop xl+) */}
-                {showRightPanel && (
+                {/* ZONE 3: Floating White "Quick Access" Stack (Visible on Dashboard or when Pinned) */}
+                {showRightDock && (
                     <aside
                         aria-label="Quick Options"
                         className="plus-shell-chrome no-print hidden xl:flex flex-col w-[174px] shrink-0 xl:sticky xl:top-[108px] xl:max-h-[calc(100vh-140px)] overflow-y-auto p-2 my-2 mr-2 bg-white border border-slate-300 rounded shadow-xs select-none gap-1"
@@ -894,7 +1038,7 @@ export function AppLayout() {
                             Quick Access
                         </div>
                         {rightOptionLinks.map((item) => {
-                            const active = normalizedPath === item.path;
+                            const active = !allTabsClosed && normalizedPath === item.path;
                             return (
                                 <button
                                     key={item.path}
@@ -949,14 +1093,6 @@ export function AppLayout() {
                 <div className="flex items-center gap-3 font-bold text-slate-800 tabular-nums">
                     <button
                         type="button"
-                        onClick={() => setShowCalculator((v) => !v)}
-                        className={`p-0.5 cursor-pointer ${showCalculator ? 'text-[#0d9488]' : 'text-slate-600 hover:text-slate-950'}`}
-                        title="Open Calculator"
-                    >
-                        <Calculator className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                        type="button"
                         onClick={() => setShowShortcutsModal(true)}
                         className="p-0.5 text-slate-600 hover:text-slate-950 cursor-pointer"
                         title="Keyboard Shortcuts"
@@ -978,11 +1114,6 @@ export function AppLayout() {
                     </span>
                 </div>
             </footer>
-
-            {/* Floating Built-In ERP Calculator */}
-            {showCalculator && (
-                <FloatingCalculator onClose={() => setShowCalculator(false)} />
-            )}
 
             {/* Subtle Back-to-Top Helper Button */}
             {showScrollTop && (

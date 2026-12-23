@@ -44,6 +44,7 @@ const PartyMappingSchema = new mongoose.Schema({
 });
 
 const BOMSchema = new mongoose.Schema({
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
     finishedItemCode: { type: String, required: true, uppercase: true, trim: true, index: true },
     partyId: { type: String, default: '' },
     partyName: { type: String, default: '' },
@@ -63,7 +64,9 @@ const BOMSchema = new mongoose.Schema({
 
 if (
     mongoose.models.BOM &&
-    (!mongoose.models.BOM.schema.path('partyItemCode') || !mongoose.models.BOM.schema.path('partyMappings'))
+    (!mongoose.models.BOM.schema.path('partyItemCode') ||
+        !mongoose.models.BOM.schema.path('partyMappings') ||
+        !mongoose.models.BOM.schema.path('organizationId'))
 ) {
     delete mongoose.models.BOM;
 }

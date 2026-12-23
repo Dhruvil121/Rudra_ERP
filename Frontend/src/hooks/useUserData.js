@@ -1,6 +1,20 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import userApi from '../services/api/userApi';
 
+const syncBomPerms = (permissions) => {
+    if (!permissions) return permissions;
+    const normalized = { ...permissions };
+    if (normalized.BOM !== undefined || normalized.bom !== undefined) {
+        const bomPerms = Array.from(new Set([
+            ...(Array.isArray(normalized.BOM) ? normalized.BOM : []),
+            ...(Array.isArray(normalized.bom) ? normalized.bom : [])
+        ]));
+        normalized.BOM = bomPerms;
+        normalized.bom = bomPerms;
+    }
+    return normalized;
+};
+
 /** Fetch all users (super_admin only) */
 export const useUsers = () => {
     return useQuery({
@@ -18,13 +32,33 @@ export const useCurrentUser = () => {
     });
 };
 
-/** Create a new manager account */
+/** Create a new ERP user account */
 export const useCreateUser = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (userData) => userApi.create(userData),
+        mutationFn: (userData) => userApi.create({
+            ...userData,
+            ...(userData.permissions ? { permissions: syncBomPerms(userData.permissions) } : {}),
+        }),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['users'] });
+            queryClient.invalidateQueries({ queryKey: ['organizations'] });
+        },
+    });
+};
+
+/** Dynamically update any ERP user (profile, role, orgs, password, permissions, status) */
+export const useUpdateUser = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ userId, ...data }) => userApi.update(userId, {
+            ...data,
+            ...(data.permissions ? { permissions: syncBomPerms(data.permissions) } : {}),
+        }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['users'] });
+            queryClient.invalidateQueries({ queryKey: ['currentUser'] });
+            queryClient.invalidateQueries({ queryKey: ['organizations'] });
         },
     });
 };
@@ -33,19 +67,8 @@ export const useCreateUser = () => {
 export const useUpdatePermissions = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: ({ userId, permissions }) => {
-            // Normalize BOM and bom so both keys are always kept identical in DB
-            const normalized = { ...permissions };
-            const bomPerms = Array.from(new Set([
-                ...(Array.isArray(normalized.BOM) ? normalized.BOM : []),
-                ...(Array.isArray(normalized.bom) ? normalized.bom : [])
-            ]));
-            if (normalized.BOM !== undefined || normalized.bom !== undefined) {
-                normalized.BOM = bomPerms;
-                normalized.bom = bomPerms;
-            }
-            return userApi.updatePermissions(userId, normalized);
-        },
+        mutationFn: ({ userId, permissions }) =>
+            userApi.updatePermissions(userId, syncBomPerms(permissions)),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['users'] });
             queryClient.invalidateQueries({ queryKey: ['currentUser'] });
@@ -53,13 +76,18 @@ export const useUpdatePermissions = () => {
     });
 };
 
-/** Deactivate (soft-delete) a user */
+/** Deactivate or permanently delete a user */
 export const useDeleteUser = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (userId) => userApi.deactivate(userId),
+        mutationFn: (arg) => {
+            const userId = typeof arg === 'object' ? arg.userId : arg;
+            const permanent = typeof arg === 'object' ? Boolean(arg.permanent) : false;
+            return permanent ? userApi.removePermanently(userId) : userApi.deactivate(userId);
+        },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['users'] });
+            queryClient.invalidateQueries({ queryKey: ['organizations'] });
         },
     });
 };

@@ -125,6 +125,15 @@ export async function requireAuth() {
                 name: dbUser.name,
                 email: dbUser.email,
                 role: dbUser.role,
+                department: dbUser.department || "",
+                phone: dbUser.phone || "",
+                organizationIds: Array.isArray(dbUser.organizationIds)
+                    ? dbUser.organizationIds.map((oid) => String(oid))
+                    : [],
+                defaultOrganizationId: dbUser.defaultOrganizationId
+                    ? String(dbUser.defaultOrganizationId)
+                    : "",
+                allOrganizations: Boolean(dbUser.allOrganizations),
                 isActive: dbUser.isActive !== false,
                 permissions: normalizedPermissions,
             },

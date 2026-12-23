@@ -1,32 +1,56 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import api from '../services/api/apiClient';
-
-export const ACTIONS = {
-    VIEW: 'view',
-    ADD: 'add',
-    EDIT: 'edit',
-    DELETE: 'delete',
-    PRINT: 'print',
-    EXPORT: 'export',
-    APPROVE: 'approve',
-    PROCESS_TURNING: 'process_turning',
-    PROCESS_BUFFING: 'process_buffing',
-    PROCESS_PLATING: 'process_plating',
-};
+import organizationApi from '../services/api/organizationApi';
+import { AuthContext, ACTIONS } from './authStore';
 
 const MODULE_LEVEL_ACTIONS = ['view', 'add', 'edit', 'delete', 'print', 'export', 'approve'];
 
-const AuthContext = createContext(null);
-
 export function AuthProvider({ children }) {
+    const queryClient = useQueryClient();
     const [user, setUser] = useState(null);
+    const [organizations, setOrganizations] = useState([]);
+    const [activeOrg, setActiveOrg] = useState(null);
     const [loading, setLoading] = useState(true);
 
     const logout = useCallback(() => {
         localStorage.removeItem('rudra_token');
         localStorage.removeItem('rudra_user');
+        localStorage.removeItem('rudra_active_org_id');
         setUser(null);
+        setOrganizations([]);
+        setActiveOrg(null);
     }, []);
+
+    const refreshOrganizations = useCallback(async () => {
+        try {
+            const token = localStorage.getItem('rudra_token');
+            if (!token) return [];
+            const res = await organizationApi.getAll();
+            const list = Array.isArray(res?.organizations) ? res.organizations : [];
+            setOrganizations(list);
+
+            const savedId = localStorage.getItem('rudra_active_org_id');
+            const matchedSaved = savedId ? list.find((o) => String(o._id) === String(savedId)) : null;
+            const resolved = matchedSaved || res?.activeOrganization || list.find((o) => o.isDefault) || list[0] || null;
+            if (resolved?._id) {
+                localStorage.setItem('rudra_active_org_id', String(resolved._id));
+                setActiveOrg(resolved);
+            }
+            return list;
+        } catch {
+            return [];
+        }
+    }, []);
+
+    const switchOrganization = useCallback((orgOrId) => {
+        const targetId = typeof orgOrId === 'string' ? orgOrId : orgOrId?._id;
+        if (!targetId) return;
+        const found = organizations.find((o) => String(o._id) === String(targetId)) || (typeof orgOrId === 'object' ? orgOrId : null);
+        localStorage.setItem('rudra_active_org_id', String(targetId));
+        if (found) setActiveOrg(found);
+        queryClient.invalidateQueries();
+    }, [organizations, queryClient]);
 
     const refreshUser = useCallback(async () => {
         try {
@@ -44,6 +68,7 @@ export function AuthProvider({ children }) {
                 }
                 localStorage.setItem('rudra_user', JSON.stringify(freshUser));
                 setUser(freshUser);
+                await refreshOrganizations();
                 return freshUser;
             }
             return null;
@@ -55,7 +80,7 @@ export function AuthProvider({ children }) {
             console.error('Failed to refresh user:', err);
             return null;
         }
-    }, [logout]);
+    }, [logout, refreshOrganizations]);
 
     useEffect(() => {
         const initAuth = async () => {
@@ -94,7 +119,13 @@ export function AuthProvider({ children }) {
 
         localStorage.setItem('rudra_token', data.token);
         localStorage.setItem('rudra_user', JSON.stringify(data.user));
+        if (data.user?.defaultOrganizationId) {
+            localStorage.setItem('rudra_active_org_id', String(data.user.defaultOrganizationId));
+        } else {
+            localStorage.removeItem('rudra_active_org_id');
+        }
         setUser(data.user);
+        await refreshOrganizations();
 
         return data.user;
     };
@@ -104,12 +135,23 @@ export function AuthProvider({ children }) {
         if (user.role === 'super_admin') return true;
         if (!module) return true;
 
+        const targetModule = String(module).trim().toLowerCase();
+        if (
+            Array.isArray(activeOrg?.enabledModules) &&
+            activeOrg.enabledModules.length > 0 &&
+            !['dashboard', 'settings', 'admin'].includes(targetModule)
+        ) {
+            const orgAllowed = activeOrg.enabledModules.some(
+                (m) => String(m).trim().toLowerCase() === targetModule
+            );
+            if (!orgAllowed) return false;
+        }
+
         const permsObj =
             user.permissions instanceof Map
                 ? Object.fromEntries(user.permissions)
                 : user.permissions || {};
 
-        const targetModule = String(module).trim().toLowerCase();
         const targetAction = String(action || 'view').trim().toLowerCase();
 
         // Collect permissions from any matching key regardless of case ('BOM' and 'bom')
@@ -179,6 +221,10 @@ export function AuthProvider({ children }) {
         <AuthContext.Provider
             value={{
                 user,
+                organizations,
+                activeOrg,
+                switchOrganization,
+                refreshOrganizations,
                 login,
                 logout,
                 hasPermission,
@@ -192,5 +238,3 @@ export function AuthProvider({ children }) {
         </AuthContext.Provider>
     );
 }
-
-export const useAuth = () => useContext(AuthContext);

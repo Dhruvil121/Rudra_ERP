@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
+import bcrypt from "bcrypt";
 import dbConnect from "../../../../lib/mongodb";
 import User from "../../../models/User";
 import { requireSuperAdmin } from "../../../../lib/auth";
 
-// PUT: Update a manager's permissions and profile (super_admin only)
+const ALLOWED_MANAGED_ROLES = new Set(['admin', 'manager', 'supervisor', 'operator', 'staff']);
+
+// PUT: Dynamically update any ERP user's profile, role, org access, password, status, and permissions (super_admin only)
 export async function PUT(req, { params }) {
     try {
         const auth = await requireSuperAdmin();
@@ -15,8 +18,13 @@ export async function PUT(req, { params }) {
         const { id } = await params;
         const body = await req.json();
 
-        // Build the update object — only allow safe fields
+        const targetUser = await User.findById(id);
+        if (!targetUser) {
+            return NextResponse.json({ error: "User not found" }, { status: 404 });
+        }
+
         const updateData = {};
+        const unsetData = {};
 
         if (body.permissions !== undefined) {
             const perms = { ...body.permissions };
@@ -30,39 +38,72 @@ export async function PUT(req, { params }) {
             }
             updateData.permissions = perms;
         }
-        if (body.name !== undefined) {
+        if (body.name !== undefined && body.name.trim()) {
             updateData.name = body.name.trim();
         }
-        if (body.email !== undefined) {
-            // Check uniqueness if email is being changed
-            const existing = await User.findOne({
-                email: body.email.toLowerCase().trim(),
-                _id: { $ne: id }
-            });
+        if (body.email !== undefined && body.email.trim()) {
+            const cleanEmail = body.email.toLowerCase().trim();
+            const existing = await User.findOne({ email: cleanEmail, _id: { $ne: id } });
             if (existing) {
                 return NextResponse.json(
                     { error: "A user with this email already exists" },
                     { status: 409 }
                 );
             }
-            updateData.email = body.email.toLowerCase().trim();
+            updateData.email = cleanEmail;
+        }
+        if (body.department !== undefined) {
+            updateData.department = String(body.department || '').trim();
+        }
+        if (body.phone !== undefined) {
+            updateData.phone = String(body.phone || '').trim();
+        }
+        if (body.role !== undefined && targetUser.role !== 'super_admin') {
+            const nextRole = String(body.role || '').trim().toLowerCase();
+            if (ALLOWED_MANAGED_ROLES.has(nextRole)) {
+                updateData.role = nextRole;
+            }
+        }
+        if (body.organizationIds !== undefined) {
+            updateData.organizationIds = Array.isArray(body.organizationIds)
+                ? body.organizationIds.filter(Boolean)
+                : [];
+        }
+        if (body.defaultOrganizationId !== undefined) {
+            if (body.defaultOrganizationId) {
+                updateData.defaultOrganizationId = body.defaultOrganizationId;
+            } else {
+                unsetData.defaultOrganizationId = "";
+            }
+        }
+        if (body.allOrganizations !== undefined) {
+            updateData.allOrganizations = Boolean(body.allOrganizations);
         }
         if (body.isActive !== undefined) {
-            updateData.isActive = body.isActive;
+            if (targetUser.role === 'super_admin' && body.isActive === false) {
+                return NextResponse.json({ error: "Cannot deactivate a Super Admin account" }, { status: 400 });
+            }
+            updateData.isActive = Boolean(body.isActive);
         }
 
-        // Block role and password manipulation via this endpoint
-        // (password changes should go through a dedicated endpoint)
+        const rawNewPass = body.newPassword || body.password;
+        if (rawNewPass) {
+            if (String(rawNewPass).length < 6) {
+                return NextResponse.json({ error: "New password must be at least 6 characters" }, { status: 400 });
+            }
+            updateData.password = await bcrypt.hash(String(rawNewPass), 10);
+        }
+
+        const mongoUpdate = {
+            ...(Object.keys(updateData).length > 0 ? { $set: updateData } : {}),
+            ...(Object.keys(unsetData).length > 0 ? { $unset: unsetData } : {}),
+        };
 
         const updatedUser = await User.findByIdAndUpdate(
             id,
-            updateData,
+            mongoUpdate,
             { new: true, select: '-password' }
         );
-
-        if (!updatedUser) {
-            return NextResponse.json({ error: "User not found" }, { status: 404 });
-        }
 
         return NextResponse.json(updatedUser, { status: 200 });
     } catch (error) {
@@ -71,7 +112,7 @@ export async function PUT(req, { params }) {
     }
 }
 
-// DELETE: Soft-delete (deactivate) a manager account (super_admin only)
+// DELETE: Deactivate or permanently delete a non-super_admin account (super_admin only)
 export async function DELETE(req, { params }) {
     try {
         const auth = await requireSuperAdmin();
@@ -81,8 +122,9 @@ export async function DELETE(req, { params }) {
 
         await dbConnect();
         const { id } = await params;
+        const { searchParams } = new URL(req.url);
+        const permanent = searchParams.get("permanent") === "true";
 
-        // Prevent self-deletion
         if (auth.user.id === id) {
             return NextResponse.json(
                 { error: "Cannot delete your own account" },
@@ -95,7 +137,6 @@ export async function DELETE(req, { params }) {
             return NextResponse.json({ error: "User not found" }, { status: 404 });
         }
 
-        // Prevent deletion of other super_admin accounts
         if (targetUser.role === 'super_admin') {
             return NextResponse.json(
                 { error: "Cannot delete a Super Admin account" },
@@ -103,8 +144,14 @@ export async function DELETE(req, { params }) {
             );
         }
 
-        // Soft-delete: mark as inactive instead of permanent removal
-        // This preserves audit trails and historical data
+        if (permanent) {
+            await User.findByIdAndDelete(id);
+            return NextResponse.json(
+                { message: "User permanently deleted" },
+                { status: 200 }
+            );
+        }
+
         await User.findByIdAndUpdate(id, { isActive: false });
 
         return NextResponse.json(

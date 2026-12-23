@@ -29,7 +29,7 @@ import {
     X
 } from 'lucide-react';
 import { useReports } from '../hooks/useReportsData';
-import { ACTIONS, useAuth } from '../context/AuthContext';
+import { ACTIONS, useAuth } from '../context/authStore';
 
 const PRESET_STORAGE_KEY = 'rudra_custom_report_presets_v1';
 

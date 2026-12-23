@@ -37,6 +37,15 @@ export async function GET() {
             email: user.email,
             name: user.name,
             role: user.role,
+            department: user.department || "",
+            phone: user.phone || "",
+            organizationIds: Array.isArray(user.organizationIds)
+                ? user.organizationIds.map((oid) => String(oid))
+                : [],
+            defaultOrganizationId: user.defaultOrganizationId
+                ? String(user.defaultOrganizationId)
+                : "",
+            allOrganizations: Boolean(user.allOrganizations),
             isActive: user.isActive !== false,
             permissions: normalizedPermissions,
         };

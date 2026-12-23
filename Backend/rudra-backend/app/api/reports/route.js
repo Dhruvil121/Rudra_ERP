@@ -8,6 +8,7 @@ import Customer from "../../models/Customer";
 import BOM from "../../models/BOM";
 import Lead from "../../models/Lead";
 import { checkPermission, ACTIONS } from "../../../lib/auth";
+import { resolveOrganizationContext, withOrgFilter } from "../../../lib/orgContext";
 
 const toIsoDate = (d) => {
     if (!d) return "";
@@ -37,6 +38,8 @@ export async function GET(req) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
 
         const { searchParams } = new URL(req.url);
         const type = searchParams.get("type") || "daily"; // 'daily' | 'monthly' | 'range' | 'all'
@@ -70,13 +73,13 @@ export async function GET(req) {
 
         const [orders, sequences, inventoryGroups, assemblies, customers, boms, leads] =
             await Promise.all([
-                Order.find({}).sort({ createdAt: -1 }).lean(),
-                ProcessSequence.find({}).sort({ updatedAt: -1 }).lean(),
-                InventoryGroup.find({}).sort({ createdAt: -1 }).lean(),
-                Assembly.find({}).sort({ createdAt: -1 }).lean(),
-                Customer.find({}).sort({ firmName: 1 }).lean(),
-                BOM.find({}).sort({ finishedItemCode: 1 }).lean(),
-                Lead.find({}).sort({ createdAt: -1 }).lean()
+                Order.find(withOrgFilter(org)).sort({ createdAt: -1 }).lean(),
+                ProcessSequence.find(withOrgFilter(org)).sort({ updatedAt: -1 }).lean(),
+                InventoryGroup.find(withOrgFilter(org)).sort({ createdAt: -1 }).lean(),
+                Assembly.find(withOrgFilter(org)).sort({ createdAt: -1 }).lean(),
+                Customer.find(withOrgFilter(org)).sort({ firmName: 1 }).lean(),
+                BOM.find(withOrgFilter(org)).sort({ finishedItemCode: 1 }).lean(),
+                Lead.find(withOrgFilter(org)).sort({ createdAt: -1 }).lean()
             ]);
 
         const seqListByOrderId = new Map();

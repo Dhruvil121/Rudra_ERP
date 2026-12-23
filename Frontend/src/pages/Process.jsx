@@ -19,7 +19,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 
 // Data Hooks & Auth
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/authStore";
 import { useOrders } from "../hooks/useOrderData";
 import {
     useProcessSequence,

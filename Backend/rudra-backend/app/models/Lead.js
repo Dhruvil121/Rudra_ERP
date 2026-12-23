@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 const LeadSchema = new mongoose.Schema({
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
     source: { 
         type: String, 
         required: true,
@@ -30,5 +31,9 @@ const LeadSchema = new mongoose.Schema({
 
 // Compound unique index to prevent duplicate leads from the same source
 LeadSchema.index({ source: 1, externalLeadId: 1 }, { unique: true });
+
+if (mongoose.models.Lead && !mongoose.models.Lead.schema.path('organizationId')) {
+    delete mongoose.models.Lead;
+}
 
 export default mongoose.models.Lead || mongoose.model('Lead', LeadSchema);

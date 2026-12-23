@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "../../../../lib/mongodb";
 import InventoryGroup from "../../../models/Inventory";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
+import { resolveOrganizationContext, withOrgFilter } from "../../../../lib/orgContext";
 
 export async function PUT(req, { params }) {
     try {
@@ -9,11 +10,16 @@ export async function PUT(req, { params }) {
         if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
         const body = await req.json();
 
-        // Updates the group and completely replaces the subItems array with the new one from the frontend
-        const updatedGroup = await InventoryGroup.findByIdAndUpdate(id, body, { new: true });
+        const updatedGroup = await InventoryGroup.findOneAndUpdate(
+            withOrgFilter(org, { _id: id }),
+            body,
+            { new: true }
+        );
 
         if (!updatedGroup) {
             return NextResponse.json({ error: "Inventory group not found" }, { status: 404 });
@@ -31,9 +37,11 @@ export async function DELETE(req, { params }) {
         if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
 
-        const deletedGroup = await InventoryGroup.findByIdAndDelete(id);
+        const deletedGroup = await InventoryGroup.findOneAndDelete(withOrgFilter(org, { _id: id }));
 
         if (!deletedGroup) {
             return NextResponse.json({ error: "Inventory group not found" }, { status: 404 });

@@ -32,10 +32,17 @@ const SubItemSchema = new mongoose.Schema({
 });
 
 const InventoryGroupSchema = new mongoose.Schema({
-    groupId: { type: String, required: true, unique: true },
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
+    groupId: { type: String, required: true },
     groupName: { type: String, required: true },
     details: { type: String },
     subItems: [SubItemSchema]
 }, { timestamps: true });
+
+InventoryGroupSchema.index({ organizationId: 1, groupId: 1 }, { unique: true, sparse: true });
+
+if (mongoose.models.InventoryGroup && !mongoose.models.InventoryGroup.schema.path('organizationId')) {
+    delete mongoose.models.InventoryGroup;
+}
 
 export default mongoose.models.InventoryGroup || mongoose.model('InventoryGroup', InventoryGroupSchema);

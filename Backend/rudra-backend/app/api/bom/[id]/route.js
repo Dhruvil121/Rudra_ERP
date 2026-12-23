@@ -3,6 +3,7 @@ import dbConnect from "../../../../lib/mongodb";
 import BOM from "../../../models/BOM";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
 import { sanitizeBomPayload } from "../../../../lib/bomUtils";
+import { resolveOrganizationContext, withOrgFilter } from "../../../../lib/orgContext";
 
 export async function GET(req, { params }) {
     try {
@@ -15,8 +16,10 @@ export async function GET(req, { params }) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
-        const bom = await BOM.findById(id);
+        const bom = await BOM.findOne(withOrgFilter(org, { _id: id }));
 
         if (!bom) {
             return NextResponse.json({ error: "BOM not found" }, { status: 404 });
@@ -41,6 +44,8 @@ export async function PUT(req, { params }) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
         const rawBody = await req.json();
         const body = sanitizeBomPayload(rawBody);
@@ -49,7 +54,7 @@ export async function PUT(req, { params }) {
         if (body.partyItemCode !== undefined) body.partyItemCode = String(body.partyItemCode || "").trim().toUpperCase();
         if (body.partyName !== undefined) body.partyName = String(body.partyName || "").trim();
 
-        const updatedBom = await BOM.findByIdAndUpdate(id, body, { new: true });
+        const updatedBom = await BOM.findOneAndUpdate(withOrgFilter(org, { _id: id }), body, { new: true });
 
         if (!updatedBom) {
             return NextResponse.json({ error: "BOM not found" }, { status: 404 });
@@ -72,9 +77,11 @@ export async function DELETE(req, { params }) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
 
-        const deletedBom = await BOM.findByIdAndDelete(id);
+        const deletedBom = await BOM.findOneAndDelete(withOrgFilter(org, { _id: id }));
         if (!deletedBom) {
             return NextResponse.json({ error: "BOM not found" }, { status: 404 });
         }

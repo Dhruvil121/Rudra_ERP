@@ -1,4 +1,4 @@
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/authStore";
 
 // Define ALL_FIELDS exactly as you had them
 const ALL_FIELDS = [

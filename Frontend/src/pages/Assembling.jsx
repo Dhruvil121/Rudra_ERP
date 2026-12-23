@@ -5,7 +5,7 @@ import {
     Factory, Archive, Loader2, ArrowRight, CheckCircle2, ClipboardList, Truck, MapPin,
     Printer
 } from 'lucide-react';
-import { useAuth, ACTIONS } from '../context/AuthContext';
+import { useAuth, ACTIONS } from '../context/authStore';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { useAssemblies, useConfirmAssembly, useDispatchAssembly } from '../hooks/useAssemblingData';
 import { useOrders } from '../hooks/useOrderData';

@@ -4,10 +4,11 @@ import InventoryGroup from "../../models/Inventory";
 import Order from "../../models/Order";
 import { checkPermission, ACTIONS } from "../../../lib/auth";
 import { ensureDefaultKitInventory } from "../../../lib/defaultKitPresets";
+import { resolveOrganizationContext, withOrgFilter } from "../../../lib/orgContext";
 
-// Collision-safe Group ID generator (finds highest existing G-XXX number)
-async function generateNextGroupId() {
-    const groups = await InventoryGroup.find({}, { groupId: 1 }).lean();
+// Collision-safe Group ID generator (finds highest existing G-XXX number within org)
+async function generateNextGroupId(org = null) {
+    const groups = await InventoryGroup.find(org ? withOrgFilter(org) : {}, { groupId: 1 }).lean();
     let maxNum = groups.length;
     groups.forEach((g) => {
         const match = String(g.groupId || "").match(/(\d+)/);
@@ -33,8 +34,10 @@ export async function GET() {
         }
 
         await dbConnect();
-        await ensureDefaultKitInventory();
-        const inventory = await InventoryGroup.find({}).sort({ createdAt: -1 });
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
+        await ensureDefaultKitInventory(org);
+        const inventory = await InventoryGroup.find(withOrgFilter(org)).sort({ createdAt: -1 });
         return NextResponse.json(inventory, { status: 200 });
     } catch (error) {
         console.error("GET Inventory error:", error);
@@ -54,13 +57,16 @@ export async function POST(req) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const body = await req.json();
 
         if (!body.groupId || !body.groupId.trim()) {
-            body.groupId = await generateNextGroupId();
+            body.groupId = await generateNextGroupId(org);
         }
 
         if (!body._id) delete body._id;
+        body.organizationId = org._id;
 
         if (body.subItems && Array.isArray(body.subItems)) {
             body.subItems = body.subItems.map((item) => {
@@ -111,12 +117,15 @@ export async function PATCH(req) {
                 );
             }
 
+            const { org, forbidden } = await resolveOrganizationContext(auth.user);
+            if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
+
             const cleanCode = item.itemCode.trim().toUpperCase();
 
-            // Check if an item with this exact SKU already exists in any group
-            const existingGroupWithSku = await InventoryGroup.findOne({
-                "subItems.itemCode": cleanCode
-            });
+            // Check if an item with this exact SKU already exists in this organization
+            const existingGroupWithSku = await InventoryGroup.findOne(
+                withOrgFilter(org, { "subItems.itemCode": cleanCode })
+            );
             if (existingGroupWithSku) {
                 const existingSub = existingGroupWithSku.subItems.find(
                     (s) => s.itemCode.toUpperCase() === cleanCode
@@ -133,7 +142,7 @@ export async function PATCH(req) {
 
             let targetGroup = null;
             if (groupId && groupId !== "NEW_GROUP" && groupId !== "COMMON_STORE") {
-                targetGroup = await InventoryGroup.findById(groupId);
+                targetGroup = await InventoryGroup.findOne(withOrgFilter(org, { _id: groupId }));
             }
 
             // If no group exists or user chose to create without group name
@@ -146,14 +155,14 @@ export async function PATCH(req) {
                         : "Common Store (General Items)"
                 );
 
-                // Look for an existing group with this name first to prevent duplicate groups
-                targetGroup = await InventoryGroup.findOne({
-                    groupName: { $regex: defaultGroupName, $options: 'i' }
-                });
+                targetGroup = await InventoryGroup.findOne(
+                    withOrgFilter(org, { groupName: { $regex: defaultGroupName, $options: 'i' } })
+                );
 
                 if (!targetGroup) {
-                    const generatedGroupId = await generateNextGroupId();
+                    const generatedGroupId = await generateNextGroupId(org);
                     targetGroup = await InventoryGroup.create({
+                        organizationId: org._id,
                         groupId: generatedGroupId,
                         groupName: defaultGroupName,
                         details: "Common repository for standard hardware fitting and packing items",
@@ -270,21 +279,25 @@ export async function PATCH(req) {
                 );
             }
 
+            const { org, forbidden } = await resolveOrganizationContext(auth.user);
+            if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
+
             const codeUpper = itemCode.trim().toUpperCase();
-            const group = await InventoryGroup.findOne({ "subItems.itemCode": codeUpper });
+            const group = await InventoryGroup.findOne(withOrgFilter(org, { "subItems.itemCode": codeUpper }));
 
             if (group) {
                 await InventoryGroup.updateOne(
-                    { "subItems.itemCode": codeUpper },
+                    withOrgFilter(org, { "subItems.itemCode": codeUpper }),
                     { $inc: { "subItems.$.stock": Number(extraQty) } }
                 );
             } else {
-                let defaultGroup = await InventoryGroup.findOne({
-                    groupName: "Finished & Process Extra"
-                });
+                let defaultGroup = await InventoryGroup.findOne(
+                    withOrgFilter(org, { groupName: "Finished & Process Extra" })
+                );
                 if (!defaultGroup) {
-                    const generatedGroupId = await generateNextGroupId();
+                    const generatedGroupId = await generateNextGroupId(org);
                     defaultGroup = await InventoryGroup.create({
+                        organizationId: org._id,
                         groupId: generatedGroupId,
                         groupName: "Finished & Process Extra",
                         details: "Auto-synced from Process Module",
@@ -324,12 +337,16 @@ export async function PATCH(req) {
                 return NextResponse.json({ message: "No items to sync", updatedCount: 0 }, { status: 200 });
             }
 
-            let defaultGroup = await InventoryGroup.findOne({
-                groupName: "Process Inventory"
-            });
+            const { org, forbidden } = await resolveOrganizationContext(auth.user);
+            if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
+
+            let defaultGroup = await InventoryGroup.findOne(
+                withOrgFilter(org, { groupName: "Process Inventory" })
+            );
             if (!defaultGroup) {
-                const generatedGroupId = await generateNextGroupId();
+                const generatedGroupId = await generateNextGroupId(org);
                 defaultGroup = await InventoryGroup.create({
+                    organizationId: org._id,
                     groupId: generatedGroupId,
                     groupName: "Process Inventory",
                     details: "Factory store for in-process and finished goods",
@@ -342,10 +359,10 @@ export async function PATCH(req) {
                 if (!item.itemCode || Number(item.stock) <= 0) continue;
                 const codeUpper = item.itemCode.trim().toUpperCase();
 
-                const existingGroup = await InventoryGroup.findOne({ "subItems.itemCode": codeUpper });
+                const existingGroup = await InventoryGroup.findOne(withOrgFilter(org, { "subItems.itemCode": codeUpper }));
                 if (existingGroup) {
                     await InventoryGroup.updateOne(
-                        { "subItems.itemCode": codeUpper },
+                        withOrgFilter(org, { "subItems.itemCode": codeUpper }),
                         {
                             $set: {
                                 "subItems.$.stock": Number(item.stock),

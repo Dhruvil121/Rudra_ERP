@@ -4,6 +4,7 @@ import BOM from "../../../models/BOM";
 import InventoryGroup from "../../../models/Inventory";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
 import { pickMatchingBom } from "../../../../lib/bomUtils";
+import { resolveOrganizationContext, withOrgFilter } from "../../../../lib/orgContext";
 import {
     STANDARD_FITTING_KIT,
     STANDARD_PACKAGING,
@@ -23,17 +24,22 @@ export async function POST(req) {
         }
 
         await dbConnect();
+        const activeUser = authBom.user || authInv.user || authOrder.user || authProcess.user;
+        const { org, forbidden } = await resolveOrganizationContext(activeUser);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { finishedItemCode, quantity, partyCode = '', partyItemCode = '' } = await req.json();
 
         if (!finishedItemCode || !quantity) {
             return NextResponse.json({ error: "finishedItemCode and quantity are required" }, { status: 400 });
         }
 
-        const { existingByName } = await ensureDefaultKitInventory();
-        const matchingBoms = await BOM.find({
-            finishedItemCode: { $regex: new RegExp(`^${finishedItemCode.trim()}$`, 'i') },
-            isActive: true
-        });
+        const { existingByName } = await ensureDefaultKitInventory(org);
+        const matchingBoms = await BOM.find(
+            withOrgFilter(org, {
+                finishedItemCode: { $regex: new RegExp(`^${finishedItemCode.trim()}$`, 'i') },
+                isActive: true
+            })
+        );
         const bom = pickMatchingBom(matchingBoms, partyCode, partyItemCode);
 
         const activeBom = bom || {
@@ -53,18 +59,20 @@ export async function POST(req) {
         // Helper to find inventory item either by ObjectId or name match
         const findInventorySubItem = async (subItemId, fieldName) => {
             if (subItemId) {
-                const grp = await InventoryGroup.findOne({ 'subItems._id': subItemId });
+                const grp = await InventoryGroup.findOne(withOrgFilter(org, { 'subItems._id': subItemId }));
                 const found = grp?.subItems?.find(i => i._id.toString() === subItemId.toString());
                 if (found) return { subItem: found, group: grp };
             }
             if (fieldName && fieldName.trim()) {
                 const cleanName = fieldName.trim();
-                const grp = await InventoryGroup.findOne({
-                    $or: [
-                        { 'subItems.name': { $regex: new RegExp(`^${cleanName}$`, 'i') } },
-                        { 'subItems.itemCode': { $regex: new RegExp(`^${cleanName}$`, 'i') } }
-                    ]
-                });
+                const grp = await InventoryGroup.findOne(
+                    withOrgFilter(org, {
+                        $or: [
+                            { 'subItems.name': { $regex: new RegExp(`^${cleanName}$`, 'i') } },
+                            { 'subItems.itemCode': { $regex: new RegExp(`^${cleanName}$`, 'i') } }
+                        ]
+                    })
+                );
                 const found = grp?.subItems?.find(i =>
                     i.name.toLowerCase() === cleanName.toLowerCase() ||
                     i.itemCode.toLowerCase() === cleanName.toLowerCase()

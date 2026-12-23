@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Search, Plus, Edit2, Trash2, ArrowLeft, Building2, Check, X, Loader2, Printer, Tag, Phone, Mail, MapPin, BookOpen, FileText } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, ArrowLeft, Building2, Check, X, Loader2, Printer, Tag, Phone, Mail, MapPin } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
-import { ACTIONS } from '../context/AuthContext';
+import { ACTIONS } from '../context/authStore';
 import { useCustomerList, useCreateCustomer, useUpdateCustomer, useDeleteCustomer } from '../hooks/useCustomerData';
 import { generatePartyCode } from '../utils/partyCode';
-import { useLedgerData } from '../hooks/useAccountingData';
 import { useFeedback } from '../context/FeedbackContext';
 
 export default function CustomerModule() {
@@ -216,20 +214,10 @@ function CustomerList({ onNavigate }) {
 // 2. DETAIL VIEW
 // ==========================================
 function CustomerDetail({ customer, onNavigate }) {
-    const navigate = useNavigate();
     const deleteCustomer = useDeleteCustomer();
-    const { data: ledgerData } = useLedgerData();
     const { showConfirm, showToast } = useFeedback();
 
     if (!customer) return null;
-
-    const matchedLedger = (ledgerData?.partyLedgers || []).find((p) => {
-        if (customer.partyCode && p.partyCode && p.partyCode.toUpperCase() === customer.partyCode.toUpperCase()) return true;
-        return (p.partyName || '').toLowerCase() === (customer.firmName || customer.personalName || '').toLowerCase();
-    });
-    const openingBal = Number(customer.openingBalance || 0);
-    const openingType = (customer.balanceType || 'Debit').toLowerCase() === 'credit' ? 'CR' : 'DR';
-    const closingBal = Number(matchedLedger?.netBalance ?? (openingType === 'CR' ? -openingBal : openingBal));
 
     const handleDelete = async () => {
         const isConfirmed = await showConfirm({
@@ -267,20 +255,6 @@ function CustomerDetail({ customer, onNavigate }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={() => navigate('/billing', { state: { partyName: customer.firmName || customer.personalName, partyCode: customer.partyCode || '' } })}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#0f2942] hover:bg-[#173a5c] text-white text-sm font-medium rounded-sm cursor-pointer"
-                    >
-                        <FileText className="w-3.5 h-3.5 text-teal-300" /> New Sales Bill
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => navigate('/ledger')}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 border border-teal-300 text-teal-900 text-sm font-medium rounded-sm cursor-pointer"
-                    >
-                        <BookOpen className="w-3.5 h-3.5" /> Open Khata
-                    </button>
                     <span className="px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded-sm uppercase tracking-wide">
                         {customer.status || 'Active'}
                     </span>
@@ -298,22 +272,6 @@ function CustomerDetail({ customer, onNavigate }) {
                             <Trash2 className="w-3.5 h-3.5" /> {deleteCustomer.isPending ? 'Deleting...' : 'Delete'}
                         </button>
                     </PermissionGuard>
-                </div>
-            </div>
-
-            {/* Live Khata Balance Summary Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="bg-white px-4 py-3 rounded-sm border border-slate-300 flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-500 uppercase">Opening Balance</span>
-                    <span className="text-sm font-black text-slate-800 tabular-nums">
-                        ₹{openingBal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {openingType}
-                    </span>
-                </div>
-                <div className="bg-white px-4 py-3 rounded-sm border border-slate-300 flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-500 uppercase">Live Closing Balance</span>
-                    <span className={`text-sm font-black tabular-nums ${closingBal >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                        ₹{Math.abs(closingBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {closingBal >= 0 ? 'DR (Receivable)' : 'CR (Payable)'}
-                    </span>
                 </div>
             </div>
 

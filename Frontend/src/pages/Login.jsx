@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authStore';
 import { Lock, Mail, Loader2, Download, Eye, EyeOff, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export default function Login() {

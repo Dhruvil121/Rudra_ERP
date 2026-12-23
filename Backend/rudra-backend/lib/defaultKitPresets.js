@@ -1,4 +1,5 @@
 import InventoryGroup from "../app/models/Inventory.js";
+import { withOrgFilter } from "./orgContext.js";
 
 // Exact defaults from user's Excel sheets:
 // Photo 1: FITTINGN KIT (12 items, Total Rs 45.50 / set)
@@ -30,8 +31,8 @@ export const STANDARD_PACKAGING = [
     { itemCode: "PKG-BHIDA-PATI", fieldName: "BHIDA PATI", quantity: 1, rate: 3.00, total: 3.00, unit: "Pcs" },
 ];
 
-async function generateGroupId() {
-    const groups = await InventoryGroup.find({}, { groupId: 1 }).lean();
+async function generateGroupId(org = null) {
+    const groups = await InventoryGroup.find(org ? withOrgFilter(org) : {}, { groupId: 1 }).lean();
     let maxNum = groups.length;
     groups.forEach((g) => {
         const match = String(g.groupId || "").match(/(\d+)/);
@@ -43,12 +44,33 @@ async function generateGroupId() {
     return `G-${String(maxNum + 1).padStart(3, "0")}`;
 }
 
+const inflightKitSeedByOrg = new Map();
+
+function escapeRegex(text) {
+    return String(text || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /**
  * Ensures every standard Fitting Kit (12) and Packaging (9) item exists in Master Inventory
- * and returns lookup maps by uppercase name/code.
+ * for the specified organization and returns lookup maps by uppercase name/code.
+ * Serialized per organization so parallel GET /inventory & GET /bom calls never collide on groupId.
  */
-export async function ensureDefaultKitInventory() {
-    const groups = await InventoryGroup.find({});
+export async function ensureDefaultKitInventory(org = null) {
+    const orgKey = org?._id ? String(org._id) : "default";
+    if (inflightKitSeedByOrg.has(orgKey)) {
+        return inflightKitSeedByOrg.get(orgKey);
+    }
+
+    const promise = runEnsureDefaultKitInventory(org).finally(() => {
+        inflightKitSeedByOrg.delete(orgKey);
+    });
+    inflightKitSeedByOrg.set(orgKey, promise);
+    return promise;
+}
+
+async function runEnsureDefaultKitInventory(org = null) {
+    const orgScope = org ? withOrgFilter(org) : {};
+    const groups = await InventoryGroup.find(orgScope);
     const existingByName = new Map();
     const existingByCode = new Map();
 
@@ -61,17 +83,42 @@ export async function ensureDefaultKitInventory() {
 
     const ensureGroup = async (groupName, details) => {
         let grp = groups.find((g) => (g.groupName || "").trim().toLowerCase() === groupName.toLowerCase());
-        if (!grp) {
-            const groupId = await generateGroupId();
-            grp = await InventoryGroup.create({
-                groupId,
-                groupName,
-                details,
-                subItems: [],
-            });
-            groups.push(grp);
+        if (grp) return grp;
+
+        const nameFilter = withOrgFilter(org, {
+            groupName: { $regex: new RegExp(`^${escapeRegex(groupName)}$`, "i") },
+        });
+
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const existingInDb = await InventoryGroup.findOne(nameFilter);
+            if (existingInDb) {
+                groups.push(existingInDb);
+                return existingInDb;
+            }
+            const groupId = await generateGroupId(org);
+            try {
+                grp = await InventoryGroup.create({
+                    ...(org?._id ? { organizationId: org._id } : {}),
+                    groupId,
+                    groupName,
+                    details,
+                    subItems: [],
+                });
+                groups.push(grp);
+                return grp;
+            } catch (err) {
+                if (err?.code === 11000) {
+                    const createdConcurrently = await InventoryGroup.findOne(nameFilter);
+                    if (createdConcurrently) {
+                        groups.push(createdConcurrently);
+                        return createdConcurrently;
+                    }
+                    continue;
+                }
+                throw err;
+            }
         }
-        return grp;
+        throw new Error(`Could not create inventory group "${groupName}" due to concurrent key conflict`);
     };
 
     const seedCategory = async (presets, groupName, details, category, defaultStock) => {

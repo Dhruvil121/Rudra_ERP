@@ -2,15 +2,9 @@ import { NextResponse } from "next/server";
 import dbConnect from "../../../../lib/mongodb";
 import ProcessSequence from "../../../models/ProcessSequence";
 import { requireSuperAdmin } from "../../../../lib/auth";
+import { resolveOrganizationContext, withOrgFilter } from "../../../../lib/orgContext";
 
-/**
- * GET /api/process-sequence/steps
- * Returns all unique process step names across ALL orders.
- * This is used by the Settings → Process Access tab so the admin
- * can assign permissions for the actual step names that exist,
- * not a hardcoded list.
- */
-export async function GET(req) {
+export async function GET() {
     try {
         const auth = await requireSuperAdmin();
         if (!auth.authorized) {
@@ -18,9 +12,11 @@ export async function GET(req) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
 
-        // Aggregate all unique processName values from all process sequences
         const result = await ProcessSequence.aggregate([
+            { $match: withOrgFilter(org) },
             { $unwind: "$steps" },
             { $group: { _id: "$steps.processName" } },
             { $sort: { _id: 1 } }

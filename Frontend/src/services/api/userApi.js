@@ -1,34 +1,26 @@
 import api from './apiClient';
 
 /**
- * User management API methods — all require super_admin JWT.
+ * User & Admin management API methods — require super_admin JWT.
  */
 export const userApi = {
-    /** Fetch all users */
     getAll: () => api.get('/users'),
-
-    /** Fetch the current authenticated user's fresh profile from DB */
     getMe: () => api.get('/users/me'),
 
-    /** Create a new manager account */
-    create: ({ name, email, password }) =>
-        api.post('/users', { name, email, password }),
+    /** Create an ERP user with role, org access & initial permissions */
+    create: (payload) => api.post('/users', payload),
 
-    /** Update a user's profile and/or permissions */
-    update: (userId, data) =>
-        api.put(`/users/${userId}`, data),
+    /** Dynamically update profile, role, password reset, active flag, orgs, or permissions */
+    update: (userId, data) => api.put(`/users/${userId}`, data),
 
-    /** Update only the permissions for a user */
     updatePermissions: (userId, permissions) =>
         api.put(`/users/${userId}`, { permissions }),
 
-    /** Soft-delete (deactivate) a user */
-    deactivate: (userId) =>
-        api.delete(`/users/${userId}`),
+    deactivate: (userId) => api.delete(`/users/${userId}`),
 
-    /** Reactivate a deactivated user */
-    reactivate: (userId) =>
-        api.put(`/users/${userId}`, { isActive: true }),
+    removePermanently: (userId) => api.delete(`/users/${userId}?permanent=true`),
+
+    reactivate: (userId) => api.put(`/users/${userId}`, { isActive: true }),
 };
 
 export default userApi;

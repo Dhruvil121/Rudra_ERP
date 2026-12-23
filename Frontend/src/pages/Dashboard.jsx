@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
     Users, ShoppingCart, Factory, IndianRupee, Boxes, AlertTriangle,
     Search, ArrowUpRight, Truck, Layers, TrendingUp,
-    PieChart, Plus, MapPin, Clock, Calendar, RefreshCw, BookOpen, Wallet, ArrowDownLeft
+    PieChart, Plus, MapPin, Clock, Calendar, RefreshCw
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDashboard } from '../hooks/useDashboardData';
@@ -12,7 +12,6 @@ import { useCustomerList } from '../hooks/useCustomerData';
 import { useInventory } from '../hooks/useInventoryData';
 import { useBOMs } from '../hooks/useBOMMasterData';
 import { useAssemblies } from '../hooks/useAssemblingData';
-import { useLedgerData } from '../hooks/useAccountingData';
 import { formatOrderProductName } from '../utils/orderFormat';
 
 const formatINR = (num) => {
@@ -72,8 +71,6 @@ export default function Dashboard() {
     const { data: inventory = [] } = useInventory();
     const { data: boms = [] } = useBOMs();
     const { data: rawAssemblies = [] } = useAssemblies();
-    const { data: ledgerData } = useLedgerData();
-    const finSummary = ledgerData?.summary || { totalReceivable: 0, totalPayable: 0, cashBalance: 0, bankBalance: 0, salesTotal: 0 };
 
     const [dashViewTab, setDashViewTab] = useState('overview'); // 'overview' | 'pipeline' | 'stock'
     const [periodDays, setPeriodDays] = useState('90'); // '7' | '30' | '90' | 'all'
@@ -480,56 +477,6 @@ export default function Dashboard() {
                 >
                     <AlertTriangle className="w-4 h-4" />
                 </KpiCard>
-            </div>
-
-            {/* Live Finance Strip (Closed-Loop Accounting Link) */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                <button
-                    type="button"
-                    onClick={() => navigate('/billing')}
-                    className="bg-white border border-slate-300 hover:border-[#0f2942] rounded-md px-3 py-2 flex items-center justify-between text-left shadow-2xs cursor-pointer transition-colors"
-                >
-                    <div className="min-w-0">
-                        <div className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Sales Billed</div>
-                        <div className="text-sm sm:text-base font-black text-[#0f2942] tabular-nums truncate">{formatINR(finSummary.salesTotal)}</div>
-                    </div>
-                    <BookOpen className="w-4 h-4 text-[#0d9488] shrink-0" />
-                </button>
-                <button
-                    type="button"
-                    onClick={() => navigate('/ledger')}
-                    className="bg-white border border-slate-300 hover:border-emerald-500 rounded-md px-3 py-2 flex items-center justify-between text-left shadow-2xs cursor-pointer transition-colors"
-                >
-                    <div className="min-w-0">
-                        <div className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Receivable (Dr)</div>
-                        <div className="text-sm sm:text-base font-black text-emerald-700 tabular-nums truncate">{formatINR(finSummary.totalReceivable)}</div>
-                    </div>
-                    <ArrowDownLeft className="w-4 h-4 text-emerald-600 shrink-0" />
-                </button>
-                <button
-                    type="button"
-                    onClick={() => navigate('/ledger')}
-                    className="bg-white border border-slate-300 hover:border-rose-500 rounded-md px-3 py-2 flex items-center justify-between text-left shadow-2xs cursor-pointer transition-colors"
-                >
-                    <div className="min-w-0">
-                        <div className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Payable (Cr)</div>
-                        <div className="text-sm sm:text-base font-black text-rose-700 tabular-nums truncate">{formatINR(finSummary.totalPayable)}</div>
-                    </div>
-                    <ArrowUpRight className="w-4 h-4 text-rose-600 shrink-0" />
-                </button>
-                <button
-                    type="button"
-                    onClick={() => navigate('/ledger')}
-                    className="bg-white border border-slate-300 hover:border-[#0d9488] rounded-md px-3 py-2 flex items-center justify-between text-left shadow-2xs cursor-pointer transition-colors"
-                >
-                    <div className="min-w-0">
-                        <div className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Cash &amp; Bank</div>
-                        <div className="text-sm sm:text-base font-black text-[#0f2942] tabular-nums truncate">
-                            {formatINR(Number(finSummary.cashBalance || 0) + Number(finSummary.bankBalance || 0))}
-                        </div>
-                    </div>
-                    <Wallet className="w-4 h-4 text-[#0f2942] shrink-0" />
-                </button>
             </div>
 
             {/* Interactive Graphs Section */}

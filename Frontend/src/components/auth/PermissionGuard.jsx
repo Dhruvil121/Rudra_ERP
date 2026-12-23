@@ -1,4 +1,4 @@
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/authStore';
 
 export function PermissionGuard({ module, action, children, fallback = null }) {
     const { user, hasPermission } = useAuth();

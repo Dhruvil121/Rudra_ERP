@@ -5,7 +5,7 @@ import {
     Scale, Calculator, ArrowRight, Check, X, RefreshCw, FileSpreadsheet, AlertTriangle, Boxes, Printer
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
-import { ACTIONS } from '../context/AuthContext';
+import { ACTIONS } from '../context/authStore';
 import { useInventory, useSaveInventory, useDeleteInventory, useQuickAddInventoryItem } from '../hooks/useInventoryData';
 import { useStockLedger } from '../hooks/useAccountingData';
 import api from '../services/api/apiClient';

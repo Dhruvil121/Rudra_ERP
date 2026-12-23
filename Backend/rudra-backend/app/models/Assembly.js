@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 const AssemblySchema = new mongoose.Schema({
+    organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
     batchNo: { type: String, required: true },
     orderId: { type: String },
     orderItemId: { type: String, default: '' },
@@ -46,5 +47,9 @@ const AssemblySchema = new mongoose.Schema({
     remarks: { type: String },
     status: { type: String, default: 'Completed' }
 }, { timestamps: true });
+
+if (mongoose.models.Assembly && !mongoose.models.Assembly.schema.path('organizationId')) {
+    delete mongoose.models.Assembly;
+}
 
 export default mongoose.models.Assembly || mongoose.model('Assembly', AssemblySchema);

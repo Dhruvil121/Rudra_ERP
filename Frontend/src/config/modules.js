@@ -1,4 +1,4 @@
-import { ShoppingCart, Settings, Users, Box, Layers, Truck, FileText, Megaphone, Receipt, ShoppingBag, BookOpen, RotateCcw, FileSpreadsheet } from 'lucide-react';
+import { ShoppingCart, Settings, Users, Box, Layers, Truck, FileText, Megaphone } from 'lucide-react';
 
 /**
  * @typedef {Object} ModuleConfig
@@ -93,51 +93,6 @@ export const ERP_MODULES = [
         icon: Box,
         theme: 'green',
         actions: ['view', 'add', 'edit', 'delete', 'print'],
-    },
-    {
-        id: 'billing',
-        title: 'Sales Invoice',
-        description: 'GST Tax Invoices & Delivery Challans',
-        path: '/billing',
-        icon: Receipt,
-        theme: 'blue',
-        actions: ['view', 'add', 'edit', 'delete', 'print'],
-    },
-    {
-        id: 'purchase',
-        title: 'Purchase Bills',
-        description: 'Vendor Purchases & Auto Stock Inward',
-        path: '/purchase',
-        icon: ShoppingBag,
-        theme: 'orange',
-        actions: ['view', 'add', 'edit', 'delete', 'print'],
-    },
-    {
-        id: 'ledger',
-        title: 'Party Ledger',
-        description: 'Receivables, Payables, Cash & Bank Book',
-        path: '/ledger',
-        icon: BookOpen,
-        theme: 'purple',
-        actions: ['view', 'add', 'delete', 'print'],
-    },
-    {
-        id: 'notes',
-        title: 'Returns & Notes',
-        description: 'Sales Returns, Credit & Debit Notes',
-        path: '/notes',
-        icon: RotateCcw,
-        theme: 'red',
-        actions: ['view', 'add', 'delete', 'print'],
-    },
-    {
-        id: 'gst_backup',
-        title: 'GST & Backup',
-        description: 'GSTR-1, GSTR-2 Summary & Data Export',
-        path: '/gst-backup',
-        icon: FileSpreadsheet,
-        theme: 'green',
-        actions: ['view', 'export', 'print'],
     }
 ];
 

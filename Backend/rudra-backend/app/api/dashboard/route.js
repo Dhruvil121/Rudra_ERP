@@ -6,6 +6,7 @@ import ProcessSequence from "../../models/ProcessSequence";
 import InventoryGroup from "../../models/Inventory";
 import BOM from "../../models/BOM";
 import { requireAuth } from "../../../lib/auth";
+import { resolveOrganizationContext, withOrgFilter } from "../../../lib/orgContext";
 
 export async function GET() {
     try {
@@ -15,6 +16,8 @@ export async function GET() {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
 
         const [
             customerCount,
@@ -27,24 +30,26 @@ export async function GET() {
             recentOrders,
             recentProcesses
         ] = await Promise.all([
-            Customer.countDocuments({
-                $or: [
-                    { group: "sundry_debtors" },
-                    { group: { $exists: false } },
-                    { group: "" }
-                ]
-            }),
-            Order.countDocuments(),
-            Order.countDocuments({ status: "Pending" }),
-            Order.countDocuments({ status: "Approved" }),
-            ProcessSequence.countDocuments({ status: "In Progress" }),
-            BOM.countDocuments({ isActive: true }),
-            InventoryGroup.find({}).select("groupId groupName subItems"),
-            Order.find({})
+            Customer.countDocuments(
+                withOrgFilter(org, {
+                    $or: [
+                        { group: "sundry_debtors" },
+                        { group: { $exists: false } },
+                        { group: "" }
+                    ]
+                })
+            ),
+            Order.countDocuments(withOrgFilter(org)),
+            Order.countDocuments(withOrgFilter(org, { status: "Pending" })),
+            Order.countDocuments(withOrgFilter(org, { status: "Approved" })),
+            ProcessSequence.countDocuments(withOrgFilter(org, { status: "In Progress" })),
+            BOM.countDocuments(withOrgFilter(org, { isActive: true })),
+            InventoryGroup.find(withOrgFilter(org)).select("groupId groupName subItems"),
+            Order.find(withOrgFilter(org))
                 .sort({ createdAt: -1 })
                 .limit(6)
                 .select("piNo partyCode name brandName city date status items createdAt"),
-            ProcessSequence.find({})
+            ProcessSequence.find(withOrgFilter(org))
                 .sort({ updatedAt: -1 })
                 .limit(5)
                 .select("orderId steps status updatedAt")

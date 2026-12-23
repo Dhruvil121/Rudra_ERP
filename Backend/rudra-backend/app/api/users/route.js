@@ -24,7 +24,9 @@ export async function GET(req) {
     }
 }
 
-// POST: Create a new manager account (super_admin only)
+const ALLOWED_MANAGED_ROLES = new Set(['admin', 'manager', 'supervisor', 'operator', 'staff']);
+
+// POST: Create a new ERP user account (super_admin only)
 export async function POST(req) {
     try {
         const auth = await requireSuperAdmin();
@@ -33,7 +35,19 @@ export async function POST(req) {
         }
 
         await dbConnect();
-        const { name, email, password, permissions } = await req.json();
+        const {
+            name,
+            email,
+            password,
+            role = 'manager',
+            department = '',
+            phone = '',
+            organizationIds = [],
+            defaultOrganizationId = '',
+            allOrganizations = false,
+            isActive = true,
+            permissions,
+        } = await req.json();
 
         // --- Validation ---
         if (!name || !email || !password) {
@@ -59,10 +73,8 @@ export async function POST(req) {
             );
         }
 
-        // Hash the password (10 salt rounds — industry standard)
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        // Ensure BOM and bom permissions are synchronized
         let userPermissions = permissions ? { ...permissions } : {};
         if (userPermissions.BOM !== undefined || userPermissions.bom !== undefined) {
             const bomPerms = Array.from(new Set([
@@ -73,24 +85,33 @@ export async function POST(req) {
             userPermissions.bom = bomPerms;
         }
 
-        // Force role to 'manager' — cannot create super_admin via API
+        const safeRole = ALLOWED_MANAGED_ROLES.has(String(role).trim().toLowerCase())
+            ? String(role).trim().toLowerCase()
+            : 'manager';
+
+        const cleanOrgIds = Array.isArray(organizationIds) ? organizationIds.filter(Boolean) : [];
         const newUser = new User({
             name: name.trim(),
             email: email.toLowerCase().trim(),
             password: hashedPassword,
-            role: 'manager',
+            role: safeRole,
+            department: String(department || '').trim(),
+            phone: String(phone || '').trim(),
+            organizationIds: cleanOrgIds,
+            defaultOrganizationId: defaultOrganizationId || cleanOrgIds[0] || undefined,
+            allOrganizations: Boolean(allOrganizations),
+            isActive: isActive !== false,
             permissions: userPermissions,
         });
 
         await newUser.save();
 
-        // Return created user without password
         const userResponse = newUser.toObject();
         delete userResponse.password;
 
         return NextResponse.json(userResponse, { status: 201 });
     } catch (error) {
         console.error("Create user error:", error);
-        return NextResponse.json({ error: "Failed to create user" }, { status: 500 });
+        return NextResponse.json({ error: error.message || "Failed to create user" }, { status: 500 });
     }
 }

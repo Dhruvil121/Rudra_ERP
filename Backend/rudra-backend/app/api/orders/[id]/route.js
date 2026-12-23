@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "../../../../lib/mongodb";
 import Order from "../../../models/Order";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
+import { resolveOrganizationContext, withOrgFilter } from "../../../../lib/orgContext";
 
 // Helper: compute order-level priority from items
 function computeOrderPriority(items) {
@@ -26,8 +27,10 @@ export async function GET(req, { params }) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
-        const order = await Order.findById(id);
+        const order = await Order.findOne(withOrgFilter(org, { _id: id }));
 
         if (!order) {
             return NextResponse.json({ error: "Order not found" }, { status: 404 });
@@ -48,6 +51,8 @@ export async function PUT(req, { params }) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
         const body = await req.json();
 
@@ -69,7 +74,11 @@ export async function PUT(req, { params }) {
             body.orderPriority = computeOrderPriority(body.items);
         }
 
-        const updatedOrder = await Order.findByIdAndUpdate(id, body, { new: true });
+        const updatedOrder = await Order.findOneAndUpdate(
+            withOrgFilter(org, { _id: id }),
+            body,
+            { new: true }
+        );
 
         if (!updatedOrder) {
             return NextResponse.json({ error: "Order not found" }, { status: 404 });
@@ -90,9 +99,11 @@ export async function DELETE(req, { params }) {
         }
 
         await dbConnect();
+        const { org, forbidden } = await resolveOrganizationContext(auth.user);
+        if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
 
-        const deletedOrder = await Order.findByIdAndDelete(id);
+        const deletedOrder = await Order.findOneAndDelete(withOrgFilter(org, { _id: id }));
 
         if (!deletedOrder) {
             return NextResponse.json({ error: "Order not found" }, { status: 404 });
