@@ -150,7 +150,17 @@ export function AppLayout() {
     const location = useLocation();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
-    const { hasPermission, user, organizations = [], activeOrg, switchOrganization, logout, refreshUser } = useAuth();
+    const {
+        hasPermission,
+        user,
+        organizations = [],
+        activeOrg,
+        isInspectingOrg,
+        enterOrgWorkspace,
+        exitToMainAdmin,
+        logout,
+        refreshUser
+    } = useAuth();
 
     // Live footer IST clock
     useEffect(() => {
@@ -217,12 +227,249 @@ export function AppLayout() {
         return () => document.removeEventListener('mousedown', handleOutside);
     }, []);
 
-    // Global Plus Keyboard Shortcuts:
-    // - F10 or Ctrl/Cmd+K -> Quick Command Search
-    // - Escape -> Close overlays/dropdowns
-    // - Enter inside <form>/ERP inputs -> Jump cleanly to next field (desktop ERP speed!)
+    useEffect(() => {
+        if (showF10Modal) {
+            const t = setTimeout(() => f10InputRef.current?.focus(), 30);
+            return () => clearTimeout(t);
+        }
+    }, [showF10Modal]);
+
+    const handleInstallClick = async () => {
+        if (installPrompt) {
+            installPrompt.prompt();
+            const { outcome } = await installPrompt.userChoice;
+            if (outcome === 'accepted') {
+                setInstallPrompt(null);
+                setIsInstalled(true);
+            }
+        } else {
+            setShowInstallGuide(true);
+        }
+    };
+
+    const handleScrollToTop = () => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const closeMobileDrawers = () => {
+        setIsMobileOpen(false);
+        setIsQuickSheetOpen(false);
+    };
+
+    const permittedModules = useMemo(() => {
+        return ERP_MODULES.filter((module) => {
+            if (module.id === 'dispatch') {
+                return (
+                    hasPermission('dispatch', ACTIONS.VIEW) ||
+                    hasPermission('assembling', ACTIONS.VIEW) ||
+                    hasPermission('order', ACTIONS.VIEW)
+                );
+            }
+            return hasPermission(module.id, ACTIONS.VIEW);
+        });
+    }, [hasPermission]);
+
+    const isMainAdmin = user?.role === 'super_admin';
+    const isMainAdminConsole = isMainAdmin && !isInspectingOrg;
+    const navItems = useMemo(
+        () => {
+            if (isMainAdminConsole) {
+                return [
+                    { id: 'dashboard', title: 'Main Admin Dashboard', description: 'Overview of all Client Organizations & Accounts', path: '/', icon: LayoutDashboard },
+                    { id: 'admin', title: 'Main Admin Panel', description: 'Create Client Orgs, ERP Users & Dynamic Controls', path: '/admin', icon: Shield },
+                ];
+            }
+            return [
+                ...(isMainAdmin
+                    ? [{ id: 'admin', title: 'Main Admin Panel', description: 'Client Organizations, Users & Dynamic Controls', path: '/admin', icon: Shield }]
+                    : []),
+                { id: 'dashboard', title: 'Dashboard', description: 'Organization Operations Center', path: '/', icon: LayoutDashboard },
+                ...permittedModules
+            ];
+        },
+        [permittedModules, isMainAdmin, isMainAdminConsole]
+    );
+
+    const navById = useMemo(() => {
+        const m = new Map();
+        navItems.forEach((it) => m.set(it.id, it));
+        return m;
+    }, [navItems]);
+
+    const navByPath = useMemo(() => {
+        const m = new Map();
+        navItems.forEach((it) => m.set(it.path, it));
+        if (m.has('/admin')) m.set('/settings', m.get('/admin'));
+        return m;
+    }, [navItems]);
+
+    const normalizedPath =
+        location.pathname === '/bom'
+            ? '/BOM'
+            : location.pathname === '/settings' || location.pathname === '/main-admin'
+            ? (location.pathname === '/main-admin' ? '/' : '/admin')
+            : location.pathname;
+    const currentItem = allTabsClosed ? null : (navByPath.get(normalizedPath) || navItems[0]);
+    const currentTitle = allTabsClosed ? 'Workspace' : (currentItem?.title || (isMainAdminConsole ? 'Main Admin' : activeOrg?.name || 'Organization'));
+
+    const leftDockTiles = useMemo(
+        () => LEFT_TILE_IDS.map((id) => navById.get(id)).filter(Boolean),
+        [navById]
+    );
+
+    // Build top dropdown menu structure dynamically filtered by user role/permissions
+    const menuGroups = useMemo(() => {
+        const groups = [];
+        if (navById.has('admin')) {
+            groups.push({
+                id: 'admin',
+                label: 'Main Admin',
+                icon: Shield,
+                entries: [navById.get('admin')]
+            });
+        }
+        if (!isMainAdminConsole) {
+            MENU_GROUPS.forEach((g) => {
+                const entries = g.items.map((id) => navById.get(id)).filter(Boolean);
+                if (entries.length > 0) groups.push({ ...g, entries });
+            });
+        }
+        return groups;
+    }, [navById, isMainAdminConsole]);
+
+    // Stable Right "Quick Access" stack
+    const rightOptionLinks = useMemo(() => {
+        const orderIds = ['admin', 'order', 'process', 'assembling', 'dispatch', 'inventory', 'customer', 'BOM', 'reports', 'leads'];
+        const ordered = orderIds.map((id) => navById.get(id)).filter(Boolean);
+        const remaining = navItems.filter((it) => it.id !== 'dashboard' && !orderIds.includes(it.id));
+        return [...ordered, ...remaining].slice(0, 12);
+    }, [navById, navItems]);
+
+    // Mobile Bottom 5-Dock items
+    const orderedDockCandidates = DOCK_PRIORITY.map((id) => navById.get(id)).filter(Boolean);
+    const primaryDockItems = orderedDockCandidates.slice(0, 4);
+    const leftMobileDock = primaryDockItems.slice(0, 2);
+    const rightMobileDock = primaryDockItems.slice(2, 4);
+
+    // Ensure tabs stay accurate even if child pages call navigate() directly (and let Dashboard close cleanly!)
+    const visibleOpenTabs = useMemo(() => {
+        if (allTabsClosed) return [];
+        const rawTabs = openTabs.includes(normalizedPath) ? openTabs : [...openTabs.slice(-8), normalizedPath];
+        return rawTabs.filter((p) => navByPath.has(p));
+    }, [allTabsClosed, openTabs, normalizedPath, navByPath]);
+
+    const isInternalTab = !allTabsClosed && normalizedPath !== '/';
+    const showLeftDock = !isInternalTab || pinPanelsInTabs;
+    const showRightDock = showRightPanel && (!isInternalTab || pinPanelsInTabs);
+
+    // F10 Quick Search results (Modules + cached Orders & Customers + Print action)
+    const f10Results = useMemo(() => {
+        const q = f10Query.trim().toLowerCase();
+        const items = navItems.map((m) => ({
+            type: 'module',
+            key: `mod-${m.path}`,
+            title: m.title,
+            subtitle: m.description || m.path,
+            badge: 'MODULE',
+            onSelect: () => goToPath(m.path)
+        }));
+
+        if (isMainAdmin) {
+            organizations.forEach((org) => {
+                items.push({
+                    type: 'org',
+                    key: `org-${org._id}`,
+                    title: `Enter Workspace: ${org.orgCode} : ${org.name}`,
+                    subtitle: `${org.city || ''} • FY ${org.financialYear || ''}`.trim(),
+                    badge: org.isActive === false ? 'SUSPENDED' : 'CLIENT ORG',
+                    onSelect: () => {
+                        enterOrgWorkspace(org);
+                        goToPath('/');
+                    }
+                });
+            });
+        }
+
+        if (!isMainAdminConsole) {
+            const cachedOrders = queryClient.getQueryData(['orders']) || [];
+            if (Array.isArray(cachedOrders) && navById.has('order')) {
+                cachedOrders.slice(0, 40).forEach((o) => {
+                    items.push({
+                        type: 'order',
+                        key: `ord-${o._id}`,
+                        title: `${o.piNo || 'Order'} — ${o.name || ''}`,
+                        subtitle: `${o.partyCode || ''} ${(o.items || []).map((i) => i.rudraCode).join(', ')}`.trim(),
+                        badge: o.status || 'ORDER',
+                        onSelect: () => goToPath('/orders')
+                    });
+                });
+            }
+
+            const cachedCustomers = queryClient.getQueryData(['customers']) || [];
+            if (Array.isArray(cachedCustomers) && navById.has('customer')) {
+                cachedCustomers.slice(0, 40).forEach((c) => {
+                    items.push({
+                        type: 'party',
+                        key: `cust-${c._id}`,
+                        title: c.firmName || c.personalName || 'Party',
+                        subtitle: `${c.partyCode || ''} ${c.city ? `• ${c.city}` : ''}`.trim(),
+                        badge: 'PARTY',
+                        onSelect: () => goToPath('/customers')
+                    });
+                });
+            }
+        }
+
+        items.push({
+            type: 'action',
+            key: 'act-print',
+            title: `Print Current Screen (${currentTitle})`,
+            subtitle: 'Ctrl+P — Open print preview for active screen',
+            badge: 'ACTION',
+            onSelect: () => window.print()
+        });
+
+        const filtered = q
+            ? items.filter(
+                  (it) =>
+                      it.title.toLowerCase().includes(q) ||
+                      it.subtitle.toLowerCase().includes(q) ||
+                      it.badge.toLowerCase().includes(q)
+              )
+            : items.slice(0, 12);
+
+        return filtered.slice(0, 12);
+    }, [f10Query, navItems, isMainAdmin, organizations, enterOrgWorkspace, isMainAdminConsole, queryClient, navById, currentTitle, goToPath]);
+
+    const handleCloseTab = useCallback((e, tabPath) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        const remaining = visibleOpenTabs.filter((t) => t !== tabPath);
+        setOpenTabs(remaining);
+        if (remaining.length === 0) {
+            setAllTabsClosed(true);
+            return;
+        }
+        if (normalizedPath === tabPath) {
+            navigate(remaining[remaining.length - 1]);
+        }
+    }, [visibleOpenTabs, normalizedPath, navigate]);
+
+    // Global Plus Keyboard Shortcuts (including Alt+W / Ctrl+W internal tab close)
     useEffect(() => {
         const handleKeyDown = (e) => {
+            if (
+                !e.shiftKey &&
+                e.key.toLowerCase() === 'w' &&
+                (e.altKey || e.ctrlKey || e.metaKey)
+            ) {
+                if (!allTabsClosed && visibleOpenTabs.length > 0) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleCloseTab(e, normalizedPath);
+                }
+                return;
+            }
+
             if (e.key === 'F10' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
                 e.preventDefault();
                 setF10Query('');
@@ -271,213 +518,23 @@ export function AppLayout() {
 
         document.addEventListener('keydown', handleKeyDown);
         return () => document.removeEventListener('keydown', handleKeyDown);
-    }, []);
-
-    useEffect(() => {
-        if (showF10Modal) {
-            const t = setTimeout(() => f10InputRef.current?.focus(), 30);
-            return () => clearTimeout(t);
-        }
-    }, [showF10Modal]);
-
-    const handleInstallClick = async () => {
-        if (installPrompt) {
-            installPrompt.prompt();
-            const { outcome } = await installPrompt.userChoice;
-            if (outcome === 'accepted') {
-                setInstallPrompt(null);
-                setIsInstalled(true);
-            }
-        } else {
-            setShowInstallGuide(true);
-        }
-    };
-
-    const handleScrollToTop = () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    };
-
-    const closeMobileDrawers = () => {
-        setIsMobileOpen(false);
-        setIsQuickSheetOpen(false);
-    };
-
-    const permittedModules = useMemo(() => {
-        return ERP_MODULES.filter((module) => {
-            if (module.id === 'dispatch') {
-                return (
-                    hasPermission('dispatch', ACTIONS.VIEW) ||
-                    hasPermission('assembling', ACTIONS.VIEW) ||
-                    hasPermission('order', ACTIONS.VIEW)
-                );
-            }
-            return hasPermission(module.id, ACTIONS.VIEW);
-        });
-    }, [hasPermission]);
-
-    const isMainAdmin = user?.role === 'super_admin';
-    const isOrgAdmin = user?.role === 'admin';
-    const navItems = useMemo(
-        () => [
-            ...(isMainAdmin
-                ? [{ id: 'admin', title: 'Main Admin Panel', description: 'Client Organizations, Users & Dynamic Controls', path: '/admin', icon: Shield }]
-                : isOrgAdmin
-                ? [{ id: 'admin', title: 'Team Access', description: 'Manage Staff Inside Your Organization', path: '/admin', icon: Shield }]
-                : []),
-            { id: 'dashboard', title: 'Dashboard', description: 'Business Command Center', path: '/', icon: LayoutDashboard },
-            ...permittedModules
-        ],
-        [permittedModules, isMainAdmin, isOrgAdmin]
-    );
-
-    const navById = useMemo(() => {
-        const m = new Map();
-        navItems.forEach((it) => m.set(it.id, it));
-        return m;
-    }, [navItems]);
-
-    const navByPath = useMemo(() => {
-        const m = new Map();
-        navItems.forEach((it) => m.set(it.path, it));
-        if (m.has('/admin')) m.set('/settings', m.get('/admin'));
-        return m;
-    }, [navItems]);
-
-    const normalizedPath =
-        location.pathname === '/bom'
-            ? '/BOM'
-            : location.pathname === '/settings'
-            ? '/admin'
-            : location.pathname;
-    const currentItem = allTabsClosed ? null : (navByPath.get(normalizedPath) || navItems[0]);
-    const currentTitle = allTabsClosed ? 'Workspace' : (currentItem?.title || 'Rudra ERP');
-
-    const leftDockTiles = useMemo(
-        () => LEFT_TILE_IDS.map((id) => navById.get(id)).filter(Boolean),
-        [navById]
-    );
-
-    // Build top dropdown menu structure dynamically filtered by user permissions (Admin Panel first for super_admin)
-    const menuGroups = useMemo(() => {
-        const groups = [];
-        if (navById.has('admin')) {
-            groups.push({
-                id: 'admin',
-                label: isMainAdmin ? 'Main Admin' : 'Team Access',
-                icon: Shield,
-                entries: [navById.get('admin')]
-            });
-        }
-        MENU_GROUPS.forEach((g) => {
-            const entries = g.items.map((id) => navById.get(id)).filter(Boolean);
-            if (entries.length > 0) groups.push({ ...g, entries });
-        });
-        return groups;
-    }, [navById, isMainAdmin]);
-
-    // Stable Right "Quick Access" stack (Core ERP modules only)
-    const rightOptionLinks = useMemo(() => {
-        const orderIds = ['admin', 'order', 'process', 'assembling', 'dispatch', 'inventory', 'customer', 'BOM', 'reports', 'leads'];
-        const ordered = orderIds.map((id) => navById.get(id)).filter(Boolean);
-        const remaining = navItems.filter((it) => it.id !== 'dashboard' && !orderIds.includes(it.id));
-        return [...ordered, ...remaining].slice(0, 12);
-    }, [navById, navItems]);
-
-    // Mobile Bottom 5-Dock items
-    const orderedDockCandidates = DOCK_PRIORITY.map((id) => navById.get(id)).filter(Boolean);
-    const primaryDockItems = orderedDockCandidates.slice(0, 4);
-    const leftMobileDock = primaryDockItems.slice(0, 2);
-    const rightMobileDock = primaryDockItems.slice(2, 4);
-
-    // Ensure tabs stay accurate even if child pages call navigate() directly (and let Dashboard close cleanly!)
-    const visibleOpenTabs = useMemo(() => {
-        if (allTabsClosed) return [];
-        return openTabs.includes(normalizedPath) ? openTabs : [...openTabs.slice(-8), normalizedPath];
-    }, [allTabsClosed, openTabs, normalizedPath]);
-
-    const isInternalTab = !allTabsClosed && normalizedPath !== '/';
-    const showLeftDock = !isInternalTab || pinPanelsInTabs;
-    const showRightDock = showRightPanel && (!isInternalTab || pinPanelsInTabs);
-
-    // F10 Quick Search results (Modules + cached Orders & Customers + Print action)
-    const f10Results = useMemo(() => {
-        const q = f10Query.trim().toLowerCase();
-        const items = navItems.map((m) => ({
-            type: 'module',
-            key: `mod-${m.path}`,
-            title: m.title,
-            subtitle: m.description || m.path,
-            badge: 'MODULE',
-            onSelect: () => goToPath(m.path)
-        }));
-
-        const cachedOrders = queryClient.getQueryData(['orders']) || [];
-        if (Array.isArray(cachedOrders) && navById.has('order')) {
-            cachedOrders.slice(0, 40).forEach((o) => {
-                items.push({
-                    type: 'order',
-                    key: `ord-${o._id}`,
-                    title: `${o.piNo || 'Order'} — ${o.name || ''}`,
-                    subtitle: `${o.partyCode || ''} ${(o.items || []).map((i) => i.rudraCode).join(', ')}`.trim(),
-                    badge: o.status || 'ORDER',
-                    onSelect: () => goToPath('/orders')
-                });
-            });
-        }
-
-        const cachedCustomers = queryClient.getQueryData(['customers']) || [];
-        if (Array.isArray(cachedCustomers) && navById.has('customer')) {
-            cachedCustomers.slice(0, 40).forEach((c) => {
-                items.push({
-                    type: 'party',
-                    key: `cust-${c._id}`,
-                    title: c.firmName || c.personalName || 'Party',
-                    subtitle: `${c.partyCode || ''} ${c.city ? `• ${c.city}` : ''}`.trim(),
-                    badge: 'PARTY',
-                    onSelect: () => goToPath('/customers')
-                });
-            });
-        }
-
-        items.push({
-            type: 'action',
-            key: 'act-print',
-            title: `Print Current Screen (${currentTitle})`,
-            subtitle: 'Ctrl+P — Open print preview for active screen',
-            badge: 'ACTION',
-            onSelect: () => window.print()
-        });
-
-        const filtered = q
-            ? items.filter(
-                  (it) =>
-                      it.title.toLowerCase().includes(q) ||
-                      it.subtitle.toLowerCase().includes(q) ||
-                      it.badge.toLowerCase().includes(q)
-              )
-            : items.slice(0, 12);
-
-        return filtered.slice(0, 12);
-    }, [f10Query, navItems, queryClient, navById, currentTitle, goToPath]);
-
-    const handleCloseTab = (e, tabPath) => {
-        e.stopPropagation();
-        const remaining = visibleOpenTabs.filter((t) => t !== tabPath);
-        setOpenTabs(remaining);
-        if (remaining.length === 0) {
-            setAllTabsClosed(true);
-            return;
-        }
-        if (normalizedPath === tabPath) {
-            navigate(remaining[remaining.length - 1]);
-        }
-    };
+    }, [allTabsClosed, visibleOpenTabs, normalizedPath, handleCloseTab]);
 
     const { dateStr, timeStr } = formatFooterClock(nowClock);
     const fyLabel = activeOrg?.financialYear || getIndianFinancialYear(nowClock);
-    const displayName = (user?.name || 'User').trim();
-    const displayRole = user?.role === 'super_admin' ? 'Super Admin' : user?.role || 'Staff';
+    const displayName = isMainAdmin ? 'Main Admin' : (user?.name || 'User').trim();
+    const displayRole = isMainAdmin ? 'Super Admin' : (user?.role || 'Staff');
     const showRoleParen = displayRole.toLowerCase() !== displayName.toLowerCase();
+
+    const brandTitle = isMainAdmin
+        ? 'Main Admin'
+        : (activeOrg?.name || activeOrg?.shortName || 'Organization ERP');
+    const brandSubtitle = isMainAdmin
+        ? (isInspectingOrg ? `Inspecting: ${activeOrg?.orgCode || ''}` : 'Super Admin Platform')
+        : 'Client Workspace';
+    const brandInitial = isMainAdmin
+        ? 'MA'
+        : ((activeOrg?.shortName || activeOrg?.name || 'O').slice(0, 2).toUpperCase());
 
     return (
         <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#e8ebee] text-[#0f172a]">
@@ -498,70 +555,106 @@ export function AppLayout() {
                             type="button"
                             onClick={() => goToPath('/')}
                             className="flex items-center gap-2 shrink-0 cursor-pointer"
-                            title={isMainAdmin ? 'ERP Platform — Main Admin' : (activeOrg?.name || 'Organization ERP')}
+                            title={isMainAdmin ? 'Main Admin (Super Admin)' : (activeOrg?.name || 'Organization ERP')}
                         >
                             <div className="w-7 h-7 rounded bg-[#0f2942] border border-[#0d9488] text-white font-black text-xs flex items-center justify-center shadow-xs">
-                                {isMainAdmin ? 'M' : (activeOrg?.shortName?.[0] || 'R')}
+                                {brandInitial}
                             </div>
                             <div className="leading-none text-left">
-                                <span className="font-black text-xs sm:text-sm text-[#0f2942] block tracking-tight">
-                                    {isMainAdmin ? 'ERP Control' : (activeOrg?.shortName || 'Rudra')}
+                                <span className="font-black text-xs sm:text-sm text-[#0f2942] block tracking-tight max-w-[170px] truncate">
+                                    {brandTitle}
                                 </span>
                                 <span className="text-[9px] font-extrabold text-[#0f766e] uppercase tracking-wider">
-                                    {isMainAdmin ? 'Main Admin' : 'Client Org'}
+                                    {brandSubtitle}
                                 </span>
                             </div>
                         </button>
 
-                        {/* Dynamic Organization Switcher (Interactive for Main Admin / multi-org users; locked single-org badge for single-org clients) */}
-                        <div ref={orgMenuRef} className="relative hidden md:block pl-2 border-l border-slate-400/70">
-                            {isMainAdmin || organizations.length > 1 ? (
-                                <button
-                                    type="button"
-                                    onClick={() => setShowOrgSwitcher((v) => !v)}
-                                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-white/60 text-xs font-bold text-[#0f2942] transition-colors cursor-pointer"
-                                    title="Switch Client Organization Workspace"
-                                >
-                                    <Building2 className="w-3.5 h-3.5 text-[#0d9488]" />
-                                    <span>{activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name}` : '1 : Rudra Hardware Enterprise'}</span>
-                                    <span className="text-slate-400">|</span>
-                                    <span className="text-[#0f766e]">FY {fyLabel}</span>
-                                    <ChevronDown className="w-3 h-3 opacity-70" />
-                                </button>
+                        {/* Client Organization Badge / Switcher (Main Admin picks which client org to enter; Clients stay locked in their single org) */}
+                        <div ref={orgMenuRef} className="relative hidden md:flex items-center gap-1.5 pl-2 border-l border-slate-400/70">
+                            {isMainAdmin ? (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowOrgSwitcher((v) => !v)}
+                                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-white/60 text-xs font-bold text-[#0f2942] transition-colors cursor-pointer"
+                                        title="Choose which Client Organization to open or view"
+                                    >
+                                        <Building2 className="w-3.5 h-3.5 text-[#0d9488]" />
+                                        <span>
+                                            {isInspectingOrg && activeOrg
+                                                ? `${activeOrg.orgCode} : ${activeOrg.name}`
+                                                : `Select Client Org (${organizations.length})`}
+                                        </span>
+                                        <ChevronDown className="w-3 h-3 opacity-70" />
+                                    </button>
+                                    {isInspectingOrg && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                exitToMainAdmin();
+                                                goToPath('/');
+                                            }}
+                                            className="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[10px] font-extrabold cursor-pointer"
+                                            title="Leave Client Org view and return to Main Admin Dashboard"
+                                        >
+                                            Exit Org
+                                        </button>
+                                    )}
+                                </>
                             ) : (
                                 <div
                                     className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-bold text-[#0f2942]"
-                                    title="Assigned Organization Workspace"
+                                    title="Your Organization"
                                 >
                                     <Building2 className="w-3.5 h-3.5 text-[#0d9488]" />
-                                    <span>{activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name}` : '1 : Rudra Hardware Enterprise'}</span>
+                                    <span>{activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name}` : 'Organization'}</span>
                                     <span className="text-slate-400">|</span>
                                     <span className="text-[#0f766e]">FY {fyLabel}</span>
                                 </div>
                             )}
 
-                            {showOrgSwitcher && (isMainAdmin || organizations.length > 1) && (
+                            {showOrgSwitcher && isMainAdmin && (
                                 <div className="absolute left-2 top-full mt-1 w-72 bg-white border border-slate-300 rounded-md shadow-xl py-1 z-50">
                                     <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-black uppercase tracking-wider text-slate-400">
                                         Client Organizations ({organizations.length})
                                     </div>
                                     <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
-                                        {(organizations.length > 0 ? organizations : (activeOrg ? [activeOrg] : [])).map((org) => {
-                                            const isCurrent = String(org._id) === String(activeOrg?._id);
+                                        {isInspectingOrg && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setShowOrgSwitcher(false);
+                                                    exitToMainAdmin();
+                                                    goToPath('/');
+                                                }}
+                                                className="w-full px-3 py-2 flex items-center justify-between text-left text-xs bg-purple-50 text-purple-900 font-bold hover:bg-purple-100 cursor-pointer"
+                                            >
+                                                <span>← Return to Main Admin Dashboard</span>
+                                            </button>
+                                        )}
+                                        {organizations.map((org) => {
+                                            const isCurrent = isInspectingOrg && String(org._id) === String(activeOrg?._id);
                                             return (
                                                 <button
                                                     key={org._id}
                                                     type="button"
                                                     onClick={() => {
-                                                        switchOrganization(org);
+                                                        enterOrgWorkspace(org);
                                                         setShowOrgSwitcher(false);
+                                                        goToPath('/');
                                                     }}
                                                     className={`w-full px-3 py-2 flex items-center justify-between text-left text-xs transition-colors cursor-pointer ${
                                                         isCurrent ? 'bg-teal-50 text-[#0f2942] font-bold' : 'hover:bg-slate-50 text-slate-700 font-semibold'
                                                     }`}
                                                 >
                                                     <div className="min-w-0 pr-2">
-                                                        <div className="truncate">{org.orgCode} : {org.name}</div>
+                                                        <div className="truncate flex items-center gap-1.5">
+                                                            <span>{org.orgCode} : {org.name}</span>
+                                                            {org.isActive === false && (
+                                                                <span className="text-[9px] px-1 rounded bg-rose-100 text-rose-700">OFF</span>
+                                                            )}
+                                                        </div>
                                                         <div className="text-[10px] text-slate-400">
                                                             FY {org.financialYear || fyLabel}{org.city ? ` • ${org.city}` : ''}
                                                         </div>
@@ -571,26 +664,24 @@ export function AppLayout() {
                                             );
                                         })}
                                     </div>
-                                    {isMainAdmin && (
-                                        <div className="p-1.5 border-t border-slate-100 bg-slate-50">
-                                            <button
-                                                type="button"
-                                                onClick={() => goToPath('/admin')}
-                                                className="w-full px-2.5 py-1.5 rounded bg-[#0f2942] hover:bg-[#173a5c] text-white text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                                            >
-                                                <Shield className="w-3 h-3 text-teal-300" />
-                                                Create / Manage Organizations
-                                            </button>
-                                        </div>
-                                    )}
+                                    <div className="p-1.5 border-t border-slate-100 bg-slate-50">
+                                        <button
+                                            type="button"
+                                            onClick={() => goToPath('/admin?tab=organizations')}
+                                            className="w-full px-2.5 py-1.5 rounded bg-[#0f2942] hover:bg-[#173a5c] text-white text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                                        >
+                                            <Shield className="w-3 h-3 text-teal-300" />
+                                            Create / Manage Organizations
+                                        </button>
+                                    </div>
                                 </div>
                             )}
                         </div>
                     </div>
 
-                    {/* Right Industrial Toolbar: Main Admin / Team Access + Command Search (F10) + Shortcuts + User */}
+                    {/* Right Industrial Toolbar: Main Admin ONLY + Command Search (F10) + Shortcuts + User */}
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        {(isMainAdmin || isOrgAdmin) && (
+                        {isMainAdmin && (
                             <button
                                 type="button"
                                 onClick={() => goToPath('/admin')}
@@ -599,10 +690,10 @@ export function AppLayout() {
                                         ? 'bg-[#0f2942] text-white border-[#0f2942]'
                                         : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border-indigo-300'
                                 }`}
-                                title={isMainAdmin ? 'Open Main Admin Panel (All Client Organizations & Users)' : 'Manage Staff Inside Your Organization'}
+                                title="Main Admin Control Panel (Organizations & Users)"
                             >
                                 <Shield className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">{isMainAdmin ? 'Main Admin Panel' : 'Team Access'}</span>
+                                <span className="hidden sm:inline">Main Admin Panel</span>
                             </button>
                         )}
 
@@ -643,16 +734,18 @@ export function AppLayout() {
                         )}
 
                         <div className="flex items-center gap-1.5 bg-white/95 border border-slate-400 rounded px-2 py-1">
-                            <div className="w-5 h-5 rounded bg-[#0f2942] text-white flex items-center justify-center font-bold text-[10px] shrink-0">
-                                {user?.name
-                                    ?.split(' ')
-                                    .map((n) => n[0])
-                                    .join('')
-                                    .toUpperCase()
-                                    .slice(0, 2) || 'U'}
+                            <div className={`w-5 h-5 rounded ${isMainAdmin ? 'bg-purple-700' : 'bg-[#0f2942]'} text-white flex items-center justify-center font-bold text-[10px] shrink-0`}>
+                                {isMainAdmin
+                                    ? 'MA'
+                                    : user?.name
+                                        ?.split(' ')
+                                        .map((n) => n[0])
+                                        .join('')
+                                        .toUpperCase()
+                                        .slice(0, 2) || 'U'}
                             </div>
-                            <span className="text-[11px] font-bold text-slate-900 hidden sm:inline max-w-[110px] truncate">
-                                {user?.name || 'User'}
+                            <span className="text-[11px] font-bold text-slate-900 hidden sm:inline max-w-[160px] truncate">
+                                {isMainAdmin ? 'Main Admin (Super Admin)' : (user?.name || 'User')}
                             </span>
                         </div>
 
@@ -887,10 +980,12 @@ export function AppLayout() {
             >
                 <div className="h-12 flex items-center justify-between px-4 border-b border-slate-200 bg-slate-50">
                     <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-md bg-blue-600 text-white font-black text-xs flex items-center justify-center">
-                            R
+                        <div className="w-7 h-7 rounded-md bg-[#0f2942] text-white font-black text-xs flex items-center justify-center">
+                            {brandInitial}
                         </div>
-                        <span className="font-bold text-sm text-slate-900">Rudra ERP Plus</span>
+                        <span className="font-bold text-sm text-slate-900 truncate max-w-[160px]">
+                            {brandTitle}
+                        </span>
                     </div>
                     <button
                         type="button"
@@ -1093,7 +1188,7 @@ export function AppLayout() {
                     </span>
                     <span className="text-slate-300">|</span>
                     <span className="text-slate-500 font-medium">
-                        <strong>F10</strong> Quick Jump • <strong>Enter</strong> Next Field • <strong>Ctrl+P</strong> Print
+                        <strong>F10</strong> Search • <strong>Alt+W / Ctrl+W</strong> Close Tab • <strong>Enter</strong> Next Field • <strong>Ctrl+P</strong> Print
                     </span>
                 </div>
 
@@ -1394,6 +1489,7 @@ export function AppLayout() {
                         <div className="space-y-2 text-xs">
                             {[
                                 ['F10 / Ctrl+K', 'Open Quick Search & Module Launcher'],
+                                ['Alt + W / Ctrl + W', 'Close active internal ERP tab (Ctrl+W in App mode)'],
                                 ['Enter (in Forms)', 'Move cursor to next input field'],
                                 ['Shift + Enter', 'Move cursor to previous field'],
                                 ['Arrow Up / Down', 'Navigate Route Card rows & F10 menu'],
@@ -1418,7 +1514,7 @@ export function AppLayout() {
                     <div className="bg-white rounded-lg max-w-md w-full p-5 shadow-2xl border border-slate-300">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                             <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                                <Download className="w-4 h-4 text-blue-600" /> Install Rudra ERP App
+                                <Download className="w-4 h-4 text-blue-600" /> Install {brandTitle} App
                             </h3>
                             <button
                                 type="button"

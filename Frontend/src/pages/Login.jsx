@@ -4,8 +4,8 @@ import { useAuth } from '../context/authStore';
 import { Lock, Mail, Loader2, Download, Eye, EyeOff, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export default function Login() {
-    const [email, setEmail] = useState('superadmin@rudra.com');
-    const [password, setPassword] = useState('password123');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -71,10 +71,10 @@ export default function Login() {
                     </div>
                     <div>
                         <span className="font-extrabold text-sm sm:text-base text-slate-900 tracking-tight block leading-none">
-                            Industrial ERP Platform
+                            Enterprise ERP Platform
                         </span>
                         <span className="text-[10px] font-extrabold text-[#0f766e] uppercase tracking-wider">
-                            Multi-Org Manufacturing Suite
+                            Client &amp; Factory Operations
                         </span>
                     </div>
                 </div>

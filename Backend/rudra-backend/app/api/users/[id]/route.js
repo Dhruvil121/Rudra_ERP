@@ -2,35 +2,14 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcrypt";
 import dbConnect from "../../../../lib/mongodb";
 import User from "../../../models/User";
-import { requireAdminOrSuperAdmin } from "../../../../lib/auth";
-import { resolveOrganizationContext, userCanAccessOrg } from "../../../../lib/orgContext";
+import { requireSuperAdmin } from "../../../../lib/auth";
 
-const ALL_MANAGED_ROLES = new Set(['admin', 'manager', 'supervisor', 'operator', 'staff']);
-const ORG_STAFF_ROLES = new Set(['manager', 'supervisor', 'operator', 'staff']);
+const ALLOWED_MANAGED_ROLES = new Set(['manager', 'supervisor', 'operator', 'staff']);
 
-function filterPermsToOrgModules(rawPerms, org) {
-    if (!rawPerms || typeof rawPerms !== 'object') return {};
-    const enabled = Array.isArray(org?.enabledModules) && org.enabledModules.length > 0
-        ? new Set(org.enabledModules.map((m) => String(m).trim().toLowerCase()))
-        : null;
-
-    const out = {};
-    Object.keys(rawPerms).forEach((k) => {
-        if (enabled && !enabled.has(String(k).trim().toLowerCase())) return;
-        out[k] = Array.isArray(rawPerms[k]) ? [...rawPerms[k]] : [];
-    });
-    if (out.BOM !== undefined || out.bom !== undefined) {
-        const bomPerms = Array.from(new Set([...(out.BOM || []), ...(out.bom || [])]));
-        out.BOM = bomPerms;
-        out.bom = bomPerms;
-    }
-    return out;
-}
-
-// PUT: Dynamically update ERP user (Main Admin = global; Client Org Admin = strictly own org users)
+// PUT: Update ERP user account or Main Admin profile (Main Admin / super_admin ONLY)
 export async function PUT(req, { params }) {
     try {
-        const auth = await requireAdminOrSuperAdmin();
+        const auth = await requireSuperAdmin();
         if (!auth.authorized) {
             return NextResponse.json({ error: auth.error }, { status: auth.status });
         }
@@ -44,37 +23,11 @@ export async function PUT(req, { params }) {
             return NextResponse.json({ error: "User not found" }, { status: 404 });
         }
 
-        const isMainAdmin = auth.user.role === 'super_admin';
-        let callerOrg = null;
-        if (!isMainAdmin) {
-            const ctx = await resolveOrganizationContext(auth.user);
-            if (ctx.forbidden || !ctx.org) {
-                return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
-            }
-            callerOrg = ctx.org;
-
-            const plainTarget = {
-                ...targetUser.toObject(),
-                organizationIds: (targetUser.organizationIds || []).map(String),
-                allOrganizations: Boolean(targetUser.allOrganizations),
-            };
-            if (
-                targetUser.role === 'super_admin' ||
-                targetUser.allOrganizations ||
-                !userCanAccessOrg(plainTarget, callerOrg)
-            ) {
-                return NextResponse.json(
-                    { error: "Forbidden: Cannot modify users outside your organization" },
-                    { status: 403 }
-                );
-            }
-        }
-
         const updateData = {};
         const unsetData = {};
 
-        if (body.permissions !== undefined) {
-            let perms = { ...body.permissions };
+        if (body.permissions !== undefined && targetUser.role !== 'super_admin') {
+            const perms = { ...body.permissions };
             if (perms.BOM !== undefined || perms.bom !== undefined) {
                 const bomPerms = Array.from(new Set([
                     ...(Array.isArray(perms.BOM) ? perms.BOM : []),
@@ -82,9 +35,6 @@ export async function PUT(req, { params }) {
                 ]));
                 perms.BOM = bomPerms;
                 perms.bom = bomPerms;
-            }
-            if (!isMainAdmin) {
-                perms = filterPermsToOrgModules(perms, callerOrg);
             }
             updateData.permissions = perms;
         }
@@ -110,13 +60,11 @@ export async function PUT(req, { params }) {
         }
         if (body.role !== undefined && targetUser.role !== 'super_admin') {
             const nextRole = String(body.role || '').trim().toLowerCase();
-            if (isMainAdmin && ALL_MANAGED_ROLES.has(nextRole)) {
-                updateData.role = nextRole;
-            } else if (!isMainAdmin && targetUser.role !== 'admin' && ORG_STAFF_ROLES.has(nextRole)) {
+            if (ALLOWED_MANAGED_ROLES.has(nextRole)) {
                 updateData.role = nextRole;
             }
         }
-        if (isMainAdmin) {
+        if (targetUser.role !== 'super_admin') {
             if (body.organizationIds !== undefined) {
                 updateData.organizationIds = Array.isArray(body.organizationIds)
                     ? body.organizationIds.filter(Boolean)
@@ -135,10 +83,7 @@ export async function PUT(req, { params }) {
         }
         if (body.isActive !== undefined) {
             if (targetUser.role === 'super_admin' && body.isActive === false) {
-                return NextResponse.json({ error: "Cannot deactivate a Main Admin account" }, { status: 400 });
-            }
-            if (!isMainAdmin && String(targetUser._id) === auth.user.id && body.isActive === false) {
-                return NextResponse.json({ error: "Cannot suspend your own account" }, { status: 400 });
+                return NextResponse.json({ error: "Cannot deactivate Main Admin account" }, { status: 400 });
             }
             updateData.isActive = Boolean(body.isActive);
         }
@@ -169,10 +114,10 @@ export async function PUT(req, { params }) {
     }
 }
 
-// DELETE: Deactivate or permanently delete a user (Main Admin = any non-super; Client Org Admin = strictly own org staff)
+// DELETE: Deactivate or permanently delete a non-super_admin account (Main Admin / super_admin ONLY)
 export async function DELETE(req, { params }) {
     try {
-        const auth = await requireAdminOrSuperAdmin();
+        const auth = await requireSuperAdmin();
         if (!auth.authorized) {
             return NextResponse.json({ error: auth.error }, { status: auth.status });
         }
@@ -196,31 +141,9 @@ export async function DELETE(req, { params }) {
 
         if (targetUser.role === 'super_admin') {
             return NextResponse.json(
-                { error: "Cannot delete a Main Admin account" },
+                { error: "Cannot delete Main Admin account" },
                 { status: 403 }
             );
-        }
-
-        if (auth.user.role !== 'super_admin') {
-            const ctx = await resolveOrganizationContext(auth.user);
-            if (ctx.forbidden || !ctx.org) {
-                return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
-            }
-            const plainTarget = {
-                ...targetUser.toObject(),
-                organizationIds: (targetUser.organizationIds || []).map(String),
-                allOrganizations: Boolean(targetUser.allOrganizations),
-            };
-            if (
-                targetUser.role === 'admin' ||
-                targetUser.allOrganizations ||
-                !userCanAccessOrg(plainTarget, ctx.org)
-            ) {
-                return NextResponse.json(
-                    { error: "Forbidden: Cannot remove users outside your organization scope" },
-                    { status: 403 }
-                );
-            }
         }
 
         if (permanent) {

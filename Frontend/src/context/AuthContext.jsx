@@ -11,15 +11,18 @@ export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [organizations, setOrganizations] = useState([]);
     const [activeOrg, setActiveOrg] = useState(null);
+    const [inspectedOrgId, setInspectedOrgId] = useState(() => localStorage.getItem('rudra_inspected_org_id') || '');
     const [loading, setLoading] = useState(true);
 
     const logout = useCallback(() => {
         localStorage.removeItem('rudra_token');
         localStorage.removeItem('rudra_user');
         localStorage.removeItem('rudra_active_org_id');
+        localStorage.removeItem('rudra_inspected_org_id');
         setUser(null);
         setOrganizations([]);
         setActiveOrg(null);
+        setInspectedOrgId('');
     }, []);
 
     const refreshOrganizations = useCallback(async () => {
@@ -51,6 +54,23 @@ export function AuthProvider({ children }) {
         if (found) setActiveOrg(found);
         queryClient.invalidateQueries();
     }, [organizations, queryClient]);
+
+    const enterOrgWorkspace = useCallback((orgOrId) => {
+        const targetId = typeof orgOrId === 'string' ? orgOrId : orgOrId?._id;
+        if (!targetId) return;
+        const found = organizations.find((o) => String(o._id) === String(targetId)) || (typeof orgOrId === 'object' ? orgOrId : null);
+        localStorage.setItem('rudra_inspected_org_id', String(targetId));
+        localStorage.setItem('rudra_active_org_id', String(targetId));
+        setInspectedOrgId(String(targetId));
+        if (found) setActiveOrg(found);
+        queryClient.invalidateQueries();
+    }, [organizations, queryClient]);
+
+    const exitToMainAdmin = useCallback(() => {
+        localStorage.removeItem('rudra_inspected_org_id');
+        setInspectedOrgId('');
+        queryClient.invalidateQueries();
+    }, [queryClient]);
 
     const refreshUser = useCallback(async () => {
         try {
@@ -119,6 +139,8 @@ export function AuthProvider({ children }) {
 
         localStorage.setItem('rudra_token', data.token);
         localStorage.setItem('rudra_user', JSON.stringify(data.user));
+        localStorage.removeItem('rudra_inspected_org_id');
+        setInspectedOrgId('');
         if (data.user?.defaultOrganizationId) {
             localStorage.setItem('rudra_active_org_id', String(data.user.defaultOrganizationId));
         } else {
@@ -216,6 +238,10 @@ export function AuthProvider({ children }) {
     };
 
     const isAdmin = user?.role === 'super_admin';
+    const inspectedOrg = isAdmin && inspectedOrgId
+        ? (organizations.find((o) => String(o._id) === String(inspectedOrgId)) || activeOrg)
+        : null;
+    const isInspectingOrg = Boolean(isAdmin && inspectedOrgId);
 
     return (
         <AuthContext.Provider
@@ -223,7 +249,11 @@ export function AuthProvider({ children }) {
                 user,
                 organizations,
                 activeOrg,
+                inspectedOrg,
+                isInspectingOrg,
                 switchOrganization,
+                enterOrgWorkspace,
+                exitToMainAdmin,
                 refreshOrganizations,
                 login,
                 logout,

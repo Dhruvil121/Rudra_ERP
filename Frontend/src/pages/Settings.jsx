@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/authStore';
 import {
     useUsers, useUpdateUser, useUpdatePermissions, useCreateUser,
@@ -18,16 +19,19 @@ import UserControlModal from '../components/settings/UserControlModal';
 import { ROLE_BADGE_MAP, normalizeUserPerms } from '../components/settings/adminPresets';
 
 export default function SettingsModule() {
-    const { user, activeOrg } = useAuth();
+    const { user } = useAuth();
+    const [searchParams] = useSearchParams();
     const isMainAdmin = user?.role === 'super_admin';
-    const isOrgAdmin = user?.role === 'admin';
-    const [activeTab, setActiveTab] = useState('users'); // 'users' | 'organizations' | 'modules' | 'process'
+    const initialTab = searchParams.get('tab') || 'users';
+    const initialCreateOrg = searchParams.get('create') === '1';
+
+    const [activeTab, setActiveTab] = useState(['users', 'organizations', 'modules', 'process'].includes(initialTab) ? initialTab : 'users');
     const [searchTerm, setSearchTerm] = useState('');
     const [orgFilter, setOrgFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState('all');
     const [showCreateUser, setShowCreateUser] = useState(false);
     const [editingUser, setEditingUser] = useState(null);
-    const [triggerCreateOrg, setTriggerCreateOrg] = useState(false);
+    const [triggerCreateOrg, setTriggerCreateOrg] = useState(initialCreateOrg);
 
     const { data: usersFromDb = [] } = useUsers();
     const { data: orgData } = useOrganizations();
@@ -35,13 +39,13 @@ export default function SettingsModule() {
     const createUserMutation = useCreateUser();
     const updateUserMutation = useUpdateUser();
 
-    if (!isMainAdmin && !isOrgAdmin) {
+    if (!isMainAdmin) {
         return (
             <div className="w-full">
                 <div className="flex flex-col items-center justify-center p-24 text-red-500 max-w-7xl mx-auto">
                     <AlertCircle className="w-16 h-16 mb-4" />
                     <h2 className="text-2xl font-bold">Access Denied</h2>
-                    <p>Only Main Admin or your Organization Admin can manage team access.</p>
+                    <p>Only Main Admin (Super Admin) can access this control panel.</p>
                 </div>
             </div>
         );
@@ -53,15 +57,13 @@ export default function SettingsModule() {
     const disabledUsers = totalUsers - activeUsers;
 
     const tabs = [
-        { id: 'users', label: isMainAdmin ? 'ERP Users Control' : 'Team Users', icon: UsersIcon },
-        ...(isMainAdmin
-            ? [{ id: 'organizations', label: `Client Organizations (${organizations.length})`, icon: Building2 }]
-            : []),
+        { id: 'users', label: 'ERP Users Control', icon: UsersIcon },
+        { id: 'organizations', label: `Client Organizations (${organizations.length})`, icon: Building2 },
         { id: 'modules', label: 'Module Matrix', icon: Shield },
         { id: 'process', label: 'Process Access', icon: SettingsIcon },
     ];
 
-    const effectiveTab = !isMainAdmin && activeTab === 'organizations' ? 'users' : activeTab;
+    const effectiveTab = activeTab;
 
     return (
         <div className="w-full max-w-full min-w-0">
@@ -74,47 +76,39 @@ export default function SettingsModule() {
                         </div>
                         <div>
                             <h1 className="text-lg sm:text-xl font-black text-slate-900">
-                                {isMainAdmin
-                                    ? 'Main Admin Control Panel'
-                                    : `Organization Team Control — ${activeOrg?.name || 'Workspace'}`}
+                                Main Admin (Super Admin) Control Panel
                             </h1>
                             <p className="text-xs sm:text-sm text-slate-500">
-                                {isMainAdmin
-                                    ? 'Platform Master: manage all client organizations, module visibility, user accounts & roles'
-                                    : `Scoped strictly inside ${activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name}` : 'your organization'} — manage staff users & permissions`}
+                                Exclusive platform owner panel: create &amp; control Client Organizations, ERP Users, roles, passwords &amp; modules
                             </p>
                         </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                        {isMainAdmin && (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setActiveTab('organizations');
-                                    setTriggerCreateOrg(true);
-                                }}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:border-[#0d9488] text-slate-800 text-xs sm:text-sm font-bold rounded-md cursor-pointer"
-                            >
-                                <Building2 className="w-4 h-4 text-[#0d9488]" /> + New Organization
-                            </button>
-                        )}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setActiveTab('organizations');
+                                setTriggerCreateOrg(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:border-[#0d9488] text-slate-800 text-xs sm:text-sm font-bold rounded-md cursor-pointer"
+                        >
+                            <Building2 className="w-4 h-4 text-[#0d9488]" /> + New Organization
+                        </button>
                         <button
                             type="button"
                             onClick={() => setShowCreateUser(true)}
                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#0f2942] hover:bg-[#173a5c] text-white text-xs sm:text-sm font-bold rounded-md shadow-2xs cursor-pointer"
                         >
-                            <Plus className="w-4 h-4 text-teal-300" /> {isMainAdmin ? 'Create ERP User' : 'Add Team User'}
+                            <Plus className="w-4 h-4 text-teal-300" /> Create ERP User
                         </button>
                     </div>
                 </div>
 
                 {/* Live Summary Strip */}
-                <div className={`grid grid-cols-2 ${isMainAdmin ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-2.5`}>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                     <div className="bg-white rounded-md border border-slate-300 px-3.5 py-2.5">
-                        <div className="text-[10px] font-extrabold text-slate-500 uppercase">
-                            {isMainAdmin ? 'Total ERP Users' : 'Organization Users'}
-                        </div>
+                        <div className="text-[10px] font-extrabold text-slate-500 uppercase">Total ERP Users</div>
                         <div className="text-xl font-black text-slate-900 tabular-nums">{totalUsers}</div>
                     </div>
                     <div className="bg-white rounded-md border border-slate-300 px-3.5 py-2.5">
@@ -125,12 +119,10 @@ export default function SettingsModule() {
                         <div className="text-[10px] font-extrabold text-rose-700 uppercase">Suspended / Off</div>
                         <div className="text-xl font-black text-rose-700 tabular-nums">{disabledUsers}</div>
                     </div>
-                    {isMainAdmin && (
-                        <div className="bg-white rounded-md border border-slate-300 px-3.5 py-2.5">
-                            <div className="text-[10px] font-extrabold text-[#0f766e] uppercase">Client Organizations</div>
-                            <div className="text-xl font-black text-[#0f2942] tabular-nums">{organizations.length}</div>
-                        </div>
-                    )}
+                    <div className="bg-white rounded-md border border-slate-300 px-3.5 py-2.5">
+                        <div className="text-[10px] font-extrabold text-[#0f766e] uppercase">Client Organizations</div>
+                        <div className="text-xl font-black text-[#0f2942] tabular-nums">{organizations.length}</div>
+                    </div>
                 </div>
 
                 {/* Search, Filter & Tabs Bar */}
@@ -214,7 +206,7 @@ export default function SettingsModule() {
                         onClearCreateTrigger={() => setTriggerCreateOrg(false)}
                     />
                 )}
-                {effectiveTab === 'modules' && <ModuleAccessTab searchTerm={searchTerm} isMainAdmin={isMainAdmin} activeOrg={activeOrg} />}
+                {effectiveTab === 'modules' && <ModuleAccessTab searchTerm={searchTerm} isMainAdmin={isMainAdmin} activeOrg={null} />}
                 {effectiveTab === 'process' && <ProcessAccessTab searchTerm={searchTerm} isMainAdmin={isMainAdmin} />}
             </div>
 

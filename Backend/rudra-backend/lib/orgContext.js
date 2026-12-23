@@ -126,7 +126,12 @@ export async function resolveOrganizationContext(authUser) {
             if (firstPermitted) {
                 return { org: firstPermitted, forbidden: false };
             }
+            return { org: null, forbidden: true };
         }
+    }
+
+    if (authUser && authUser.role !== "super_admin" && !userCanAccessOrg(authUser, defaultOrg)) {
+        return { org: null, forbidden: true };
     }
 
     return { org: defaultOrg, forbidden: false };

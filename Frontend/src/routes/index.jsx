@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate } from "react-router-dom";
-import Dashboard from "../pages/Dashboard";
+import MainAdminDashboard from "../pages/MainAdminDashboard";
 import Products from "../pages/Products";
 import Orders from "../pages/Orders";
 import Customers from "../pages/Customers";
@@ -12,6 +12,7 @@ import ReportsModule from "../pages/Reports";
 import SettingsModule from "../pages/Settings";
 import MarketplaceLeads from "../pages/MarketplaceLeads";
 import { ProtectedRoute } from "../components/auth/ProtectedRoute";
+import { HomeEntry } from "../components/auth/HomeEntry";
 import Login from "../pages/Login";
 import BOM from "../pages/BOM";
 import { RouteErrorBoundary } from "../components/common/RouteErrorBoundary";
@@ -29,7 +30,12 @@ const router = createBrowserRouter([
                 children: [
                     {
                         index: true,
-                        element: <Dashboard />
+                        element: <HomeEntry />
+                    },
+                    {
+                        path: "/main-admin",
+                        element: <ProtectedRoute requireMainAdmin />,
+                        children: [{ index: true, element: <MainAdminDashboard /> }]
                     },
                     {
                         path: "/orders",
@@ -78,12 +84,12 @@ const router = createBrowserRouter([
                     },
                     {
                         path: "/admin",
-                        element: <ProtectedRoute />,
+                        element: <ProtectedRoute requireMainAdmin />,
                         children: [{ index: true, element: <SettingsModule /> }]
                     },
                     {
                         path: "/settings",
-                        element: <ProtectedRoute />,
+                        element: <ProtectedRoute requireMainAdmin />,
                         children: [{ index: true, element: <SettingsModule /> }]
                     },
                     {
