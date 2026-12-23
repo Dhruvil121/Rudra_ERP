@@ -156,7 +156,22 @@ export async function requireSuperAdmin() {
         return {
             authorized: false,
             status: 403,
-            error: "Forbidden: Super Admin access required",
+            error: "Forbidden: Main Admin access required",
+        };
+    }
+
+    return auth;
+}
+
+export async function requireAdminOrSuperAdmin() {
+    const auth = await requireAuth();
+    if (!auth.authorized) return auth;
+
+    if (!["super_admin", "admin"].includes(auth.user.role)) {
+        return {
+            authorized: false,
+            status: 403,
+            error: "Forbidden: Organization Admin or Main Admin access required",
         };
     }
 

@@ -35,7 +35,7 @@ export default function Login() {
             const { outcome } = await installPrompt.userChoice;
             if (outcome === 'accepted') setIsInstalled(true);
         } else {
-            alert('To install Rudra ERP on your device:\n\n• Mobile: Tap browser menu (⋮) -> "Add to Home screen" or "Install"\n• iPhone: Tap Share (⎋) -> "Add to Home Screen"\n• Desktop: Click install icon (⊕) in browser address bar');
+            alert('To install the Industrial ERP App on your device:\n\n• Mobile: Tap browser menu (⋮) -> "Add to Home screen" or "Install"\n• iPhone: Tap Share (⎋) -> "Add to Home Screen"\n• Desktop: Click install icon (⊕) in browser address bar');
         }
     };
 
@@ -71,10 +71,10 @@ export default function Login() {
                     </div>
                     <div>
                         <span className="font-extrabold text-sm sm:text-base text-slate-900 tracking-tight block leading-none">
-                            Rudra ERP
+                            Industrial ERP Platform
                         </span>
                         <span className="text-[10px] font-extrabold text-[#0f766e] uppercase tracking-wider">
-                            Industrial Suite
+                            Multi-Org Manufacturing Suite
                         </span>
                     </div>
                 </div>
@@ -99,7 +99,7 @@ export default function Login() {
                         <div className="relative z-10 space-y-4">
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-blue-600/25 border border-blue-400/30 text-blue-200 text-[11px] font-bold">
                                 <ShieldCheck className="w-3.5 h-3.5" />
-                                0001-HO • Rudra Hardware
+                                Client Organizations &amp; Main Admin Portal
                             </span>
                             <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-snug">
                                 Your factory floor, in balance.
@@ -126,7 +126,7 @@ export default function Login() {
                         <div className="mb-5">
                             <h2 className="text-xl font-extrabold text-slate-900">Sign in</h2>
                             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                                Use your organization credentials to open Rudra ERP
+                                Sign in with your Main Admin or Client Organization account
                             </p>
                         </div>
 

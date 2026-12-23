@@ -1,15 +1,17 @@
 import { ERP_MODULES } from '../../config/modules';
 
 export const USER_ROLE_OPTIONS = [
-    { value: 'admin', label: 'Org Admin', badgeClass: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
+    { value: 'admin', label: 'Org Admin (Client)', badgeClass: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
     { value: 'manager', label: 'Manager', badgeClass: 'bg-blue-100 text-blue-800 border-blue-200' },
     { value: 'supervisor', label: 'Supervisor', badgeClass: 'bg-teal-100 text-teal-800 border-teal-200' },
     { value: 'operator', label: 'Floor Operator', badgeClass: 'bg-amber-100 text-amber-800 border-amber-200' },
     { value: 'staff', label: 'Staff', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' },
 ];
 
+export const ORG_STAFF_ROLE_OPTIONS = USER_ROLE_OPTIONS.filter((r) => r.value !== 'admin');
+
 export const ROLE_BADGE_MAP = {
-    super_admin: { label: 'Super Admin', badgeClass: 'bg-purple-100 text-purple-800 border-purple-200' },
+    super_admin: { label: 'Main Admin', badgeClass: 'bg-purple-100 text-purple-800 border-purple-200' },
     ...Object.fromEntries(USER_ROLE_OPTIONS.map((r) => [r.value, { label: r.label, badgeClass: r.badgeClass }])),
 };
 

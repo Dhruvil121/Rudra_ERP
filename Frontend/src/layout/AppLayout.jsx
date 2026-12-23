@@ -315,15 +315,19 @@ export function AppLayout() {
         });
     }, [hasPermission]);
 
+    const isMainAdmin = user?.role === 'super_admin';
+    const isOrgAdmin = user?.role === 'admin';
     const navItems = useMemo(
         () => [
-            ...(user?.role === 'super_admin'
-                ? [{ id: 'admin', title: 'Admin Panel', description: 'ERP Users, Organizations & Dynamic Controls', path: '/admin', icon: Shield }]
+            ...(isMainAdmin
+                ? [{ id: 'admin', title: 'Main Admin Panel', description: 'Client Organizations, Users & Dynamic Controls', path: '/admin', icon: Shield }]
+                : isOrgAdmin
+                ? [{ id: 'admin', title: 'Team Access', description: 'Manage Staff Inside Your Organization', path: '/admin', icon: Shield }]
                 : []),
             { id: 'dashboard', title: 'Dashboard', description: 'Business Command Center', path: '/', icon: LayoutDashboard },
             ...permittedModules
         ],
-        [permittedModules, user?.role]
+        [permittedModules, isMainAdmin, isOrgAdmin]
     );
 
     const navById = useMemo(() => {
@@ -359,7 +363,7 @@ export function AppLayout() {
         if (navById.has('admin')) {
             groups.push({
                 id: 'admin',
-                label: 'Admin Panel',
+                label: isMainAdmin ? 'Main Admin' : 'Team Access',
                 icon: Shield,
                 entries: [navById.get('admin')]
             });
@@ -369,7 +373,7 @@ export function AppLayout() {
             if (entries.length > 0) groups.push({ ...g, entries });
         });
         return groups;
-    }, [navById]);
+    }, [navById, isMainAdmin]);
 
     // Stable Right "Quick Access" stack (Core ERP modules only)
     const rightOptionLinks = useMemo(() => {
@@ -494,42 +498,52 @@ export function AppLayout() {
                             type="button"
                             onClick={() => goToPath('/')}
                             className="flex items-center gap-2 shrink-0 cursor-pointer"
-                            title="Rudra ERP — Industrial Suite"
+                            title={isMainAdmin ? 'ERP Platform — Main Admin' : (activeOrg?.name || 'Organization ERP')}
                         >
                             <div className="w-7 h-7 rounded bg-[#0f2942] border border-[#0d9488] text-white font-black text-xs flex items-center justify-center shadow-xs">
-                                R
+                                {isMainAdmin ? 'M' : (activeOrg?.shortName?.[0] || 'R')}
                             </div>
                             <div className="leading-none text-left">
                                 <span className="font-black text-xs sm:text-sm text-[#0f2942] block tracking-tight">
-                                    Rudra ERP
+                                    {isMainAdmin ? 'ERP Control' : (activeOrg?.shortName || 'Rudra')}
                                 </span>
                                 <span className="text-[9px] font-extrabold text-[#0f766e] uppercase tracking-wider">
-                                    Industrial Suite
+                                    {isMainAdmin ? 'Main Admin' : 'Client Org'}
                                 </span>
                             </div>
                         </button>
 
-                        {/* Dynamic Organization Switcher */}
+                        {/* Dynamic Organization Switcher (Interactive for Main Admin / multi-org users; locked single-org badge for single-org clients) */}
                         <div ref={orgMenuRef} className="relative hidden md:block pl-2 border-l border-slate-400/70">
-                            <button
-                                type="button"
-                                onClick={() => setShowOrgSwitcher((v) => !v)}
-                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-white/60 text-xs font-bold text-[#0f2942] transition-colors cursor-pointer"
-                                title="Switch Organization Workspace"
-                            >
-                                <Building2 className="w-3.5 h-3.5 text-[#0d9488]" />
-                                <span>{activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name}` : '1 : Rudra Hardware Enterprise'}</span>
-                                <span className="text-slate-400">|</span>
-                                <span className="text-[#0f766e]">FY {fyLabel}</span>
-                                {(organizations.length > 1 || user?.role === 'super_admin') && (
+                            {isMainAdmin || organizations.length > 1 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowOrgSwitcher((v) => !v)}
+                                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-white/60 text-xs font-bold text-[#0f2942] transition-colors cursor-pointer"
+                                    title="Switch Client Organization Workspace"
+                                >
+                                    <Building2 className="w-3.5 h-3.5 text-[#0d9488]" />
+                                    <span>{activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name}` : '1 : Rudra Hardware Enterprise'}</span>
+                                    <span className="text-slate-400">|</span>
+                                    <span className="text-[#0f766e]">FY {fyLabel}</span>
                                     <ChevronDown className="w-3 h-3 opacity-70" />
-                                )}
-                            </button>
+                                </button>
+                            ) : (
+                                <div
+                                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-bold text-[#0f2942]"
+                                    title="Assigned Organization Workspace"
+                                >
+                                    <Building2 className="w-3.5 h-3.5 text-[#0d9488]" />
+                                    <span>{activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name}` : '1 : Rudra Hardware Enterprise'}</span>
+                                    <span className="text-slate-400">|</span>
+                                    <span className="text-[#0f766e]">FY {fyLabel}</span>
+                                </div>
+                            )}
 
-                            {showOrgSwitcher && (
+                            {showOrgSwitcher && (isMainAdmin || organizations.length > 1) && (
                                 <div className="absolute left-2 top-full mt-1 w-72 bg-white border border-slate-300 rounded-md shadow-xl py-1 z-50">
                                     <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                                        Organizations ({organizations.length})
+                                        Client Organizations ({organizations.length})
                                     </div>
                                     <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
                                         {(organizations.length > 0 ? organizations : (activeOrg ? [activeOrg] : [])).map((org) => {
@@ -557,7 +571,7 @@ export function AppLayout() {
                                             );
                                         })}
                                     </div>
-                                    {user?.role === 'super_admin' && (
+                                    {isMainAdmin && (
                                         <div className="p-1.5 border-t border-slate-100 bg-slate-50">
                                             <button
                                                 type="button"
@@ -574,9 +588,9 @@ export function AppLayout() {
                         </div>
                     </div>
 
-                    {/* Right Industrial Toolbar: Admin Panel + Command Search (F10) + Shortcuts + User */}
+                    {/* Right Industrial Toolbar: Main Admin / Team Access + Command Search (F10) + Shortcuts + User */}
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        {user?.role === 'super_admin' && (
+                        {(isMainAdmin || isOrgAdmin) && (
                             <button
                                 type="button"
                                 onClick={() => goToPath('/admin')}
@@ -585,10 +599,10 @@ export function AppLayout() {
                                         ? 'bg-[#0f2942] text-white border-[#0f2942]'
                                         : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border-indigo-300'
                                 }`}
-                                title="Open Super Admin Panel (Users & Multiple Organizations)"
+                                title={isMainAdmin ? 'Open Main Admin Panel (All Client Organizations & Users)' : 'Manage Staff Inside Your Organization'}
                             >
                                 <Shield className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">Admin Panel</span>
+                                <span className="hidden sm:inline">{isMainAdmin ? 'Main Admin Panel' : 'Team Access'}</span>
                             </button>
                         )}
 

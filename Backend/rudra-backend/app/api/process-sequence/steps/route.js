@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import dbConnect from "../../../../lib/mongodb";
 import ProcessSequence from "../../../models/ProcessSequence";
-import { requireSuperAdmin } from "../../../../lib/auth";
+import { requireAdminOrSuperAdmin } from "../../../../lib/auth";
 import { resolveOrganizationContext, withOrgFilter } from "../../../../lib/orgContext";
 
 export async function GET() {
     try {
-        const auth = await requireSuperAdmin();
+        const auth = await requireAdminOrSuperAdmin();
         if (!auth.authorized) {
             return NextResponse.json({ error: auth.error }, { status: auth.status });
         }

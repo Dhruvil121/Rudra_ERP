@@ -127,3 +127,26 @@ export const formatSheetDate = (isoDate) => {
     if (match) return `${match[3]}/${match[2]}/${match[1].slice(2)}`;
     return String(isoDate);
 };
+
+export const getIstTodayIso = (offsetDays = 0) => {
+    try {
+        const dt = new Date(Date.now() + Number(offsetDays || 0) * 24 * 60 * 60 * 1000);
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Kolkata',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(dt);
+    } catch {
+        const dt = new Date(Date.now() + Number(offsetDays || 0) * 24 * 60 * 60 * 1000);
+        return dt.toISOString().split('T')[0];
+    }
+};
+
+export const getIstNextDayIso = () => getIstTodayIso(1);
+
+export const isTodayOrNextDayIso = (val) => {
+    const iso = toIsoDateStr(val);
+    if (!iso) return false;
+    return iso === getIstTodayIso(0) || iso === getIstNextDayIso();
+};

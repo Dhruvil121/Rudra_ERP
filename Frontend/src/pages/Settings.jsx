@@ -18,7 +18,9 @@ import UserControlModal from '../components/settings/UserControlModal';
 import { ROLE_BADGE_MAP, normalizeUserPerms } from '../components/settings/adminPresets';
 
 export default function SettingsModule() {
-    const { user } = useAuth();
+    const { user, activeOrg } = useAuth();
+    const isMainAdmin = user?.role === 'super_admin';
+    const isOrgAdmin = user?.role === 'admin';
     const [activeTab, setActiveTab] = useState('users'); // 'users' | 'organizations' | 'modules' | 'process'
     const [searchTerm, setSearchTerm] = useState('');
     const [orgFilter, setOrgFilter] = useState('all');
@@ -33,13 +35,13 @@ export default function SettingsModule() {
     const createUserMutation = useCreateUser();
     const updateUserMutation = useUpdateUser();
 
-    if (user?.role !== 'super_admin') {
+    if (!isMainAdmin && !isOrgAdmin) {
         return (
             <div className="w-full">
                 <div className="flex flex-col items-center justify-center p-24 text-red-500 max-w-7xl mx-auto">
                     <AlertCircle className="w-16 h-16 mb-4" />
                     <h2 className="text-2xl font-bold">Access Denied</h2>
-                    <p>Only the Super Admin can access the Admin Control Panel.</p>
+                    <p>Only Main Admin or your Organization Admin can manage team access.</p>
                 </div>
             </div>
         );
@@ -51,11 +53,15 @@ export default function SettingsModule() {
     const disabledUsers = totalUsers - activeUsers;
 
     const tabs = [
-        { id: 'users', label: 'ERP Users Control', icon: UsersIcon },
-        { id: 'organizations', label: `Organizations (${organizations.length})`, icon: Building2 },
+        { id: 'users', label: isMainAdmin ? 'ERP Users Control' : 'Team Users', icon: UsersIcon },
+        ...(isMainAdmin
+            ? [{ id: 'organizations', label: `Client Organizations (${organizations.length})`, icon: Building2 }]
+            : []),
         { id: 'modules', label: 'Module Matrix', icon: Shield },
         { id: 'process', label: 'Process Access', icon: SettingsIcon },
     ];
+
+    const effectiveTab = !isMainAdmin && activeTab === 'organizations' ? 'users' : activeTab;
 
     return (
         <div className="w-full max-w-full min-w-0">
@@ -67,38 +73,48 @@ export default function SettingsModule() {
                             <Shield className="w-5 h-5" />
                         </div>
                         <div>
-                            <h1 className="text-lg sm:text-xl font-black text-slate-900">Super Admin Control Panel</h1>
+                            <h1 className="text-lg sm:text-xl font-black text-slate-900">
+                                {isMainAdmin
+                                    ? 'Main Admin Control Panel'
+                                    : `Organization Team Control — ${activeOrg?.name || 'Workspace'}`}
+                            </h1>
                             <p className="text-xs sm:text-sm text-slate-500">
-                                Dynamic control over all ERP users, roles, password resets, permissions &amp; multiple organizations
+                                {isMainAdmin
+                                    ? 'Platform Master: manage all client organizations, module visibility, user accounts & roles'
+                                    : `Scoped strictly inside ${activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name}` : 'your organization'} — manage staff users & permissions`}
                             </p>
                         </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setActiveTab('organizations');
-                                setTriggerCreateOrg(true);
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:border-[#0d9488] text-slate-800 text-xs sm:text-sm font-bold rounded-md cursor-pointer"
-                        >
-                            <Building2 className="w-4 h-4 text-[#0d9488]" /> + New Organization
-                        </button>
+                        {isMainAdmin && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setActiveTab('organizations');
+                                    setTriggerCreateOrg(true);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:border-[#0d9488] text-slate-800 text-xs sm:text-sm font-bold rounded-md cursor-pointer"
+                            >
+                                <Building2 className="w-4 h-4 text-[#0d9488]" /> + New Organization
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={() => setShowCreateUser(true)}
                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#0f2942] hover:bg-[#173a5c] text-white text-xs sm:text-sm font-bold rounded-md shadow-2xs cursor-pointer"
                         >
-                            <Plus className="w-4 h-4 text-teal-300" /> Create ERP User
+                            <Plus className="w-4 h-4 text-teal-300" /> {isMainAdmin ? 'Create ERP User' : 'Add Team User'}
                         </button>
                     </div>
                 </div>
 
                 {/* Live Summary Strip */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className={`grid grid-cols-2 ${isMainAdmin ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-2.5`}>
                     <div className="bg-white rounded-md border border-slate-300 px-3.5 py-2.5">
-                        <div className="text-[10px] font-extrabold text-slate-500 uppercase">Total ERP Users</div>
+                        <div className="text-[10px] font-extrabold text-slate-500 uppercase">
+                            {isMainAdmin ? 'Total ERP Users' : 'Organization Users'}
+                        </div>
                         <div className="text-xl font-black text-slate-900 tabular-nums">{totalUsers}</div>
                     </div>
                     <div className="bg-white rounded-md border border-slate-300 px-3.5 py-2.5">
@@ -109,10 +125,12 @@ export default function SettingsModule() {
                         <div className="text-[10px] font-extrabold text-rose-700 uppercase">Suspended / Off</div>
                         <div className="text-xl font-black text-rose-700 tabular-nums">{disabledUsers}</div>
                     </div>
-                    <div className="bg-white rounded-md border border-slate-300 px-3.5 py-2.5">
-                        <div className="text-[10px] font-extrabold text-[#0f766e] uppercase">Organizations</div>
-                        <div className="text-xl font-black text-[#0f2942] tabular-nums">{organizations.length}</div>
-                    </div>
+                    {isMainAdmin && (
+                        <div className="bg-white rounded-md border border-slate-300 px-3.5 py-2.5">
+                            <div className="text-[10px] font-extrabold text-[#0f766e] uppercase">Client Organizations</div>
+                            <div className="text-xl font-black text-[#0f2942] tabular-nums">{organizations.length}</div>
+                        </div>
+                    )}
                 </div>
 
                 {/* Search, Filter & Tabs Bar */}
@@ -129,18 +147,20 @@ export default function SettingsModule() {
                             />
                         </div>
 
-                        {activeTab === 'users' && (
+                        {effectiveTab === 'users' && (
                             <>
-                                <select
-                                    value={orgFilter}
-                                    onChange={(e) => setOrgFilter(e.target.value)}
-                                    className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-md"
-                                >
-                                    <option value="all">All Organizations</option>
-                                    {organizations.map((o) => (
-                                        <option key={o._id} value={String(o._id)}>{o.orgCode} : {o.name}</option>
-                                    ))}
-                                </select>
+                                {isMainAdmin && (
+                                    <select
+                                        value={orgFilter}
+                                        onChange={(e) => setOrgFilter(e.target.value)}
+                                        className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-md"
+                                    >
+                                        <option value="all">All Organizations</option>
+                                        {organizations.map((o) => (
+                                            <option key={o._id} value={String(o._id)}>{o.orgCode} : {o.name}</option>
+                                        ))}
+                                    </select>
+                                )}
                                 <select
                                     value={statusFilter}
                                     onChange={(e) => setStatusFilter(e.target.value)}
@@ -163,7 +183,7 @@ export default function SettingsModule() {
                                     type="button"
                                     onClick={() => setActiveTab(tab.id)}
                                     className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md font-bold text-xs whitespace-nowrap transition-all cursor-pointer ${
-                                        activeTab === tab.id
+                                        effectiveTab === tab.id
                                             ? 'bg-white text-[#0f2942] shadow-xs'
                                             : 'text-slate-500 hover:text-slate-800'
                                     }`}
@@ -177,24 +197,25 @@ export default function SettingsModule() {
                 </div>
 
                 {/* Tab Content */}
-                {activeTab === 'users' && (
+                {effectiveTab === 'users' && (
                     <UserManagementTab
                         searchTerm={searchTerm}
-                        orgFilter={orgFilter}
+                        orgFilter={isMainAdmin ? orgFilter : 'all'}
                         statusFilter={statusFilter}
                         organizations={organizations}
+                        isMainAdmin={isMainAdmin}
                         onEditUser={(u) => setEditingUser(u)}
                     />
                 )}
-                {activeTab === 'organizations' && (
+                {isMainAdmin && effectiveTab === 'organizations' && (
                     <OrganizationControlTab
                         searchTerm={searchTerm}
                         triggerCreateOpen={triggerCreateOrg}
                         onClearCreateTrigger={() => setTriggerCreateOrg(false)}
                     />
                 )}
-                {activeTab === 'modules' && <ModuleAccessTab searchTerm={searchTerm} />}
-                {activeTab === 'process' && <ProcessAccessTab searchTerm={searchTerm} />}
+                {effectiveTab === 'modules' && <ModuleAccessTab searchTerm={searchTerm} isMainAdmin={isMainAdmin} activeOrg={activeOrg} />}
+                {effectiveTab === 'process' && <ProcessAccessTab searchTerm={searchTerm} isMainAdmin={isMainAdmin} />}
             </div>
 
             {(showCreateUser || editingUser) && (
@@ -217,7 +238,7 @@ export default function SettingsModule() {
 // ==========================================
 // TAB 1: FULL ERP USERS CONTROL
 // ==========================================
-function UserManagementTab({ searchTerm, orgFilter, statusFilter, organizations = [], onEditUser }) {
+function UserManagementTab({ searchTerm, orgFilter, statusFilter, organizations = [], isMainAdmin = false, onEditUser }) {
     const { data: usersFromDb, isLoading, isError } = useUsers();
     const updateUserMutation = useUpdateUser();
     const deleteMutation = useDeleteUser();
@@ -414,9 +435,10 @@ function UserManagementTab({ searchTerm, orgFilter, statusFilter, organizations 
                             <th className="p-3.5 text-right">Dynamic Controls</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs">
+                        <tbody className="divide-y divide-slate-100 text-xs">
                         {filteredUsers.map((u) => {
                             const isSuper = u.role === 'super_admin';
+                            const isLockedAdmin = !isMainAdmin && u.role === 'admin';
                             const roleMeta = ROLE_BADGE_MAP[u.role] || ROLE_BADGE_MAP.manager;
                             const isActive = u.isActive !== false;
                             return (
@@ -472,14 +494,16 @@ function UserManagementTab({ searchTerm, orgFilter, statusFilter, organizations 
                                     </td>
                                     <td className="p-3.5 text-right whitespace-nowrap">
                                         <div className="inline-flex items-center gap-1.5">
-                                            <button
-                                                type="button"
-                                                onClick={() => onEditUser(u)}
-                                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-[#0f2942] hover:text-white text-slate-800 text-xs font-bold rounded transition-colors cursor-pointer"
-                                            >
-                                                <Edit2 className="w-3.5 h-3.5" /> Edit &amp; Control
-                                            </button>
-                                            {!isSuper && (
+                                            {!isLockedAdmin && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onEditUser(u)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-[#0f2942] hover:text-white text-slate-800 text-xs font-bold rounded transition-colors cursor-pointer"
+                                                >
+                                                    <Edit2 className="w-3.5 h-3.5" /> Edit &amp; Control
+                                                </button>
+                                            )}
+                                            {!isSuper && !isLockedAdmin && (
                                                 <button
                                                     type="button"
                                                     onClick={() => handlePermanentDelete(u)}
@@ -511,7 +535,7 @@ function UserManagementTab({ searchTerm, orgFilter, statusFilter, organizations 
 // ==========================================
 // TAB 3: BULK MODULE ACCESS MATRIX
 // ==========================================
-function ModuleAccessTab({ searchTerm }) {
+function ModuleAccessTab({ searchTerm, isMainAdmin = false, activeOrg = null }) {
     const { data: usersFromDb, isLoading, isError } = useUsers();
     const updateMutation = useUpdatePermissions();
     const [dirtyPermissions, setDirtyPermissions] = useState({});
@@ -525,7 +549,7 @@ function ModuleAccessTab({ searchTerm }) {
     }
 
     const managers = (usersFromDb || [])
-        .filter((u) => u.role !== 'super_admin' && u.isActive !== false)
+        .filter((u) => u.role !== 'super_admin' && (isMainAdmin || u.role !== 'admin') && u.isActive !== false)
         .filter((u) =>
             !searchTerm ||
             u.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -614,7 +638,12 @@ function ModuleAccessTab({ searchTerm }) {
                         </div>
 
                         <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                            {ERP_MODULES.map((mod) => {
+                            {(isMainAdmin || !Array.isArray(activeOrg?.enabledModules) || activeOrg.enabledModules.length === 0
+                                ? ERP_MODULES
+                                : ERP_MODULES.filter((m) =>
+                                    activeOrg.enabledModules.some((em) => String(em).trim().toLowerCase() === m.id.toLowerCase())
+                                  )
+                            ).map((mod) => {
                                 const modulePerms = perms[mod.id] || [];
                                 const allGranted = mod.actions.every((a) => modulePerms.includes(a));
                                 return (
@@ -661,7 +690,7 @@ function ModuleAccessTab({ searchTerm }) {
 // ==========================================
 // TAB 4: PROCESS STEP ACCESS
 // ==========================================
-function ProcessAccessTab({ searchTerm }) {
+function ProcessAccessTab({ searchTerm, isMainAdmin = false }) {
     const { data: usersFromDb, isLoading, isError } = useUsers();
     const { data: activeProcessSteps = [], isLoading: stepsLoading } = useAllProcessStepNames();
     const updateMutation = useUpdatePermissions();
@@ -676,7 +705,7 @@ function ProcessAccessTab({ searchTerm }) {
     }
 
     const managers = (usersFromDb || [])
-        .filter((u) => u.role !== 'super_admin' && u.isActive !== false)
+        .filter((u) => u.role !== 'super_admin' && (isMainAdmin || u.role !== 'admin') && u.isActive !== false)
         .filter((u) =>
             !searchTerm ||
             u.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||

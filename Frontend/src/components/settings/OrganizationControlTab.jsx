@@ -80,7 +80,7 @@ export default function OrganizationControlTab({ searchTerm = '', triggerCreateO
                     <strong className="text-[#0f2942]">
                         {activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name} (FY ${activeOrg.financialYear || '2026-2027'})` : 'Loading...'}
                     </strong>
-                    <span className="ml-2 text-slate-400">• Each organization maintains separate Orders, Parties, Inventory, BOM, Process &amp; Dispatch data.</span>
+                    <span className="ml-2 text-slate-400">• Main Admin Only: each client organization (e.g. Rudra Hardware Enterprise) stays strictly isolated inside its own workspace.</span>
                 </div>
                 <button
                     type="button"

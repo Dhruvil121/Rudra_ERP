@@ -42,6 +42,31 @@ export async function GET(req, { params }) {
     }
 }
 
+function getIstIsoDate(offsetDays = 0) {
+    const dt = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(dt);
+}
+
+function normalizeIsoDateOnly(val) {
+    if (!val) return "";
+    const str = String(val).trim();
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    const d = new Date(str);
+    if (Number.isNaN(d.getTime())) return "";
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(d);
+}
+
 // PUT: Update an order
 export async function PUT(req, { params }) {
     try {
@@ -55,6 +80,27 @@ export async function PUT(req, { params }) {
         if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
         const body = await req.json();
+
+        const existingOrder = await Order.findOne(withOrgFilter(org, { _id: id }));
+        if (!existingOrder) {
+            return NextResponse.json({ error: "Order not found" }, { status: 404 });
+        }
+
+        if (body.date !== undefined) {
+            const incomingDate = normalizeIsoDateOnly(body.date);
+            const currentDate = normalizeIsoDateOnly(existingOrder.date);
+            if (incomingDate && incomingDate !== currentDate) {
+                const todayIso = getIstIsoDate(0);
+                const tomorrowIso = getIstIsoDate(1);
+                if (incomingDate !== todayIso && incomingDate !== tomorrowIso) {
+                    return NextResponse.json(
+                        { error: `Order date can only be changed to Today (${todayIso}) or Tomorrow (${tomorrowIso})` },
+                        { status: 400 }
+                    );
+                }
+            }
+            if (incomingDate) body.date = incomingDate;
+        }
 
         // Auto-compute order-level priority & normalize Pieces L/R quantities on update
         if (body.items) {

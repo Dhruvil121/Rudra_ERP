@@ -193,6 +193,55 @@ export default function RouteCardView({
         (sequence.length > 0 && suggestedTemplate ? suggestedTemplate.id : '') ||
         '';
 
+    // Show ONLY finish templates whose order has been placed (no extra un-ordered finishes)
+    const orderedTemplates = useMemo(() => {
+        const templates = routeCardTemplates || [];
+        const variantSpecs = [];
+        if (Array.isArray(order?.items) && order.items.length > 0) {
+            order.items.forEach((it) => {
+                if (it?.finishing || it?.size) {
+                    variantSpecs.push({ finishing: it.finishing || '', size: it.size || '' });
+                }
+            });
+        }
+        if (variantSpecs.length === 0 && (activeVariant?.finishing || finishName)) {
+            variantSpecs.push({
+                finishing: activeVariant?.finishing || finishName || '',
+                size: activeVariant?.rawSize || size || ''
+            });
+        }
+
+        const matched = [];
+        const seenIds = new Set();
+        variantSpecs.forEach((spec) => {
+            if (!spec.finishing) return;
+            const tpl = findMatchingRouteCardTemplate(templates, spec.finishing, spec.size);
+            if (tpl && !seenIds.has(tpl.id)) {
+                seenIds.add(tpl.id);
+                matched.push(tpl);
+            }
+        });
+
+        const cleanFinishes = variantSpecs
+            .map((v) => String(v.finishing || '').trim().toUpperCase())
+            .filter(Boolean);
+        templates.forEach((tpl) => {
+            if (!String(tpl.id || '').startsWith('rc-custom-') || seenIds.has(tpl.id)) return;
+            const tplFinish = String(tpl.finish || tpl.name || '').trim().toUpperCase();
+            if (cleanFinishes.some((f) => tplFinish.includes(f) || f.includes(tplFinish))) {
+                seenIds.add(tpl.id);
+                matched.push(tpl);
+            }
+        });
+
+        if (activeTemplateId && !seenIds.has(activeTemplateId)) {
+            const appliedTpl = templates.find((t) => t.id === activeTemplateId);
+            if (appliedTpl) matched.push(appliedTpl);
+        }
+
+        return matched;
+    }, [routeCardTemplates, order, activeVariant, finishName, size, activeTemplateId]);
+
     const handleTriggerApply = (tplId) => {
         if (!tplId) return;
         onApplyRouteCardTemplate(tplId, { singleSectionOnly });
@@ -235,12 +284,16 @@ export default function RouteCardView({
 
                         <select
                             value={activeTemplateId}
-                            disabled={isDispatched || !canSave}
+                            disabled={isDispatched || !canSave || orderedTemplates.length === 0}
                             onChange={(e) => handleTriggerApply(e.target.value)}
-                            className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none focus:border-slate-900 cursor-pointer"
+                            className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none focus:border-slate-900 cursor-pointer disabled:opacity-60"
                         >
-                            <option value="">Select Excel Finish Route Card...</option>
-                            {(routeCardTemplates || []).map((t) => (
+                            <option value="">
+                                {orderedTemplates.length > 0
+                                    ? 'Select Ordered Finish Route Card...'
+                                    : `Ordered Finish: ${finishName || 'Not Specified'}`}
+                            </option>
+                            {orderedTemplates.map((t) => (
                                 <option key={t.id} value={t.id}>
                                     {t.name} ({t.sections?.map((s) => s.section).join(' + ')})
                                 </option>
@@ -314,44 +367,50 @@ export default function RouteCardView({
                     </div>
                 )}
 
-                {/* Quick 1-Row Swipeable Finish Pills (Matches Excel Sheet Tabs!) */}
+                {/* Quick Ordered Finish Pills (ONLY finishes present in this Order) */}
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                    {(routeCardTemplates || []).map((tpl) => {
-                        const isCustom = !tpl.id.startsWith('rc-') || tpl.id.startsWith('rc-custom-');
-                        const active = activeTemplateId === tpl.id;
-                        return (
-                            <div
-                                key={tpl.id}
-                                className={`inline-flex items-center rounded-md border text-[11px] font-bold shrink-0 transition-colors ${
-                                    active
-                                        ? 'bg-slate-900 border-slate-900 text-white'
-                                        : 'bg-slate-50 hover:bg-white border-slate-200 text-slate-700'
-                                }`}
-                            >
-                                <button
-                                    type="button"
-                                    disabled={isDispatched || !canSave}
-                                    onClick={() => handleTriggerApply(tpl.id)}
-                                    className="px-2.5 py-1 cursor-pointer disabled:opacity-50"
+                    {orderedTemplates.length === 0 ? (
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-600">
+                            Ordered Finish: {finishName || 'Not Specified in Order'}
+                        </span>
+                    ) : (
+                        orderedTemplates.map((tpl) => {
+                            const isCustom = !tpl.id.startsWith('rc-') || tpl.id.startsWith('rc-custom-');
+                            const active = activeTemplateId === tpl.id;
+                            return (
+                                <div
+                                    key={tpl.id}
+                                    className={`inline-flex items-center rounded-md border text-[11px] font-bold shrink-0 transition-colors ${
+                                        active
+                                            ? 'bg-slate-900 border-slate-900 text-white'
+                                            : 'bg-slate-50 hover:bg-white border-slate-200 text-slate-700'
+                                    }`}
                                 >
-                                    {tpl.name}
-                                </button>
-                                {isCustom && (
                                     <button
                                         type="button"
-                                        onClick={() => {
-                                            deleteRouteCardTemplate(tpl.id);
-                                            if (onRefreshTemplates) onRefreshTemplates();
-                                        }}
-                                        className="pr-1.5 text-rose-500 hover:text-rose-700"
-                                        title="Delete template"
+                                        disabled={isDispatched || !canSave}
+                                        onClick={() => handleTriggerApply(tpl.id)}
+                                        className="px-2.5 py-1 cursor-pointer disabled:opacity-50"
                                     >
-                                        <Trash2 className="w-3 h-3" />
+                                        {tpl.name}
                                     </button>
-                                )}
-                            </div>
-                        );
-                    })}
+                                    {isCustom && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                deleteRouteCardTemplate(tpl.id);
+                                                if (onRefreshTemplates) onRefreshTemplates();
+                                            }}
+                                            className="pr-1.5 text-rose-500 hover:text-rose-700"
+                                            title="Delete template"
+                                        >
+                                            <Trash2 className="w-3 h-3" />
+                                        </button>
+                                    )}
+                                </div>
+                            );
+                        })
+                    )}
                 </div>
             </div>
 

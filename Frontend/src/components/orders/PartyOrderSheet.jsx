@@ -18,6 +18,9 @@ import {
     formatOrderProductName,
     formatOrderQty,
     formatSheetDate,
+    getIstNextDayIso,
+    getIstTodayIso,
+    isTodayOrNextDayIso,
     normalizeUnitShort,
     normalizeUnitType,
     toIsoDateStr
@@ -179,6 +182,9 @@ export default function PartyOrderSheet({
     onSaveOrder,
     onNotify
 }) {
+    const todayIso = getIstTodayIso();
+    const tomorrowIso = getIstNextDayIso();
+
     const [selectedPartyKey, setSelectedPartyKey] = useState('ALL');
     const [matrixMode, setMatrixMode] = useState('order'); // 'order' | 'dispatch'
     const [pendingFilter, setPendingFilter] = useState('all'); // 'all' | 'pending' | 'completed'
@@ -191,7 +197,7 @@ export default function PartyOrderSheet({
         open: false,
         customerName: '',
         partyCode: '',
-        date: toIsoDateStr(new Date()),
+        date: todayIso,
         itemPartyCode: '',
         rudraCode: '',
         unitType: 'Set',
@@ -358,9 +364,10 @@ export default function PartyOrderSheet({
     }, [orders, assemblies]);
 
     // Filter rows by active Party tab, Date Range, Pending Status, and Search Term
+    // Matrix columns strictly show ONLY Current Day (Today) & Next Day (Tomorrow)
     const { visibleRows, dateColumns, grandTotals } = useMemo(() => {
         const term = searchTerm.trim().toLowerCase();
-        const dateSet = new Set();
+        const allowedColumns = [todayIso, tomorrowIso];
 
         const computed = [];
         allRows.forEach((row) => {
@@ -405,8 +412,7 @@ export default function PartyOrderSheet({
             const activeCellMap = new Map();
             const sourceList = matrixMode === 'dispatch' ? filteredDispatchEntries : filteredOrderEntries;
             sourceList.forEach((e) => {
-                if (!e.date) return;
-                dateSet.add(e.date);
+                if (!e.date || !allowedColumns.includes(e.date)) return;
                 if (!activeCellMap.has(e.date)) {
                     activeCellMap.set(e.date, { qty: 0, leftQty: 0, rightQty: 0, entries: [] });
                 }
@@ -430,7 +436,7 @@ export default function PartyOrderSheet({
             });
         });
 
-        const sortedDates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
+        const sortedDates = allowedColumns;
 
         const totals = {
             orderQty: 0,
@@ -452,19 +458,20 @@ export default function PartyOrderSheet({
         });
 
         return { visibleRows: computed, dateColumns: sortedDates, grandTotals: totals };
-    }, [allRows, selectedPartyKey, searchTerm, fromDate, toDate, pendingFilter, matrixMode]);
+    }, [allRows, selectedPartyKey, searchTerm, fromDate, toDate, pendingFilter, matrixMode, todayIso, tomorrowIso]);
 
     const openQuickOrder = (prefill = {}) => {
         const activeTab = partyTabs.find((t) => t.key === selectedPartyKey);
         const custMatch =
             customers.find((c) => c.firmName?.toUpperCase() === (prefill.customerName || activeTab?.label || '').toUpperCase()) ||
             null;
+        const requestedDate = prefill.date && isTodayOrNextDayIso(prefill.date) ? prefill.date : todayIso;
 
         setQuickOrderModal({
             open: true,
             customerName: prefill.customerName || activeTab?.label || '',
             partyCode: prefill.headerPartyCode || custMatch?.partyCode || activeTab?.partyCode || '',
-            date: prefill.date || toIsoDateStr(new Date()),
+            date: requestedDate,
             itemPartyCode: prefill.itemPartyCode || '',
             rudraCode: prefill.rudraCode || '',
             unitType: prefill.unitType || 'Set',
@@ -543,7 +550,12 @@ export default function PartyOrderSheet({
             const cust = customers.find(
                 (c) => c.firmName?.toLowerCase() === quickOrderModal.customerName.trim().toLowerCase()
             );
-            const targetDate = quickOrderModal.date || toIsoDateStr(new Date());
+            const targetDate = toIsoDateStr(quickOrderModal.date) || todayIso;
+            if (!isTodayOrNextDayIso(targetDate)) {
+                if (onNotify) onNotify(`Order date can only be Today (${formatSheetDate(todayIso)}) or Next Day (${formatSheetDate(tomorrowIso)})`, 'warning');
+                setSavingQuickOrder(false);
+                return;
+            }
             const cleanItemParty = (quickOrderModal.itemPartyCode || '').trim().toUpperCase();
             const cleanRudra = quickOrderModal.rudraCode.trim().toUpperCase();
             const newItem = {
@@ -857,9 +869,12 @@ export default function PartyOrderSheet({
                                     dateColumns.map((d) => (
                                         <th
                                             key={d}
-                                            className="px-2.5 py-2 border-r border-slate-300 text-center min-w-[88px] whitespace-nowrap"
+                                            className="px-2.5 py-2 border-r border-slate-300 text-center min-w-[96px] whitespace-nowrap"
                                         >
-                                            {formatSheetDate(d)}
+                                            <div>{formatSheetDate(d)}</div>
+                                            <div className="text-[9px] font-bold text-slate-500">
+                                                {d === todayIso ? 'TODAY' : d === tomorrowIso ? 'NEXT DAY' : ''}
+                                            </div>
                                         </th>
                                     ))
                                 )}
@@ -1169,12 +1184,36 @@ export default function PartyOrderSheet({
                                     </datalist>
                                 </div>
                                 <div>
-                                    <label className="font-bold text-slate-600 block mb-1">
-                                        Order Date *
-                                    </label>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="font-bold text-slate-600">
+                                            Order Date * (Today / Next Day)
+                                        </label>
+                                        <div className="flex items-center gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => setQuickOrderModal((p) => ({ ...p, date: todayIso }))}
+                                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                                                    quickOrderModal.date === todayIso ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
+                                                }`}
+                                            >
+                                                Today
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setQuickOrderModal((p) => ({ ...p, date: tomorrowIso }))}
+                                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                                                    quickOrderModal.date === tomorrowIso ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
+                                                }`}
+                                            >
+                                                Next Day
+                                            </button>
+                                        </div>
+                                    </div>
                                     <input
                                         type="date"
                                         required
+                                        min={todayIso}
+                                        max={tomorrowIso}
                                         value={quickOrderModal.date}
                                         onChange={(e) =>
                                             setQuickOrderModal((p) => ({ ...p, date: e.target.value }))

@@ -1,19 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import {
-    Activity,
-    AlertTriangle,
     ArrowDown,
     ArrowUp,
     ArrowUpDown,
-    Bookmark,
     Boxes,
     Calendar,
     CheckCircle2,
-    ClipboardList,
     Download,
     Factory,
     FileSpreadsheet,
-    Filter,
     Layers,
     Megaphone,
     Package,
@@ -21,17 +16,13 @@ import {
     RefreshCw,
     RotateCcw,
     Search,
-    ShieldAlert,
     SlidersHorizontal,
-    Trash2,
     Truck,
     Users,
     X
 } from 'lucide-react';
 import { useReports } from '../hooks/useReportsData';
 import { ACTIONS, useAuth } from '../context/authStore';
-
-const PRESET_STORAGE_KEY = 'rudra_custom_report_presets_v1';
 
 const getTodayIst = () => {
     try {
@@ -85,65 +76,24 @@ const getBadgeClass = (value) => {
     return 'bg-slate-100 text-slate-700 border-slate-200';
 };
 
-// Generic dataset definitions covering every ERP domain
+// Streamlined, non-overlapping ERP datasets (1 clear report per factory module)
 const REPORT_SCHEMAS = {
-    logs: {
-        key: 'logs',
-        label: 'Production Logs',
-        category: 'Production',
-        description: 'End-to-end PI-wise manufacturing throughput, wastage, weight, and process cost.',
-        icon: ClipboardList,
-        filters: [
-            { key: 'status', label: 'Status' },
-            { key: 'priority', label: 'Priority' },
-            { key: 'city', label: 'City' }
-        ],
-        groupBy: [
-            { key: 'customerName', label: 'Customer' },
-            { key: 'rudraCode', label: 'Rudra Code' },
-            { key: 'status', label: 'Status' },
-            { key: 'stage', label: 'Current Stage' },
-            { key: 'city', label: 'City' },
-            { key: 'priority', label: 'Priority' }
-        ],
-        columns: [
-            { key: 'batchNo', label: 'PI No.', type: 'code' },
-            { key: 'customerName', label: 'Customer', type: 'string' },
-            { key: 'partyCode', label: 'Party Code', type: 'code' },
-            { key: 'city', label: 'City', type: 'string' },
-            { key: 'rudraCode', label: 'Rudra Code', type: 'code' },
-            { key: 'orderSets', label: 'Order Sets', type: 'number', sum: true },
-            { key: 'stage', label: 'Stage', type: 'string' },
-            { key: 'priority', label: 'Priority', type: 'badge' },
-            { key: 'inputQty', label: 'Input Pcs', type: 'number', sum: true },
-            { key: 'outputQty', label: 'Output Pcs', type: 'number', sum: true },
-            { key: 'extraQty', label: 'Extra Pcs', type: 'number', sum: true },
-            { key: 'rejectionQty', label: 'Rejection Pcs', type: 'number', sum: true },
-            { key: 'rawKg', label: 'Weight (Kg)', type: 'weight', sum: true },
-            { key: 'boxes', label: 'Boxes', type: 'number', sum: true },
-            { key: 'totalCost', label: 'Process Cost', type: 'currency', sum: true },
-            { key: 'status', label: 'Status', type: 'badge' },
-            { key: 'date', label: 'Updated Date', type: 'date', defaultHidden: true }
-        ]
-    },
     ordersReport: {
         key: 'ordersReport',
-        label: 'Order Register (PI)',
-        category: 'Orders',
-        description: 'All Proforma Invoices with line items, sizes, city, sync state, and dispatch status.',
+        moduleKey: 'order',
+        label: 'Orders (PI)',
+        description: 'All Proforma Invoices with item codes, sizes, city, dispatch status & priority.',
         icon: Package,
         filters: [
             { key: 'status', label: 'Status' },
             { key: 'orderPriority', label: 'Priority' },
-            { key: 'city', label: 'City' },
-            { key: 'inventorySynced', label: 'Inventory Sync' }
+            { key: 'city', label: 'City' }
         ],
         groupBy: [
             { key: 'customerName', label: 'Customer' },
             { key: 'city', label: 'City' },
             { key: 'status', label: 'Status' },
-            { key: 'orderPriority', label: 'Priority' },
-            { key: 'inventorySynced', label: 'Inventory Sync' }
+            { key: 'orderPriority', label: 'Priority' }
         ],
         columns: [
             { key: 'piNo', label: 'PI No.', type: 'code' },
@@ -157,7 +107,7 @@ const REPORT_SCHEMAS = {
             { key: 'itemsCount', label: 'Line Items', type: 'number', sum: true },
             { key: 'totalQty', label: 'Total Sets', type: 'number', sum: true },
             { key: 'orderPriority', label: 'Priority', type: 'badge' },
-            { key: 'inventorySynced', label: 'Inv Sync', type: 'badge' },
+            { key: 'inventorySynced', label: 'Inv Sync', type: 'badge', defaultHidden: true },
             { key: 'status', label: 'Status', type: 'badge' },
             { key: 'box', label: 'Box Note', type: 'string', defaultHidden: true },
             { key: 'remarks', label: 'Remarks', type: 'string', defaultHidden: true }
@@ -165,23 +115,21 @@ const REPORT_SCHEMAS = {
     },
     processStepsReport: {
         key: 'processStepsReport',
+        moduleKey: 'process',
         label: 'Process & Job Work',
-        category: 'Production',
-        description: 'Step-by-step job work ledger: vendor/party given qty, received qty, pending WIP, and cost.',
+        description: 'Stage-wise and vendor-wise WIP: given qty, received qty, pending WIP, rejection & cost.',
         icon: Factory,
         filters: [
             { key: 'processName', label: 'Stage' },
             { key: 'partyName', label: 'Vendor / Party' },
-            { key: 'seqStatus', label: 'Sequence Status' },
-            { key: 'priority', label: 'Priority' }
+            { key: 'seqStatus', label: 'Status' }
         ],
         groupBy: [
-            { key: 'partyName', label: 'Vendor / Party' },
             { key: 'processName', label: 'Process Stage' },
+            { key: 'partyName', label: 'Vendor / Party' },
             { key: 'rudraCode', label: 'Rudra Code' },
             { key: 'piNo', label: 'PI No.' },
-            { key: 'customerName', label: 'Customer' },
-            { key: 'seqStatus', label: 'Status' }
+            { key: 'customerName', label: 'Customer' }
         ],
         columns: [
             { key: 'piNo', label: 'PI No.', type: 'code' },
@@ -203,45 +151,21 @@ const REPORT_SCHEMAS = {
             { key: 'date', label: 'Date', type: 'date', defaultHidden: true }
         ]
     },
-    stageBreakdown: {
-        key: 'stageBreakdown',
-        label: 'Stage Yield Summary',
-        category: 'Production',
-        description: 'Stage-wise aggregated production efficiency, pending WIP, rejection, and yield %. ',
-        icon: Activity,
-        filters: [{ key: 'stageName', label: 'Stage' }],
-        groupBy: [],
-        columns: [
-            { key: 'stageName', label: 'Process Stage', type: 'string' },
-            { key: 'ordersCount', label: 'Jobs Count', type: 'number', sum: true },
-            { key: 'inputPcs', label: 'Total Input', type: 'number', sum: true },
-            { key: 'outputPcs', label: 'Total Output', type: 'number', sum: true },
-            { key: 'pendingPcs', label: 'Pending WIP', type: 'number', sum: true },
-            { key: 'extraPcs', label: 'Extra Pcs', type: 'number', sum: true },
-            { key: 'rejectionPcs', label: 'Rejection Pcs', type: 'number', sum: true },
-            { key: 'yieldPct', label: 'Yield %', type: 'percent', avg: true },
-            { key: 'rawKg', label: 'Weight (Kg)', type: 'weight', sum: true },
-            { key: 'totalCost', label: 'Stage Cost', type: 'currency', sum: true }
-        ]
-    },
     assemblingReport: {
         key: 'assemblingReport',
+        moduleKey: 'assembling',
         label: 'Assembling & Packing',
-        category: 'Logistics',
-        description: 'Final assembly batches, rejected pool additions, box & carton packing counts.',
+        description: 'Final assembly batches, rejected pieces extracted, box categories & carton counts.',
         icon: Layers,
         filters: [
             { key: 'status', label: 'Status' },
-            { key: 'stockSource', label: 'Stock Source' },
-            { key: 'dispatchCity', label: 'Dispatch City' }
+            { key: 'dispatchCity', label: 'City' }
         ],
         groupBy: [
             { key: 'customerName', label: 'Customer' },
             { key: 'finishedItemCode', label: 'Product Code' },
             { key: 'boxTypeName', label: 'Box Type' },
-            { key: 'dispatchCity', label: 'City' },
-            { key: 'transportName', label: 'Transport' },
-            { key: 'status', label: 'Status' }
+            { key: 'dispatchCity', label: 'City' }
         ],
         columns: [
             { key: 'batchNo', label: 'Batch No.', type: 'code' },
@@ -263,21 +187,19 @@ const REPORT_SCHEMAS = {
     },
     dispatchReport: {
         key: 'dispatchReport',
+        moduleKey: 'dispatch',
         label: 'Dispatch & Logistics',
-        category: 'Logistics',
-        description: 'Dispatched shipments with city, transport mode, boxes, cartons, and auto timestamp.',
+        description: 'Dispatched shipments with city, transport courier, boxes, cartons & auto timestamp.',
         icon: Truck,
         filters: [
-            { key: 'dispatchCity', label: 'Dispatch City' },
-            { key: 'transportName', label: 'Transport' },
-            { key: 'sourceType', label: 'Dispatch Type' }
+            { key: 'dispatchCity', label: 'City' },
+            { key: 'transportName', label: 'Transport' }
         ],
         groupBy: [
-            { key: 'dispatchCity', label: 'Dispatch City' },
-            { key: 'transportName', label: 'Transport Mode' },
+            { key: 'dispatchCity', label: 'City' },
+            { key: 'transportName', label: 'Transport' },
             { key: 'customerName', label: 'Customer' },
-            { key: 'rudraCode', label: 'Product Code' },
-            { key: 'sourceType', label: 'Dispatch Type' }
+            { key: 'rudraCode', label: 'Product Code' }
         ],
         columns: [
             { key: 'piNo', label: 'PI No.', type: 'code' },
@@ -297,22 +219,19 @@ const REPORT_SCHEMAS = {
     },
     inventoryReport: {
         key: 'inventoryReport',
-        label: 'Stock & Valuation',
-        category: 'Inventory',
-        description: 'Complete master inventory valuation, reserved stock, net available, weight, and location.',
+        moduleKey: 'inventory',
+        label: 'Inventory Stock',
+        description: 'Master stock, low-stock alerts, rejected pool & valuation — switch views cleanly via Stock View.',
         icon: Boxes,
         filters: [
+            { key: 'stockView', label: 'Stock View', staticOptions: ['Low Stock Only', 'Rejected Pool Only'] },
             { key: 'category', label: 'Category' },
-            { key: 'groupName', label: 'Item Group' },
-            { key: 'isLowStock', label: 'Stock Health' },
-            { key: 'inventoryType', label: 'Store Type' }
+            { key: 'groupName', label: 'Item Group' }
         ],
         groupBy: [
             { key: 'category', label: 'Category' },
             { key: 'groupName', label: 'Item Group' },
-            { key: 'isLowStock', label: 'Stock Health' },
-            { key: 'inventoryType', label: 'Store Type' },
-            { key: 'uom', label: 'UOM' }
+            { key: 'isLowStock', label: 'Health' }
         ],
         columns: [
             { key: 'itemCode', label: 'Item Code', type: 'code' },
@@ -331,70 +250,20 @@ const REPORT_SCHEMAS = {
             { key: 'location', label: 'Rack / Loc', type: 'string', defaultHidden: true }
         ]
     },
-    lowStockReport: {
-        key: 'lowStockReport',
-        label: 'Low Stock & Reorder',
-        category: 'Inventory',
-        description: 'Items at or below minimum threshold with exact shortfall quantity and reorder cost estimate.',
-        icon: AlertTriangle,
-        filters: [
-            { key: 'category', label: 'Category' },
-            { key: 'groupName', label: 'Item Group' }
-        ],
-        groupBy: [
-            { key: 'category', label: 'Category' },
-            { key: 'groupName', label: 'Item Group' }
-        ],
-        columns: [
-            { key: 'itemCode', label: 'Item Code', type: 'code' },
-            { key: 'name', label: 'Item Name', type: 'string' },
-            { key: 'groupName', label: 'Group', type: 'string' },
-            { key: 'category', label: 'Category', type: 'badge' },
-            { key: 'uom', label: 'UOM', type: 'string' },
-            { key: 'stock', label: 'Current Stock', type: 'number', sum: true },
-            { key: 'minStockQty', label: 'Min Required', type: 'number', sum: true },
-            { key: 'shortfallQty', label: 'Shortfall Qty', type: 'number', sum: true },
-            { key: 'unitCost', label: 'Unit Cost', type: 'currency' },
-            { key: 'reorderCost', label: 'Est. Reorder Cost', type: 'currency', sum: true },
-            { key: 'location', label: 'Location', type: 'string' }
-        ]
-    },
-    rejectedPoolReport: {
-        key: 'rejectedPoolReport',
-        label: 'Rejected / Rework Pool',
-        category: 'Inventory',
-        description: 'Rejection inventory grouped by Product (Rudra Code) with active soft-hold reservations.',
-        icon: ShieldAlert,
-        filters: [{ key: 'groupName', label: 'Product Group' }],
-        groupBy: [{ key: 'groupName', label: 'Product Group' }],
-        columns: [
-            { key: 'itemCode', label: 'Item Code', type: 'code' },
-            { key: 'name', label: 'Part / Variant', type: 'string' },
-            { key: 'groupName', label: 'Product Group', type: 'string' },
-            { key: 'uom', label: 'UOM', type: 'string' },
-            { key: 'stock', label: 'Rejected Stock', type: 'number', sum: true },
-            { key: 'reservedInProcess', label: 'Soft-Hold Reserved', type: 'number', sum: true },
-            { key: 'netAvailable', label: 'Net Reclaimable', type: 'number', sum: true },
-            { key: 'unitCost', label: 'Scrap Rate', type: 'currency' },
-            { key: 'totalValue', label: 'Pool Value', type: 'currency', sum: true },
-            { key: 'totalWeightKg', label: 'Weight (Kg)', type: 'weight', sum: true }
-        ]
-    },
     customerSummary: {
         key: 'customerSummary',
-        label: 'Customer & Party Ledger',
-        category: 'Parties',
-        description: 'Client & Vendor performance: orders placed, sets ordered vs dispatched, and job-work load.',
+        moduleKey: 'customer',
+        label: 'Parties & Vendors',
+        description: 'Client & vendor activity: orders placed, sets ordered vs dispatched, and job-work WIP.',
         icon: Users,
         filters: [
-            { key: 'group', label: 'Account Group' },
+            { key: 'group', label: 'Party Type' },
             { key: 'city', label: 'City' },
             { key: 'status', label: 'Status' }
         ],
         groupBy: [
             { key: 'city', label: 'City' },
-            { key: 'state', label: 'State' },
-            { key: 'group', label: 'Account Group' },
+            { key: 'group', label: 'Party Type' },
             { key: 'status', label: 'Status' }
         ],
         columns: [
@@ -411,15 +280,14 @@ const REPORT_SCHEMAS = {
             { key: 'pendingOrders', label: 'Pending PIs', type: 'number', sum: true },
             { key: 'assignedProcessSteps', label: 'Job Steps', type: 'number', sum: true },
             { key: 'pendingProcessPcs', label: 'WIP Pcs', type: 'number', sum: true },
-            { key: 'openingBalance', label: 'Opening Bal', type: 'currency', sum: true, defaultHidden: true },
             { key: 'status', label: 'Status', type: 'badge' }
         ]
     },
     bomReport: {
         key: 'bomReport',
+        moduleKey: 'BOM',
         label: 'BOM & Unit Costing',
-        category: 'Master',
-        description: 'Product recipes showing in-house parts, Fitting Kit (AM) cost, Packaging cost, and total BOM cost.',
+        description: 'Product recipes: in-house parts, Fitting Kit (AM) cost, Packaging cost & total unit cost.',
         icon: FileSpreadsheet,
         filters: [
             { key: 'isActive', label: 'Status' },
@@ -434,7 +302,6 @@ const REPORT_SCHEMAS = {
             { key: 'productName', label: 'Product Name', type: 'string' },
             { key: 'defaultSize', label: 'Size', type: 'string' },
             { key: 'defaultFinishing', label: 'Finishing', type: 'string' },
-            { key: 'hsnSac', label: 'HSN / SAC', type: 'code' },
             { key: 'inHouseCount', label: 'In-House Parts', type: 'number', sum: true },
             { key: 'inHousePcsPerSet', label: 'Pcs / Set', type: 'number', sum: true },
             { key: 'fittingKitCount', label: 'Fitting Kit Items', type: 'number', sum: true },
@@ -447,20 +314,19 @@ const REPORT_SCHEMAS = {
     },
     leadsReport: {
         key: 'leadsReport',
+        moduleKey: 'leads',
         label: 'Marketplace Leads',
-        category: 'CRM',
-        description: 'IndiaMART / Justdial / TradeIndia / Direct inquiries by status, city, and product.',
+        description: 'IndiaMART / Justdial / TradeIndia / Direct inquiries by status, city & product.',
         icon: Megaphone,
         filters: [
             { key: 'source', label: 'Lead Source' },
-            { key: 'status', label: 'Lead Status' },
+            { key: 'status', label: 'Status' },
             { key: 'city', label: 'City' }
         ],
         groupBy: [
             { key: 'source', label: 'Lead Source' },
-            { key: 'status', label: 'Lead Status' },
-            { key: 'city', label: 'City' },
-            { key: 'product', label: 'Product' }
+            { key: 'status', label: 'Status' },
+            { key: 'city', label: 'City' }
         ],
         columns: [
             { key: 'date', label: 'Lead Date', type: 'date' },
@@ -477,70 +343,6 @@ const REPORT_SCHEMAS = {
     }
 };
 
-const QUICK_BLUEPRINTS = [
-    {
-        id: 'bp_pending_vendors',
-        title: 'Vendor WIP Load',
-        subtitle: 'Process jobs grouped by Vendor / Party',
-        reportKey: 'processStepsReport',
-        groupBy: 'partyName',
-        filters: {},
-        customRule: { enabled: true, field: 'pendingQty', operator: 'gt', value: '0' }
-    },
-    {
-        id: 'bp_city_dispatch',
-        title: 'City Dispatch Mix',
-        subtitle: 'All dispatches grouped by destination City',
-        reportKey: 'dispatchReport',
-        groupBy: 'dispatchCity',
-        filters: {},
-        customRule: { enabled: false, field: '', operator: 'contains', value: '' }
-    },
-    {
-        id: 'bp_transport_summary',
-        title: 'Transport Courier Summary',
-        subtitle: 'Dispatches grouped by Transport / Courier',
-        reportKey: 'dispatchReport',
-        groupBy: 'transportName',
-        filters: {},
-        customRule: { enabled: false, field: '', operator: 'contains', value: '' }
-    },
-    {
-        id: 'bp_low_stock',
-        title: 'Reorder Shortfall Sheet',
-        subtitle: 'Low-stock raw & packaging items to purchase',
-        reportKey: 'lowStockReport',
-        groupBy: '',
-        filters: {},
-        customRule: { enabled: false, field: '', operator: 'contains', value: '' }
-    },
-    {
-        id: 'bp_urgent_orders',
-        title: 'Urgent Orders Only',
-        subtitle: 'High-priority PIs needing fast tracking',
-        reportKey: 'ordersReport',
-        groupBy: '',
-        filters: { orderPriority: 'urgent' },
-        customRule: { enabled: false, field: '', operator: 'contains', value: '' }
-    },
-    {
-        id: 'bp_cat_valuation',
-        title: 'Category Stock Value',
-        subtitle: 'Inventory value rolled up by Category',
-        reportKey: 'inventoryReport',
-        groupBy: 'category',
-        filters: {},
-        customRule: { enabled: false, field: '', operator: 'contains', value: '' }
-    }
-];
-
-const DEFAULT_CUSTOM_RULE = {
-    enabled: false,
-    field: '',
-    operator: 'contains',
-    value: ''
-};
-
 export default function ReportsModule() {
     const { hasPermission, isAdmin } = useAuth();
     const canView = isAdmin || hasPermission('reports', ACTIONS.VIEW);
@@ -553,30 +355,25 @@ export default function ReportsModule() {
     const [fromDate, setFromDate] = useState(getTodayIst);
     const [toDate, setToDate] = useState(getTodayIst);
 
-    // Generic Report Builder State
-    const [activeReportKey, setActiveReportKey] = useState('logs');
+    // Simplified Report State
+    const [activeReportKey, setActiveReportKey] = useState('ordersReport');
     const [searchQuery, setSearchQuery] = useState('');
     const [dropdownFilters, setDropdownFilters] = useState({});
-    const [customRule, setCustomRule] = useState(DEFAULT_CUSTOM_RULE);
     const [groupByField, setGroupByField] = useState('');
     const [sortConfig, setSortConfig] = useState({ key: '', dir: 'desc' });
-    const [showAdvancedBuilder, setShowAdvancedBuilder] = useState(false);
     const [showColumnPicker, setShowColumnPicker] = useState(false);
-
-    // Per-report hidden column overrides
     const [hiddenColsByReport, setHiddenColsByReport] = useState({});
 
-    // Saved User Custom Templates (localStorage)
-    const [savedPresets, setSavedPresets] = useState(() => {
-        try {
-            const raw = localStorage.getItem(PRESET_STORAGE_KEY);
-            return raw ? JSON.parse(raw) : [];
-        } catch {
-            return [];
-        }
-    });
-    const [presetNameInput, setPresetNameInput] = useState('');
-    const [showSavePresetBox, setShowSavePresetBox] = useState(false);
+    const visibleSchemas = useMemo(() => {
+        const list = Object.values(REPORT_SCHEMAS).filter((s) =>
+            isAdmin || !s.moduleKey || hasPermission(s.moduleKey, ACTIONS.VIEW)
+        );
+        return list.length > 0 ? list : Object.values(REPORT_SCHEMAS);
+    }, [isAdmin, hasPermission]);
+
+    const resolvedReportKey = visibleSchemas.some((s) => s.key === activeReportKey)
+        ? activeReportKey
+        : visibleSchemas[0]?.key || 'ordersReport';
 
     const formattedQueryDate = useMemo(() => {
         if (reportType === 'daily') return selectedDate;
@@ -591,31 +388,22 @@ export default function ReportsModule() {
         toDate
     );
 
-    const activeSchema = REPORT_SCHEMAS[activeReportKey] || REPORT_SCHEMAS.logs;
+    const activeSchema = REPORT_SCHEMAS[resolvedReportKey] || REPORT_SCHEMAS.ordersReport;
 
     // Extract raw rows for currently selected dataset
     const rawRows = useMemo(() => {
         if (!reportData) return [];
-        if (activeReportKey === 'lowStockReport') {
-            const inv = reportData.inventoryReport || [];
-            return inv
-                .filter((r) => r.isLowStock === 'Low Stock' && r.category !== 'Rejected')
-                .map((r) => {
-                    const shortfallQty = Math.max(
-                        0,
-                        Number(r.minStockQty || 0) - Number(r.stock || 0)
-                    );
-                    const reorderCost = Number((shortfallQty * Number(r.unitCost || 0)).toFixed(2));
-                    return { ...r, shortfallQty, reorderCost };
-                });
-        }
-        return reportData[activeReportKey] || [];
-    }, [reportData, activeReportKey]);
+        return reportData[resolvedReportKey] || [];
+    }, [reportData, resolvedReportKey]);
 
     // Build dynamic dropdown options from current dataset
     const dynamicFilterOptions = useMemo(() => {
         const result = {};
         activeSchema.filters.forEach((f) => {
+            if (Array.isArray(f.staticOptions)) {
+                result[f.key] = f.staticOptions;
+                return;
+            }
             const uniqueVals = Array.from(
                 new Set(
                     rawRows
@@ -643,61 +431,37 @@ export default function ReportsModule() {
             ];
         }
 
-        const customHidden = hiddenColsByReport[activeReportKey];
+        const customHidden = hiddenColsByReport[resolvedReportKey];
         if (Array.isArray(customHidden)) {
             const visible = activeSchema.columns.filter((c) => !customHidden.includes(c.key));
             return visible.length > 0 ? visible : activeSchema.columns;
         }
         return activeSchema.columns.filter((c) => !c.defaultHidden);
-    }, [activeSchema, activeReportKey, groupByField, hiddenColsByReport]);
+    }, [activeSchema, resolvedReportKey, groupByField, hiddenColsByReport]);
 
-    // Step 1 Filtering (Search + Dropdowns + Custom Condition Rule)
+    // Step 1 Filtering (Search + Dropdowns)
     const filteredRawRows = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
 
         return rawRows.filter((row) => {
-            // Dropdown filters
             for (const f of activeSchema.filters) {
                 const selectedVal = dropdownFilters[f.key];
-                if (selectedVal && selectedVal !== 'all') {
-                    if (String(row[f.key] ?? '').trim() !== selectedVal) {
-                        return false;
+                if (!selectedVal || selectedVal === 'all') continue;
+
+                if (f.key === 'stockView') {
+                    if (selectedVal === 'Low Stock Only') {
+                        if (!(row.isLowStock === 'Low Stock' && row.category !== 'Rejected')) return false;
+                    } else if (selectedVal === 'Rejected Pool Only') {
+                        if (row.category !== 'Rejected') return false;
                     }
+                    continue;
                 }
-            }
 
-            // Custom field condition filter
-            if (customRule.enabled && customRule.field && customRule.value !== '') {
-                const rawCell = row[customRule.field];
-                const cellStr = String(rawCell ?? '').toLowerCase();
-                const targetStr = String(customRule.value).trim().toLowerCase();
-                const cellNum = Number(rawCell);
-                const targetNum = Number(customRule.value);
-
-                if (customRule.operator === 'contains' && !cellStr.includes(targetStr)) {
-                    return false;
-                }
-                if (customRule.operator === 'eq' && cellStr !== targetStr) {
-                    return false;
-                }
-                if (customRule.operator === 'neq' && cellStr === targetStr) {
-                    return false;
-                }
-                if (
-                    customRule.operator === 'gt' &&
-                    !(Number.isFinite(cellNum) && Number.isFinite(targetNum) && cellNum > targetNum)
-                ) {
-                    return false;
-                }
-                if (
-                    customRule.operator === 'lt' &&
-                    !(Number.isFinite(cellNum) && Number.isFinite(targetNum) && cellNum < targetNum)
-                ) {
+                if (String(row[f.key] ?? '').trim() !== selectedVal) {
                     return false;
                 }
             }
 
-            // Free-text global search across all columns
             if (q) {
                 const matches = activeSchema.columns.some((col) =>
                     String(row[col.key] ?? '')
@@ -709,7 +473,7 @@ export default function ReportsModule() {
 
             return true;
         });
-    }, [rawRows, searchQuery, dropdownFilters, customRule, activeSchema]);
+    }, [rawRows, searchQuery, dropdownFilters, activeSchema]);
 
     // Step 2 Grouping (Rollup Aggregation) + Step 3 Sorting
     const processedRows = useMemo(() => {
@@ -807,24 +571,13 @@ export default function ReportsModule() {
         setDropdownFilters({});
         setGroupByField('');
         setSortConfig({ key: '', dir: 'desc' });
-        setCustomRule(DEFAULT_CUSTOM_RULE);
         setShowColumnPicker(false);
-    };
-
-    const applyBlueprint = (bp) => {
-        setActiveReportKey(bp.reportKey);
-        setDropdownFilters(bp.filters || {});
-        setGroupByField(bp.groupBy || '');
-        setCustomRule(bp.customRule || DEFAULT_CUSTOM_RULE);
-        setSortConfig({ key: '', dir: 'desc' });
-        setSearchQuery('');
     };
 
     const handleResetFilters = () => {
         setSearchQuery('');
         setDropdownFilters({});
         setGroupByField('');
-        setCustomRule(DEFAULT_CUSTOM_RULE);
         setSortConfig({ key: '', dir: 'desc' });
     };
 
@@ -838,71 +591,26 @@ export default function ReportsModule() {
 
     const handleToggleColumn = (colKey) => {
         setHiddenColsByReport((prev) => {
-            const currentHidden = Array.isArray(prev[activeReportKey])
-                ? prev[activeReportKey]
+            const currentHidden = Array.isArray(prev[resolvedReportKey])
+                ? prev[resolvedReportKey]
                 : activeSchema.columns.filter((c) => c.defaultHidden).map((c) => c.key);
             const nextHidden = currentHidden.includes(colKey)
                 ? currentHidden.filter((k) => k !== colKey)
                 : [...currentHidden, colKey];
-            return { ...prev, [activeReportKey]: nextHidden };
+            return { ...prev, [resolvedReportKey]: nextHidden };
         });
     };
 
     const handleShowAllColumns = () => {
-        setHiddenColsByReport((prev) => ({ ...prev, [activeReportKey]: [] }));
+        setHiddenColsByReport((prev) => ({ ...prev, [resolvedReportKey]: [] }));
     };
 
     const handleResetDefaultColumns = () => {
         setHiddenColsByReport((prev) => {
             const copy = { ...prev };
-            delete copy[activeReportKey];
+            delete copy[resolvedReportKey];
             return copy;
         });
-    };
-
-    const handleSavePreset = () => {
-        const name = presetNameInput.trim();
-        if (!name) return;
-        const newPreset = {
-            id: `user_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${savedPresets.length + 1}`,
-            title: name,
-            subtitle: `${activeSchema.label}${groupByField ? ` (Grouped by ${groupByField})` : ''}`,
-            reportKey: activeReportKey,
-            groupBy: groupByField,
-            filters: dropdownFilters,
-            customRule,
-            hiddenCols: hiddenColsByReport[activeReportKey] || null
-        };
-        const updated = [...savedPresets, newPreset];
-        setSavedPresets(updated);
-        try {
-            localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(updated));
-        } catch {
-            // ignore storage errors
-        }
-        setPresetNameInput('');
-        setShowSavePresetBox(false);
-    };
-
-    const handleLoadSavedPreset = (preset) => {
-        applyBlueprint(preset);
-        if (Array.isArray(preset.hiddenCols)) {
-            setHiddenColsByReport((prev) => ({
-                ...prev,
-                [preset.reportKey]: preset.hiddenCols
-            }));
-        }
-    };
-
-    const handleDeletePreset = (e, id) => {
-        e.stopPropagation();
-        const updated = savedPresets.filter((p) => p.id !== id);
-        setSavedPresets(updated);
-        try {
-            localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(updated));
-        } catch {
-            // ignore
-        }
     };
 
     const sanitizeCsvCell = (val) => {
@@ -950,7 +658,7 @@ export default function ReportsModule() {
                 : formattedQueryDate || 'today';
         link.setAttribute(
             'download',
-            `Rudra_ERP_${activeReportKey}${groupByField ? `_by_${groupByField}` : ''}_${scopeTag}.csv`
+            `ERP_Report_${resolvedReportKey}${groupByField ? `_by_${groupByField}` : ''}_${scopeTag}.csv`
         );
         document.body.appendChild(link);
         link.click();
@@ -971,7 +679,7 @@ export default function ReportsModule() {
             ? `Monthly: ${selectedDate.slice(0, 7)}`
             : reportType === 'range'
             ? `Range: ${fromDate} to ${toDate}`
-            : 'All-Time Ledger';
+            : 'All Time';
 
     if (!canView) {
         return (
@@ -992,10 +700,10 @@ export default function ReportsModule() {
                         <div className="flex items-center gap-2 flex-wrap">
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold">
                                 <SlidersHorizontal size={12} />
-                                Generic Report Studio
+                                ERP Reports
                             </span>
                             <span className="text-[11px] font-medium text-slate-400">
-                                12 Live Datasets • Dynamic Group By • Custom Filters • Export & Print
+                                {visibleSchemas.length} Module Reports • Clean Filters • Summarize By • Export &amp; Print
                             </span>
                         </div>
                         <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 mt-1 tracking-tight">
@@ -1178,63 +886,19 @@ export default function ReportsModule() {
                 </div>
             </div>
 
-            {/* REPORT SOURCE SELECTOR + ONE-CLICK GENERIC BLUEPRINTS */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 space-y-4 no-print">
+            {/* CLEAN NON-OVERLAPPING REPORT DATASET CARDS */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 space-y-3 no-print">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h2 className="text-xs font-extrabold text-slate-500 uppercase tracking-wider">
-                        1. Choose Report Dataset
+                        Choose Report ({visibleSchemas.length} Core Modules)
                     </h2>
-                    <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setShowSavePresetBox((v) => !v)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
-                        >
-                            <Bookmark size={13} />
-                            Save Current Setup
-                        </button>
-                    </div>
                 </div>
 
-                {showSavePresetBox && (
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-3 rounded-xl bg-indigo-50/70 border border-indigo-200">
-                        <input
-                            type="text"
-                            placeholder="Preset name (e.g. Rajkot Monthly Dispatch, Urgent Pending)..."
-                            value={presetNameInput}
-                            onChange={(e) => setPresetNameInput(e.target.value)}
-                            className="flex-1 bg-white border border-indigo-200 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500"
-                        />
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={handleSavePreset}
-                                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 cursor-pointer"
-                            >
-                                Save Template
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setShowSavePresetBox(false)}
-                                className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer"
-                            >
-                                Cancel
-                            </button>
-                        </div>
-                    </div>
-                )}
-
-                {/* All 12 Dataset Cards / Buttons */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2">
-                    {Object.values(REPORT_SCHEMAS).map((schema) => {
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                    {visibleSchemas.map((schema) => {
                         const Icon = schema.icon;
-                        const isActive = activeReportKey === schema.key;
-                        const count =
-                            schema.key === 'lowStockReport'
-                                ? (reportData?.inventoryReport || []).filter(
-                                      (r) => r.isLowStock === 'Low Stock' && r.category !== 'Rejected'
-                                  ).length
-                                : (reportData?.[schema.key] || []).length;
+                        const isActive = resolvedReportKey === schema.key;
+                        const count = (reportData?.[schema.key] || []).length;
 
                         return (
                             <button
@@ -1267,54 +931,9 @@ export default function ReportsModule() {
                         );
                     })}
                 </div>
-
-                {/* One-Click Blueprints + User Saved Presets */}
-                <div className="pt-2 border-t border-slate-100">
-                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-                        Quick Report Templates (1-Click Auto Group & Filter)
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                        {QUICK_BLUEPRINTS.map((bp) => (
-                            <button
-                                key={bp.id}
-                                type="button"
-                                title={bp.subtitle}
-                                onClick={() => applyBlueprint(bp)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 hover:border-slate-300 text-xs font-semibold text-slate-700 hover:text-slate-950 transition-colors cursor-pointer"
-                            >
-                                <FileSpreadsheet size={12} className="text-slate-500" />
-                                {bp.title}
-                            </button>
-                        ))}
-                        {savedPresets.map((preset) => (
-                            <div
-                                key={preset.id}
-                                onClick={() => handleLoadSavedPreset(preset)}
-                                role="button"
-                                tabIndex={0}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') handleLoadSavedPreset(preset);
-                                }}
-                                title={preset.subtitle}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold text-emerald-800 cursor-pointer"
-                            >
-                                <Bookmark size={12} />
-                                {preset.title}
-                                <button
-                                    type="button"
-                                    onClick={(e) => handleDeletePreset(e, preset.id)}
-                                    className="ml-1 text-emerald-600 hover:text-rose-600"
-                                    aria-label="Delete saved template"
-                                >
-                                    <Trash2 size={11} />
-                                </button>
-                            </div>
-                        ))}
-                    </div>
-                </div>
             </div>
 
-            {/* GENERIC QUERY BUILDER: SEARCH + FILTERS + GROUP BY + CUSTOM CONDITION + COLUMNS */}
+            {/* SIMPLIFIED SINGLE FILTER BAR: SEARCH + DROPDOWNS + SUMMARIZE BY + COLUMNS */}
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 space-y-3 no-print">
                 <div className="flex flex-col xl:flex-row xl:items-center gap-3">
                     {/* Global Search */}
@@ -1327,7 +946,7 @@ export default function ReportsModule() {
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder={`Search anything inside ${activeSchema.label}...`}
+                            placeholder={`Search inside ${activeSchema.label}...`}
                             className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-indigo-400 text-xs sm:text-sm font-medium text-slate-800 outline-none transition-all"
                         />
                         {searchQuery && (
@@ -1341,7 +960,7 @@ export default function ReportsModule() {
                         )}
                     </div>
 
-                    {/* Dynamic Dataset Filters */}
+                    {/* Contextual Filters (Max 2-3 clean filters per report) */}
                     <div className="flex flex-wrap items-center gap-2">
                         {activeSchema.filters.map((f) => {
                             const opts = dynamicFilterOptions[f.key] || [];
@@ -1367,7 +986,7 @@ export default function ReportsModule() {
                             );
                         })}
 
-                        {/* Dynamic Group-By Selector */}
+                        {/* Summarize By Selector */}
                         {activeSchema.groupBy.length > 0 && (
                             <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60">
                                 <Layers size={14} className="text-indigo-600 shrink-0" />
@@ -1379,29 +998,15 @@ export default function ReportsModule() {
                                     }}
                                     className="bg-transparent text-xs font-bold text-indigo-800 outline-none cursor-pointer"
                                 >
-                                    <option value="">Group By: None (Raw Rows)</option>
+                                    <option value="">Summarize: Detailed Rows</option>
                                     {activeSchema.groupBy.map((g) => (
                                         <option key={g.key} value={g.key}>
-                                            Group By: {g.label}
+                                            By {g.label}
                                         </option>
                                     ))}
                                 </select>
                             </div>
                         )}
-
-                        {/* Advanced Rule Toggle */}
-                        <button
-                            type="button"
-                            onClick={() => setShowAdvancedBuilder((v) => !v)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
-                                customRule.enabled || showAdvancedBuilder
-                                    ? 'bg-slate-900 text-white border-slate-900'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                            }`}
-                        >
-                            <Filter size={14} />
-                            Condition
-                        </button>
 
                         {/* Column Chooser Toggle */}
                         {!groupByField && (
@@ -1422,7 +1027,6 @@ export default function ReportsModule() {
                         {/* Reset */}
                         {(searchQuery ||
                             groupByField ||
-                            customRule.enabled ||
                             Object.values(dropdownFilters).some((v) => v && v !== 'all')) && (
                             <button
                                 type="button"
@@ -1435,75 +1039,6 @@ export default function ReportsModule() {
                         )}
                     </div>
                 </div>
-
-                {/* Custom Field Condition Rule Drawer */}
-                {showAdvancedBuilder && (
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col md:flex-row md:items-center gap-2.5">
-                        <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider shrink-0">
-                            Generic Condition:
-                        </span>
-                        <select
-                            value={customRule.field || activeSchema.columns[0]?.key || ''}
-                            onChange={(e) =>
-                                setCustomRule((prev) => ({
-                                    ...prev,
-                                    enabled: true,
-                                    field: e.target.value
-                                }))
-                            }
-                            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 outline-none"
-                        >
-                            {activeSchema.columns.map((c) => (
-                                <option key={c.key} value={c.key}>
-                                    {c.label}
-                                </option>
-                            ))}
-                        </select>
-
-                        <select
-                            value={customRule.operator}
-                            onChange={(e) =>
-                                setCustomRule((prev) => ({
-                                    ...prev,
-                                    enabled: true,
-                                    operator: e.target.value
-                                }))
-                            }
-                            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 outline-none"
-                        >
-                            <option value="contains">Contains</option>
-                            <option value="eq">Equals (=)</option>
-                            <option value="neq">Not Equals (!=)</option>
-                            <option value="gt">Greater Than (&gt;)</option>
-                            <option value="lt">Less Than (&lt;)</option>
-                        </select>
-
-                        <input
-                            type="text"
-                            value={customRule.value}
-                            onChange={(e) =>
-                                setCustomRule((prev) => ({
-                                    ...prev,
-                                    enabled: e.target.value.trim().length > 0,
-                                    field: prev.field || activeSchema.columns[0]?.key || '',
-                                    value: e.target.value
-                                }))
-                            }
-                            placeholder="Enter value (e.g. 100 or Rajkot)..."
-                            className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 outline-none"
-                        />
-
-                        {customRule.enabled && (
-                            <button
-                                type="button"
-                                onClick={() => setCustomRule(DEFAULT_CUSTOM_RULE)}
-                                className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-rose-600 text-xs font-bold cursor-pointer"
-                            >
-                                Clear Rule
-                            </button>
-                        )}
-                    </div>
-                )}
 
                 {/* Column Customizer Panel */}
                 {showColumnPicker && !groupByField && (

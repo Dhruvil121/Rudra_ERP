@@ -22,8 +22,13 @@ import {
     UNIT_OPTIONS,
     formatOrderProductName,
     formatOrderQty,
+    formatSheetDate,
+    getIstNextDayIso,
+    getIstTodayIso,
+    isTodayOrNextDayIso,
     normalizeUnitShort,
-    normalizeUnitType
+    normalizeUnitType,
+    toIsoDateStr
 } from '../utils/orderFormat';
 
 export default function OrderModule() {
@@ -953,13 +958,12 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
     const quickAddInventoryMutation = useQuickAddInventoryItem();
     const { showToast } = useFeedback();
 
+    const todayIso = getIstTodayIso();
+    const tomorrowIso = getIstNextDayIso();
+
     const getSafeInputDate = (dateString) => {
-        if (!dateString) return new Date().toISOString().split('T')[0];
-        try {
-            return new Date(dateString).toISOString().split('T')[0];
-        } catch {
-            return new Date().toISOString().split('T')[0];
-        }
+        const parsed = toIsoDateStr(dateString);
+        return parsed || todayIso;
     };
 
     const [formData, setFormData] = useState(
@@ -985,7 +989,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 piNo: '',
                 name: '',
                 partyCode: '',
-                date: new Date().toISOString().split('T')[0],
+                date: todayIso,
                 brandName: '',
                 box: '',
                 city: '',
@@ -1363,6 +1367,12 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             showToast('Customer Name is required', 'warning');
             return;
         }
+        const normalizedDate = toIsoDateStr(formData.date) || todayIso;
+        const originalDate = isEditing ? toIsoDateStr(order?.date) : '';
+        if ((!isEditing || normalizedDate !== originalDate) && !isTodayOrNextDayIso(normalizedDate)) {
+            showToast(`Order date can only be Today (${formatSheetDate(todayIso)}) or Next Day (${formatSheetDate(tomorrowIso)})`, 'warning');
+            return;
+        }
         try {
             const normalizedItems = (formData.items || []).map((item) => {
                 const isPieces = normalizeUnitType(item.unitType) === 'Pieces';
@@ -1376,7 +1386,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     qty: isPieces && (left > 0 || right > 0) ? String(left + right) : String(Number(item.qty || 0))
                 };
             });
-            await onSave({ ...formData, items: normalizedItems });
+            await onSave({ ...formData, date: normalizedDate, items: normalizedItems });
             showToast('Order saved successfully!', 'success');
             onNavigate('list');
         } catch (e) {
@@ -1479,7 +1489,40 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     </div>
 
                     <FormInput label="Order Code (PI No.)" name="piNo" value={formData.piNo} onChange={(e) => setFormData(p => ({ ...p, piNo: e.target.value }))} placeholder="Auto-generated if blank" />
-                    <FormInput label="Date" name="date" type="date" value={formData.date} onChange={(e) => setFormData(p => ({ ...p, date: e.target.value }))} />
+                    <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                            <label className="text-sm font-medium text-slate-500">Order Date (Today / Next Day)</label>
+                            <div className="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setFormData(p => ({ ...p, date: todayIso }))}
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                                        formData.date === todayIso ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
+                                    }`}
+                                >
+                                    Today
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setFormData(p => ({ ...p, date: tomorrowIso }))}
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                                        formData.date === tomorrowIso ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
+                                    }`}
+                                >
+                                    Next
+                                </button>
+                            </div>
+                        </div>
+                        <input
+                            type="date"
+                            name="date"
+                            min={todayIso}
+                            max={tomorrowIso}
+                            value={formData.date || ''}
+                            onChange={(e) => setFormData(p => ({ ...p, date: e.target.value }))}
+                            className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-sm focus:outline-none focus:border-slate-400 font-semibold"
+                        />
+                    </div>
                     <FormInput label="Brand Name" name="brandName" value={formData.brandName} onChange={(e) => setFormData(p => ({ ...p, brandName: e.target.value }))} />
                     <FormInput label="Box" name="box" value={formData.box} onChange={(e) => setFormData(p => ({ ...p, box: e.target.value }))} />
                     <FormInput label="City" name="city" value={formData.city} onChange={(e) => setFormData(p => ({ ...p, city: e.target.value }))} />

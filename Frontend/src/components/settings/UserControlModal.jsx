@@ -4,7 +4,8 @@ import {
     Building2, Shield, KeyRound, Settings as SettingsIcon
 } from 'lucide-react';
 import { ERP_MODULES } from '../../config/modules';
-import { USER_ROLE_OPTIONS, normalizeUserPerms, buildPermissionPreset } from './adminPresets';
+import { useAuth } from '../../context/authStore';
+import { USER_ROLE_OPTIONS, ORG_STAFF_ROLE_OPTIONS, normalizeUserPerms, buildPermissionPreset } from './adminPresets';
 
 export default function UserControlModal({
     userToEdit = null,
@@ -15,8 +16,19 @@ export default function UserControlModal({
     updateMutation,
     onSaved
 }) {
+    const { user: currentUser, activeOrg } = useAuth();
+    const isMainAdmin = currentUser?.role === 'super_admin';
     const isEdit = Boolean(userToEdit?._id);
     const isSuperTarget = userToEdit?.role === 'super_admin';
+    const isAdminTargetLocked = !isMainAdmin && userToEdit?.role === 'admin';
+
+    const scopedModules = isMainAdmin || !Array.isArray(activeOrg?.enabledModules) || activeOrg.enabledModules.length === 0
+        ? ERP_MODULES
+        : ERP_MODULES.filter((m) =>
+            activeOrg.enabledModules.some((em) => String(em).trim().toLowerCase() === m.id.toLowerCase())
+        );
+
+    const roleChoices = isMainAdmin ? USER_ROLE_OPTIONS : ORG_STAFF_ROLE_OPTIONS;
 
     const [form, setForm] = useState(() => {
         const defaultOrgIds = organizations
@@ -127,10 +139,18 @@ export default function UserControlModal({
             email: form.email.trim(),
             phone: form.phone.trim(),
             department: form.department.trim(),
-            ...(isSuperTarget ? {} : { role: form.role, isActive: form.isActive, permissions: form.permissions }),
-            allOrganizations: form.allOrganizations,
-            organizationIds: form.allOrganizations ? [] : form.organizationIds,
-            defaultOrganizationId: form.defaultOrganizationId || (form.organizationIds[0] || ''),
+            ...(isSuperTarget || isAdminTargetLocked ? {} : { role: form.role, isActive: form.isActive, permissions: form.permissions }),
+            ...(isMainAdmin
+                ? {
+                    allOrganizations: form.allOrganizations,
+                    organizationIds: form.allOrganizations ? [] : form.organizationIds,
+                    defaultOrganizationId: form.defaultOrganizationId || (form.organizationIds[0] || ''),
+                }
+                : {
+                    allOrganizations: false,
+                    organizationIds: activeOrg?._id ? [String(activeOrg._id)] : form.organizationIds,
+                    defaultOrganizationId: activeOrg?._id ? String(activeOrg._id) : form.defaultOrganizationId,
+                }),
             ...(form.password ? { password: form.password, newPassword: form.password } : {}),
         };
 
@@ -239,12 +259,13 @@ export default function UserControlModal({
                                     <label className="text-[11px] font-bold text-slate-600 uppercase block mb-1">Role</label>
                                     <select
                                         value={form.role}
-                                        disabled={isSuperTarget}
+                                        disabled={isSuperTarget || isAdminTargetLocked}
                                         onChange={(e) => setForm({ ...form, role: e.target.value })}
                                         className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded outline-none focus:border-blue-600 font-semibold bg-white disabled:bg-slate-100"
                                     >
-                                        {isSuperTarget && <option value="super_admin">Super Admin</option>}
-                                        {USER_ROLE_OPTIONS.map((r) => (
+                                        {isSuperTarget && <option value="super_admin">Main Admin (Platform)</option>}
+                                        {isAdminTargetLocked && <option value="admin">Org Admin (Client)</option>}
+                                        {!isSuperTarget && !isAdminTargetLocked && roleChoices.map((r) => (
                                             <option key={r.value} value={r.value}>{r.label}</option>
                                         ))}
                                     </select>
@@ -296,72 +317,82 @@ export default function UserControlModal({
                             )}
 
                             {/* Organization Access Section */}
-                            <div className="p-3.5 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                                        <Building2 className="w-3.5 h-3.5 text-[#0d9488]" /> Assigned Organizations
-                                    </span>
-                                    <label className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.allOrganizations}
-                                            onChange={(e) => setForm({ ...form, allOrganizations: e.target.checked })}
-                                            className="rounded text-indigo-600"
-                                        />
-                                        <span>Allow Access to ALL Organizations</span>
-                                    </label>
+                            {isMainAdmin ? (
+                                <div className="p-3.5 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                                            <Building2 className="w-3.5 h-3.5 text-[#0d9488]" /> Assigned Organizations
+                                        </span>
+                                        <label className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.allOrganizations}
+                                                onChange={(e) => setForm({ ...form, allOrganizations: e.target.checked })}
+                                                className="rounded text-indigo-600"
+                                            />
+                                            <span>Allow Access to ALL Organizations</span>
+                                        </label>
+                                    </div>
+
+                                    {!form.allOrganizations && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            {organizations.map((org) => {
+                                                const checked = form.organizationIds.includes(String(org._id));
+                                                return (
+                                                    <label
+                                                        key={org._id}
+                                                        className={`flex items-center justify-between p-2 rounded border text-xs cursor-pointer ${
+                                                            checked ? 'bg-white border-[#0d9488] font-bold text-slate-900' : 'bg-white/60 border-slate-200 text-slate-600'
+                                                        }`}
+                                                    >
+                                                        <span className="flex items-center gap-2 truncate">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={checked}
+                                                                onChange={() => toggleOrgAccess(org._id)}
+                                                                className="rounded text-[#0d9488]"
+                                                            />
+                                                            <span className="truncate">{org.orgCode} : {org.name}</span>
+                                                        </span>
+                                                        {org.isDefault && (
+                                                            <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">Default</span>
+                                                        )}
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+
+                                    {organizations.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                                            <span className="text-[11px] font-bold text-slate-500 uppercase">Default Startup Org:</span>
+                                            <select
+                                                value={form.defaultOrganizationId}
+                                                onChange={(e) => setForm({ ...form, defaultOrganizationId: e.target.value })}
+                                                className="px-2.5 py-1 text-xs border border-slate-300 rounded bg-white font-semibold"
+                                            >
+                                                <option value="">System Default</option>
+                                                {(form.allOrganizations
+                                                    ? organizations
+                                                    : organizations.filter((o) => form.organizationIds.includes(String(o._id)))
+                                                ).map((o) => (
+                                                    <option key={o._id} value={o._id}>
+                                                        {o.orgCode} : {o.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
                                 </div>
-
-                                {!form.allOrganizations && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        {organizations.map((org) => {
-                                            const checked = form.organizationIds.includes(String(org._id));
-                                            return (
-                                                <label
-                                                    key={org._id}
-                                                    className={`flex items-center justify-between p-2 rounded border text-xs cursor-pointer ${
-                                                        checked ? 'bg-white border-[#0d9488] font-bold text-slate-900' : 'bg-white/60 border-slate-200 text-slate-600'
-                                                    }`}
-                                                >
-                                                    <span className="flex items-center gap-2 truncate">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={checked}
-                                                            onChange={() => toggleOrgAccess(org._id)}
-                                                            className="rounded text-[#0d9488]"
-                                                        />
-                                                        <span className="truncate">{org.orgCode} : {org.name}</span>
-                                                    </span>
-                                                    {org.isDefault && (
-                                                        <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">Default</span>
-                                                    )}
-                                                </label>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-
-                                {organizations.length > 0 && (
-                                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                                        <span className="text-[11px] font-bold text-slate-500 uppercase">Default Startup Org:</span>
-                                        <select
-                                            value={form.defaultOrganizationId}
-                                            onChange={(e) => setForm({ ...form, defaultOrganizationId: e.target.value })}
-                                            className="px-2.5 py-1 text-xs border border-slate-300 rounded bg-white font-semibold"
-                                        >
-                                            <option value="">System Default</option>
-                                            {(form.allOrganizations
-                                                ? organizations
-                                                : organizations.filter((o) => form.organizationIds.includes(String(o._id)))
-                                            ).map((o) => (
-                                                <option key={o._id} value={o._id}>
-                                                    {o.orgCode} : {o.name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                )}
-                            </div>
+                            ) : (
+                                <div className="p-3 bg-teal-50/70 rounded-lg border border-teal-200 text-xs text-slate-700 flex items-center gap-2">
+                                    <Building2 className="w-4 h-4 text-[#0d9488] shrink-0" />
+                                    <span>
+                                        Client Workspace Lock: User operates strictly inside{' '}
+                                        <strong>{activeOrg ? `${activeOrg.orgCode} : ${activeOrg.name}` : 'your organization'}</strong>.
+                                    </span>
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -389,7 +420,7 @@ export default function UserControlModal({
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                                {ERP_MODULES.map((mod) => {
+                                {scopedModules.map((mod) => {
                                     const current = form.permissions[mod.id] || [];
                                     const allOn = mod.actions.every((a) => current.includes(a));
                                     return (
