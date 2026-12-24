@@ -3,6 +3,7 @@ import dbConnect from "../../../lib/mongodb";
 import ProcessSequence from "../../models/ProcessSequence";
 import { checkPermission, ACTIONS } from "../../../lib/auth";
 import { resolveOrganizationContext, withOrgFilter } from "../../../lib/orgContext";
+import { hasProcessWorkStarted } from "../../../lib/processStatus";
 
 export async function GET() {
     try {
@@ -64,7 +65,7 @@ export async function GET() {
             }
 
             existing.stepsCount += steps.length;
-            if (steps.length > 0 || Boolean(seqStart || seqEnd)) {
+            if (hasProcessWorkStarted(steps, meta)) {
                 existing.hasStarted = true;
             }
 

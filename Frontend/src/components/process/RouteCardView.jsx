@@ -227,6 +227,7 @@ export default function RouteCardView({
     onUpdateMeta,
     onFieldChange,
     onStepUpdate,
+    onOperatorCommit,
     onAddSectionStep,
     onRemoveStep,
     routeCardTemplates,
@@ -935,6 +936,16 @@ export default function RouteCardView({
                                                                 placeholder="Name / Party"
                                                                 value={step.partyName || f.partyName || ''}
                                                                 disabled={isDispatched}
+                                                                onFocus={(e) => {
+                                                                    e.target.dataset.initialVal = e.target.value;
+                                                                }}
+                                                                onBlur={(e) => {
+                                                                    const prev = String(e.target.dataset.initialVal || '').trim();
+                                                                    const next = String(e.target.value || '').trim();
+                                                                    if (prev !== next) {
+                                                                        onOperatorCommit?.(step.stepId, e.target.value);
+                                                                    }
+                                                                }}
                                                                 onChange={(e) =>
                                                                     onStepUpdate(step.stepId, {
                                                                         partyName: e.target.value
@@ -1304,195 +1315,225 @@ export function RouteCardPrintSheet({
     ];
 
     return (
-        <div className="print-only p-1 text-slate-950 text-[8.5px] leading-tight">
-            <table className="w-full border-collapse border-2 border-slate-900 mb-1.5">
-                <tbody>
-                    {/* Row 1: ROUTE CARD banner + START DATE + END DATE + TOTAL DAYS */}
-                    <tr>
-                        <td
-                            colSpan={6}
-                            className="bg-red-600 text-white font-black text-sm px-2.5 py-1 border border-slate-900 tracking-wider text-center"
-                        >
-                            ROUTE CARD
-                        </td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100">
-                            START DATE
-                        </td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-semibold">
-                            {formatPrintDate(routeCardMeta.startDate)}
-                        </td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100">
-                            END DATE
-                        </td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-semibold">
-                            {formatPrintDate(routeCardMeta.endDate)}
-                        </td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100">
-                            TOTAL DAYS
-                        </td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-semibold">
-                            {header.totalDaysLabel === '-' ? '' : header.totalDaysLabel}
-                        </td>
-                    </tr>
-
-                    {/* Row 2: JOB NO | LOGO | PLAN QTY | TOTAL PROD | NO OF CARRET */}
-                    <tr>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">JOB NO</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.jobNo}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">LOGO</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{header.logoName}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PLAN QTY</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.planQty}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">TOTAL PROD</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.liveTotalProd || ''}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">NO OF CARRET</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.noOfCarret || ''}</td>
-                        <td colSpan={2} className="border border-slate-900 px-1.5 py-1" />
-                    </tr>
-
-                    {/* Row 3: PARTY CODE | ITEM CODE | L PRODUCE | L REJ | QTY EACH CARRET | DEPT (Party Name hidden) */}
-                    <tr>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PARTY CODE</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.partyCode}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">ITEM CODE</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.itemCode}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">L PRODUCE</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{nz(routeCardMeta.lProduce)}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">L REJ</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{nz(routeCardMeta.lRej)}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">QTY EACH CARRET</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.qtyEachCarret || ''}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">DEPT:</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.dept || ''}</td>
-                    </tr>
-
-                    {/* Row 4: PART CODE | FINISH | R PRODUCE | R REJ | SIZE | ZONE */}
-                    <tr>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PART CODE</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.partCode}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">FINISH</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.finishName}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">R PRODUCE</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{nz(routeCardMeta.rProduce)}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">R REJ</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{nz(routeCardMeta.rRej)}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">SIZE</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.size}</td>
-                        <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">ZONE:</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.zone || ''}</td>
-                    </tr>
-
-                    {/* Rows 5+: Dynamic BOM In-House Parts (or R-HALL / K-HALL fallback) */}
-                    {bomPartRows.length > 0
-                        ? bomPartRows.map((row) => (
-                              <tr key={row.partKey}>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100 uppercase">
-                                      {row.fieldName}
-                                  </td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-semibold">
-                                      {row.qtyPerSet > 0 ? `${row.qtyPerSet} Pcs/Set` : ''}
-                                  </td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PLAN QTY</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold">{nz(row.planQty)}</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PRODUCE QTY</td>
-                                  <td className="border border-slate-900 px-1.5 py-1">{nz(row.produceQty)}</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">REJ</td>
-                                  <td className="border border-slate-900 px-1.5 py-1">{nz(row.rej)}</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">NO OF DISH</td>
-                                  <td className="border border-slate-900 px-1.5 py-1">{nz(row.noOfDish)}</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">QTY IN EACH DISH</td>
-                                  <td className="border border-slate-900 px-1.5 py-1">{nz(row.qtyInEachDish)}</td>
-                              </tr>
-                          ))
-                        : hallRows.map((row) => (
-                              <tr key={row.label}>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100">{row.label}</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-semibold">{row.nameVal}</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PLAN QTY</td>
-                                  <td className="border border-slate-900 px-1.5 py-1">{row.planVal}</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PRODUCE QTY</td>
-                                  <td className="border border-slate-900 px-1.5 py-1">{row.produceVal}</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">REJ</td>
-                                  <td className="border border-slate-900 px-1.5 py-1">{row.rejVal}</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">NO OF DISH</td>
-                                  <td className="border border-slate-900 px-1.5 py-1">{row.dishVal}</td>
-                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">QTY IN EACH DISH</td>
-                                  <td className="border border-slate-900 px-1.5 py-1">{row.qtyDishVal}</td>
-                              </tr>
-                          ))}
-                </tbody>
-            </table>
-
-            {sectionGroups.map((group) => (
-                <table
-                    key={group.section}
-                    className="w-full border-collapse border-2 border-slate-900 mb-1.5"
-                >
-                    <thead>
-                        <tr className="bg-amber-300 font-black uppercase text-[8.5px]">
-                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">
-                                PROCESS NAME ({group.section})
-                            </th>
-                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">START DATE</th>
-                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">
-                                OPERATOR NAME
-                            </th>
-                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">BATCH NUMBER</th>
-                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">QC</th>
-                            <th className="border border-slate-900 px-1.5 py-0.5 text-right">PLAN QTY</th>
-                            <th className="border border-slate-900 px-1.5 py-0.5 text-right">PROD. QTY</th>
-                            <th className="border border-slate-900 px-1.5 py-0.5 text-right">REJ. QTY.</th>
-                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">
-                                REJECTION REASON
-                            </th>
-                            <th className="border border-slate-900 px-1.5 py-0.5 text-left">SUP. SIGN</th>
-                        </tr>
-                    </thead>
+        <div className="print-only route-card-print-sheet text-slate-950 text-[10px] leading-snug bg-white">
+            <div className="space-y-2.5 flex-1 flex flex-col">
+                <table className="w-full table-fixed border-collapse border-2 border-slate-900">
+                    <colgroup>
+                        <col style={{ width: '8.5%' }} />
+                        <col style={{ width: '8.5%' }} />
+                        <col style={{ width: '8%' }} />
+                        <col style={{ width: '8.5%' }} />
+                        <col style={{ width: '8.5%' }} />
+                        <col style={{ width: '7.5%' }} />
+                        <col style={{ width: '8.5%' }} />
+                        <col style={{ width: '7.5%' }} />
+                        <col style={{ width: '9.5%' }} />
+                        <col style={{ width: '7.5%' }} />
+                        <col style={{ width: '9%' }} />
+                        <col style={{ width: '8.5%' }} />
+                    </colgroup>
                     <tbody>
-                        {group.steps.map((s, idx) => (
-                            <tr key={s.stepId || idx} className="print-break-inside-avoid">
-                                <td className="border border-slate-900 px-1.5 py-0.5 font-bold">
-                                    {s.processName}
-                                </td>
-                                <td className="border border-slate-900 px-1.5 py-0.5">
-                                    {formatPrintDate(s.fields?.startDate)}
-                                </td>
-                                <td className="border border-slate-900 px-1.5 py-0.5">
-                                    {s.partyName || s.fields?.partyName || ''}
-                                </td>
-                                <td className="border border-slate-900 px-1.5 py-0.5">
-                                    {s.fields?.batchNumber || ''}
-                                </td>
-                                <td className="border border-slate-900 px-1.5 py-0.5">
-                                    {s.fields?.qc || ''}
-                                </td>
-                                <td className="border border-slate-900 px-1.5 py-0.5 text-right font-bold">
-                                    {nz(s.fields?.inputQty)}
-                                </td>
-                                <td className="border border-slate-900 px-1.5 py-0.5 text-right font-bold">
-                                    {nz(s.fields?.extra ?? s.fields?.output)}
-                                </td>
-                                <td className="border border-slate-900 px-1.5 py-0.5 text-right">
-                                    {nz(s.fields?.rejection)}
-                                </td>
-                                <td className="border border-slate-900 px-1.5 py-0.5">
-                                    {s.fields?.rejectionReason || ''}
-                                </td>
-                                <td className="border border-slate-900 px-1.5 py-0.5">
-                                    {s.fields?.supSign || ''}
-                                </td>
-                            </tr>
-                        ))}
-                        <tr className="h-4 print-break-inside-avoid">
-                            {Array.from({ length: 10 }).map((_, emptyIdx) => (
-                                <td key={emptyIdx} className="border border-slate-900 px-1.5 py-0.5" />
-                            ))}
+                        {/* Row 1: ROUTE CARD banner + START DATE + END DATE + TOTAL DAYS */}
+                        <tr>
+                            <td
+                                colSpan={6}
+                                className="bg-red-600 text-white font-black text-base px-3 py-2 border border-slate-900 tracking-widest text-center"
+                            >
+                                ROUTE CARD
+                            </td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-100 text-[9px]">
+                                START DATE
+                            </td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-semibold text-center">
+                                {formatPrintDate(routeCardMeta.startDate)}
+                            </td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-100 text-[9px]">
+                                END DATE
+                            </td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-semibold text-center">
+                                {formatPrintDate(routeCardMeta.endDate)}
+                            </td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-100 text-[9px]">
+                                TOTAL DAYS
+                            </td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-semibold text-center">
+                                {header.totalDaysLabel === '-' ? '' : header.totalDaysLabel}
+                            </td>
                         </tr>
+
+                        {/* Row 2: JOB NO | LOGO | PLAN QTY | TOTAL PROD | NO OF CARRET */}
+                        <tr>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">JOB NO</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold">{header.jobNo}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">LOGO</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5">{header.logoName}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">PLAN QTY</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold text-center">{header.planQty}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">TOTAL PROD</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold text-center">{header.liveTotalProd || ''}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">NO OF CARRET</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 text-center">{routeCardMeta.noOfCarret || ''}</td>
+                            <td colSpan={2} className="border border-slate-900 px-1.5 py-1.5" />
+                        </tr>
+
+                        {/* Row 3: PARTY CODE | ITEM CODE | L PRODUCE | L REJ | QTY EACH CARRET | DEPT */}
+                        <tr>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">PARTY CODE</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold">{header.partyCode}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">ITEM CODE</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold">{header.itemCode}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">L PRODUCE</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 text-center">{nz(routeCardMeta.lProduce)}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">L REJ</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 text-center">{nz(routeCardMeta.lRej)}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">QTY EACH CARRET</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 text-center">{routeCardMeta.qtyEachCarret || ''}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">DEPT:</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5">{routeCardMeta.dept || ''}</td>
+                        </tr>
+
+                        {/* Row 4: PART CODE | FINISH | R PRODUCE | R REJ | SIZE | ZONE */}
+                        <tr>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">PART CODE</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold">{header.partCode}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">FINISH</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold">{header.finishName}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">R PRODUCE</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 text-center">{nz(routeCardMeta.rProduce)}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">R REJ</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 text-center">{nz(routeCardMeta.rRej)}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">SIZE</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold">{header.size}</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">ZONE:</td>
+                            <td className="border border-slate-900 px-1.5 py-1.5">{routeCardMeta.zone || ''}</td>
+                        </tr>
+
+                        {/* Rows 5+: Dynamic BOM In-House Parts (or R-HALL / K-HALL fallback) */}
+                        {bomPartRows.length > 0
+                            ? bomPartRows.map((row) => (
+                                  <tr key={row.partKey}>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-100 uppercase text-[9px] truncate">
+                                          {row.fieldName}
+                                      </td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-semibold text-center text-[9px]">
+                                          {row.qtyPerSet > 0 ? `${row.qtyPerSet} Pcs/Set` : ''}
+                                      </td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">PLAN QTY</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold text-center">{nz(row.planQty)}</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">PRODUCE QTY</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 text-center">{nz(row.produceQty)}</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">REJ</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 text-center">{nz(row.rej)}</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">NO OF DISH</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 text-center">{nz(row.noOfDish)}</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">QTY IN EACH DISH</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 text-center">{nz(row.qtyInEachDish)}</td>
+                                  </tr>
+                              ))
+                            : hallRows.map((row) => (
+                                  <tr key={row.label}>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-100 text-[9px]">{row.label}</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-semibold">{row.nameVal}</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">PLAN QTY</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 text-center">{row.planVal}</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">PRODUCE QTY</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 text-center">{row.produceVal}</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">REJ</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 text-center">{row.rejVal}</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">NO OF DISH</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 text-center">{row.dishVal}</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 font-bold bg-slate-50 text-[9px]">QTY IN EACH DISH</td>
+                                      <td className="border border-slate-900 px-1.5 py-1.5 text-center">{row.qtyDishVal}</td>
+                                  </tr>
+                              ))}
                     </tbody>
                 </table>
-            ))}
 
-            <div className="border-2 border-slate-900 px-2 py-1 font-bold">
+                {sectionGroups.map((group) => (
+                    <table
+                        key={group.section}
+                        className="w-full table-fixed border-collapse border-2 border-slate-900 print-break-inside-avoid"
+                    >
+                        <colgroup>
+                            <col style={{ width: '14%' }} />
+                            <col style={{ width: '9.5%' }} />
+                            <col style={{ width: '16%' }} />
+                            <col style={{ width: '9.5%' }} />
+                            <col style={{ width: '5%' }} />
+                            <col style={{ width: '7.5%' }} />
+                            <col style={{ width: '7.5%' }} />
+                            <col style={{ width: '6.5%' }} />
+                            <col style={{ width: '14.5%' }} />
+                            <col style={{ width: '10%' }} />
+                        </colgroup>
+                        <thead>
+                            <tr className="bg-amber-300 font-black uppercase text-[9px]">
+                                <th className="border border-slate-900 px-2 py-1.5 text-left">
+                                    PROCESS NAME ({group.section})
+                                </th>
+                                <th className="border border-slate-900 px-1.5 py-1.5 text-left">START DATE</th>
+                                <th className="border border-slate-900 px-1.5 py-1.5 text-left">
+                                    OPERATOR NAME / PARTY
+                                </th>
+                                <th className="border border-slate-900 px-1.5 py-1.5 text-left">BATCH NO.</th>
+                                <th className="border border-slate-900 px-1 py-1.5 text-center">QC</th>
+                                <th className="border border-slate-900 px-1.5 py-1.5 text-right">PLAN QTY</th>
+                                <th className="border border-slate-900 px-1.5 py-1.5 text-right">PROD. QTY</th>
+                                <th className="border border-slate-900 px-1.5 py-1.5 text-right">REJ. QTY.</th>
+                                <th className="border border-slate-900 px-1.5 py-1.5 text-left">
+                                    REJECTION REASON
+                                </th>
+                                <th className="border border-slate-900 px-1.5 py-1.5 text-left">SUP. SIGN</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {group.steps.map((s, idx) => (
+                                <tr key={s.stepId || idx} className="h-7 print-break-inside-avoid">
+                                    <td className="border border-slate-900 px-2 py-1.5 font-bold">
+                                        {s.processName}
+                                    </td>
+                                    <td className="border border-slate-900 px-1.5 py-1.5">
+                                        {formatPrintDate(s.fields?.startDate)}
+                                    </td>
+                                    <td className="border border-slate-900 px-1.5 py-1.5 font-medium">
+                                        {s.partyName || s.fields?.partyName || ''}
+                                    </td>
+                                    <td className="border border-slate-900 px-1.5 py-1.5">
+                                        {s.fields?.batchNumber || ''}
+                                    </td>
+                                    <td className="border border-slate-900 px-1 py-1.5 text-center">
+                                        {s.fields?.qc || ''}
+                                    </td>
+                                    <td className="border border-slate-900 px-1.5 py-1.5 text-right font-bold">
+                                        {nz(s.fields?.inputQty)}
+                                    </td>
+                                    <td className="border border-slate-900 px-1.5 py-1.5 text-right font-bold">
+                                        {nz(s.fields?.extra ?? s.fields?.output)}
+                                    </td>
+                                    <td className="border border-slate-900 px-1.5 py-1.5 text-right">
+                                        {nz(s.fields?.rejection)}
+                                    </td>
+                                    <td className="border border-slate-900 px-1.5 py-1.5">
+                                        {s.fields?.rejectionReason || ''}
+                                    </td>
+                                    <td className="border border-slate-900 px-1.5 py-1.5">
+                                        {s.fields?.supSign || ''}
+                                    </td>
+                                </tr>
+                            ))}
+                            {[0, 1].map((blankIdx) => (
+                                <tr key={`blank-${blankIdx}`} className="h-7 print-break-inside-avoid">
+                                    {Array.from({ length: 10 }).map((_, emptyIdx) => (
+                                        <td key={emptyIdx} className="border border-slate-900 px-1.5 py-1.5" />
+                                    ))}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                ))}
+            </div>
+
+            <div className="border-2 border-slate-900 px-3 py-2 font-bold text-[10px] mt-2 print-break-inside-avoid">
                 NOTE: <span className="font-normal">{routeCardMeta.note || ''}</span>
             </div>
         </div>

@@ -123,6 +123,11 @@ th,
   display: none;
 }
 
+@page route-card-a4 {
+  size: A4 landscape;
+  margin: 6mm;
+}
+
 @media print {
   * {
     -webkit-print-color-adjust: exact !important;
@@ -143,6 +148,28 @@ th,
     display: block !important;
   }
 
+  .route-card-print-sheet {
+    page: route-card-a4;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    min-height: 194mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .erp-form,
+  .plus-workspace,
+  .plus-workspace > * {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+
   html,
   body,
   #root,
@@ -150,6 +177,7 @@ th,
     width: 100% !important;
     max-width: 100% !important;
     height: auto !important;
+    min-height: 0 !important;
     overflow: visible !important;
     margin: 0 !important;
     padding: 0 !important;

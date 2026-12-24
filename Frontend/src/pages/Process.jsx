@@ -326,8 +326,10 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
             const rawStatus = String(order.status || 'Pending');
             const lowerRaw = rawStatus.toLowerCase();
             const isActiveUnfinished = !['ready for assembly', 'dispatched'].includes(lowerRaw);
-            const hasStarted = Boolean(summary?.hasStarted) || lowerRaw === 'in progress' || lowerRaw === 'approved';
-            const effectiveStatus = isActiveUnfinished && hasStarted ? 'In Progress' : rawStatus || 'Pending';
+            const hasStarted = Boolean(summary?.hasStarted) || lowerRaw === 'approved';
+            const effectiveStatus = isActiveUnfinished
+                ? (hasStarted ? 'In Progress' : 'Pending')
+                : rawStatus || 'Pending';
             return {
                 ...order,
                 effectiveStatus,
@@ -1609,6 +1611,26 @@ function ProcessDetail({ order, onBack }) {
         }
     };
 
+    const handleOperatorCommit = async (stepId, latestPartyName) => {
+        if (!canSave || isDispatched || sequence.length === 0) return;
+        const nextSteps = stepId
+            ? sequence.map((s) =>
+                  s.stepId === stepId
+                      ? {
+                            ...s,
+                            partyName: latestPartyName,
+                            fields: { ...(s.fields || {}), partyName: latestPartyName }
+                        }
+                      : s
+              )
+            : sequence;
+        try {
+            await persistCurrentSequence(nextSteps, rejectedUsage);
+        } catch (err) {
+            showToast(err.message || 'Failed to sync operator status', 'error');
+        }
+    };
+
     const handleSave = async () => {
         try {
             await persistCurrentSequence(sequence, rejectedUsage);
@@ -1930,6 +1952,23 @@ function ProcessDetail({ order, onBack }) {
 
     const inHouseParts = bomData?.inHouseParts || [];
     const isDispatched = order.status === 'Dispatched' || activeRemoteDoc?.status === 'Dispatched';
+    const isReadyForAssembly = order.status === 'Ready for Assembly' || activeRemoteDoc?.status === 'Ready for Assembly';
+    const hasLiveWorkStarted =
+        sequence.some((s) => {
+            const party = String(s?.partyName || s?.fields?.partyName || '').trim();
+            const batch = String(s?.fields?.batchNumber || '').trim();
+            const rej = Number(s?.fields?.rejection || 0);
+            const given = Number(s?.givenQty ?? s?.fields?.givenQty ?? 0);
+            const received = Number(s?.receivedQty ?? s?.fields?.receivedQty ?? 0);
+            return Boolean(party || batch || rej > 0 || given > 0 || received > 0);
+        }) || Boolean(String(routeCardMeta?.endDate || '').trim());
+    const liveProcessStage = isDispatched
+        ? 'Dispatched'
+        : isReadyForAssembly
+        ? 'Ready for Assembly'
+        : hasLiveWorkStarted
+        ? 'In Progress'
+        : 'Pending';
 
     if (singleLoading && allLoading && !activeRemoteDoc && !defaultSequence) {
         return (
@@ -2037,9 +2076,21 @@ function ProcessDetail({ order, onBack }) {
                                         Split Urgent
                                     </span>
                                 )}
-                                {isDispatched && (
+                                {isDispatched ? (
                                     <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-bold rounded-full uppercase">
                                         Dispatched
+                                    </span>
+                                ) : liveProcessStage === 'Ready for Assembly' ? (
+                                    <span className="px-2 py-0.5 bg-purple-100 text-purple-700 text-[10px] font-bold rounded-full uppercase">
+                                        Ready for Assembly
+                                    </span>
+                                ) : liveProcessStage === 'In Progress' ? (
+                                    <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 text-[10px] font-bold rounded-full uppercase">
+                                        In Progress
+                                    </span>
+                                ) : (
+                                    <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-[10px] font-bold rounded-full uppercase">
+                                        Pending
                                     </span>
                                 )}
                             </div>
@@ -2435,6 +2486,7 @@ function ProcessDetail({ order, onBack }) {
                     onUpdateMeta={handleUpdateRouteCardMeta}
                     onFieldChange={handleFieldChange}
                     onStepUpdate={handleStepUpdate}
+                    onOperatorCommit={handleOperatorCommit}
                     onAddSectionStep={handleAddSectionStep}
                     onRemoveStep={handleRemoveStep}
                     routeCardTemplates={routeCardTemplates}

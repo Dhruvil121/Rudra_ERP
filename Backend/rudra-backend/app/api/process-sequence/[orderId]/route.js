@@ -5,6 +5,7 @@ import Order from "../../../models/Order";
 import InventoryGroup from "../../../models/Inventory";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
 import { resolveOrganizationContext } from "../../../../lib/orgContext";
+import { hasProcessWorkStarted } from "../../../../lib/processStatus";
 
 const MODULE_LEVEL_ACTIONS = [
     "view",
@@ -245,14 +246,19 @@ export async function POST(req, { params }) {
         }));
 
         // Build the update object
-        const hasProcessStarted =
-            sanitizedSteps.length > 0 ||
-            Boolean(body.routeCardMeta?.startDate) ||
-            Boolean(body.routeCardMeta?.endDate);
+        const existingStatus = String(existingSequence?.status || "");
+        const isLockedFinished =
+            existingStatus === "Ready for Assembly" || existingStatus === "Dispatched";
+        const hasProcessStarted = hasProcessWorkStarted(sanitizedSteps, body.routeCardMeta);
+        const nextSequenceStatus = isLockedFinished
+            ? existingStatus
+            : hasProcessStarted
+            ? "In Progress"
+            : "Pending";
         const updateData = {
             orderId,
             steps: sanitizedSteps,
-            status: hasProcessStarted ? "In Progress" : "New",
+            status: nextSequenceStatus,
             organizationId: org._id
         };
 
@@ -269,14 +275,33 @@ export async function POST(req, { params }) {
             updateData,
             { new: true, upsert: true }
         );
-        if (hasProcessStarted) {
-            await Order.findOneAndUpdate(
-                {
-                    _id: orderId,
-                    status: { $in: ["Pending", "Approved", "", null] },
-                },
-                { $set: { status: "In Progress" } }
-            );
+        if (!isLockedFinished) {
+            if (hasProcessStarted) {
+                await Order.findOneAndUpdate(
+                    {
+                        _id: orderId,
+                        status: { $in: ["Pending", "Approved", "", null] },
+                    },
+                    { $set: { status: "In Progress" } }
+                );
+            } else {
+                const siblingSeqs = await ProcessSequence.find(
+                    { orderId },
+                    { steps: 1, routeCardMeta: 1, status: 1 }
+                ).lean();
+                const anySiblingStarted = siblingSeqs.some(
+                    (s) =>
+                        s.status === "Ready for Assembly" ||
+                        s.status === "Dispatched" ||
+                        hasProcessWorkStarted(s.steps, s.routeCardMeta)
+                );
+                if (!anySiblingStarted) {
+                    await Order.findOneAndUpdate(
+                        { _id: orderId, status: "In Progress" },
+                        { $set: { status: "Pending" } }
+                    );
+                }
+            }
         }
         // Auto-grant any newly created step names to the manager who created them
         if (!isSuperAdmin && auth.user?.id && sanitizedSteps.length > 0) {
