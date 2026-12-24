@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import dbConnect from "../../../../lib/mongodb";
 import Order from "../../../models/Order";
+import ProcessSequence from "../../../models/ProcessSequence";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
 import { resolveOrganizationContext, withOrgFilter } from "../../../../lib/orgContext";
 import { applyOrderInventoryDeduction, reverseOrderInventoryDeduction } from "../../../../lib/orderInventorySync";
@@ -184,6 +185,8 @@ export async function DELETE(req, { params }) {
         if (deletedOrder.orderStockDeducted) {
             await reverseOrderInventoryDeduction(deletedOrder, org);
         }
+
+        await ProcessSequence.deleteMany({ orderId: String(id) });
 
         return NextResponse.json({ message: "Order deleted successfully" }, { status: 200 });
     } catch (error) {

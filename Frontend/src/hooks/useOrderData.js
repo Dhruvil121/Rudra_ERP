@@ -15,6 +15,21 @@ const saveOrder = async (orderData) => {
     }
 };
 
+const deleteOrder = async (orderId) => {
+    return await api.delete(`/orders/${orderId}`);
+};
+
+const invalidateOrderCaches = (queryClient) => {
+    queryClient.invalidateQueries({ queryKey: ['orders'] });
+    queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    queryClient.invalidateQueries({ queryKey: ['stock-ledger'] });
+    queryClient.invalidateQueries({ queryKey: ['process-sequence-summaries'] });
+    queryClient.invalidateQueries({ queryKey: ['assemblies'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
+    queryClient.invalidateQueries({ queryKey: ['reports'] });
+    queryClient.invalidateQueries({ queryKey: ['order-bom'] });
+};
+
 export const useOrders = () => {
     return useQuery({ queryKey: ['orders'], queryFn: fetchOrders });
 };
@@ -23,15 +38,14 @@ export const useSaveOrder = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: saveOrder,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['orders'] });
-            queryClient.invalidateQueries({ queryKey: ['inventory'] });
-            queryClient.invalidateQueries({ queryKey: ['stock-ledger'] });
-            queryClient.invalidateQueries({ queryKey: ['process-sequence-summaries'] });
-            queryClient.invalidateQueries({ queryKey: ['assemblies'] });
-            queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
-            queryClient.invalidateQueries({ queryKey: ['reports'] });
-            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
-        },
+        onSuccess: () => invalidateOrderCaches(queryClient),
+    });
+};
+
+export const useDeleteOrder = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: deleteOrder,
+        onSuccess: () => invalidateOrderCaches(queryClient),
     });
 };

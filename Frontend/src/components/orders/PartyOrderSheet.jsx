@@ -1,11 +1,13 @@
 import { Fragment, useMemo, useState } from 'react';
 import {
     Calendar,
+    Edit2,
     Filter,
     Plus,
     Printer,
     RotateCcw,
     Search,
+    Trash2,
     Truck,
     X,
     ExternalLink,
@@ -177,8 +179,10 @@ export default function PartyOrderSheet({
     inventory = [],
     canAdd = false,
     canEdit = false,
+    canDelete = false,
     onOpenOrderDetail,
     onEditOrder,
+    onDeleteOrder,
     onSaveOrder,
     onNotify
 }) {
@@ -1614,7 +1618,7 @@ export default function PartyOrderSheet({
                                         </div>
                                     </div>
                                     {entry.order && (
-                                        <div className="flex items-center gap-1.5">
+                                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
                                             {canEdit && onEditOrder && (
                                                 <button
                                                     type="button"
@@ -1622,9 +1626,21 @@ export default function PartyOrderSheet({
                                                         setCellDetail(null);
                                                         onEditOrder(entry.order);
                                                     }}
-                                                    className="px-2.5 py-1 bg-slate-200 text-slate-800 hover:bg-slate-300 rounded font-bold cursor-pointer"
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-200 text-slate-800 hover:bg-slate-300 rounded font-bold cursor-pointer"
                                                 >
-                                                    Edit
+                                                    <Edit2 className="w-3 h-3" /> Edit
+                                                </button>
+                                            )}
+                                            {canDelete && onDeleteOrder && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCellDetail(null);
+                                                        onDeleteOrder(entry.order);
+                                                    }}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold cursor-pointer"
+                                                >
+                                                    <Trash2 className="w-3 h-3" /> Delete
                                                 </button>
                                             )}
                                             <button

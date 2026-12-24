@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS, useAuth } from '../context/authStore';
-import { useOrders, useSaveOrder } from '../hooks/useOrderData';
+import { useOrders, useSaveOrder, useDeleteOrder } from '../hooks/useOrderData';
 import { useAssemblies } from '../hooks/useAssemblingData';
 import { useCalculateOrderBOM } from '../hooks/useBOMData';
 import { useBOMs } from '../hooks/useBOMMasterData';
@@ -45,10 +45,33 @@ export default function OrderModule() {
     const { data: boms = [] } = useBOMs();
     const { data: inventory = [] } = useInventory();
     const saveMutation = useSaveOrder();
+    const deleteMutation = useDeleteOrder();
+    const { showConfirm, showToast } = useFeedback();
 
     const handleNavigate = (newView, order = null) => {
         setSelectedOrder(order);
         setView(newView);
+    };
+
+    const handleDeleteOrder = async (orderToDelete) => {
+        if (!orderToDelete?._id) return;
+        const confirmed = await showConfirm({
+            title: 'Delete Order',
+            message: `Are you sure you want to delete order ${orderToDelete.piNo || ''} (${orderToDelete.name || ''})? Any auto-deducted inventory stock will be restored and its linked process sequence will be removed.`,
+            type: 'danger',
+            confirmText: 'Delete Order'
+        });
+        if (!confirmed) return;
+
+        try {
+            await deleteMutation.mutateAsync(orderToDelete._id);
+            showToast(`Order ${orderToDelete.piNo || ''} deleted successfully`, 'success');
+            if (selectedOrder?._id === orderToDelete._id) {
+                handleNavigate('list');
+            }
+        } catch (err) {
+            showToast(err.message || 'Failed to delete order', 'error');
+        }
     };
 
     if (isLoading) {
@@ -70,6 +93,8 @@ export default function OrderModule() {
                     inventory={inventory}
                     onNavigate={handleNavigate}
                     onSaveOrder={saveMutation.mutateAsync}
+                    onDeleteOrder={handleDeleteOrder}
+                    isDeleting={deleteMutation.isPending}
                 />
             )}
             {view === 'detail' && (
@@ -78,6 +103,8 @@ export default function OrderModule() {
                     onNavigate={handleNavigate}
                     onApprove={saveMutation.mutateAsync}
                     isApproving={saveMutation.isPending}
+                    onDeleteOrder={handleDeleteOrder}
+                    isDeleting={deleteMutation.isPending}
                 />
             )}
             {view === 'form' && (
@@ -120,7 +147,7 @@ const STATUS_STYLES = {
 // ==========================================
 // 1. LIST VIEW (With Urgent Stack Counter & Color Hierarchy)
 // ==========================================
-function OrderList({ orders, assemblies = [], customers = [], boms = [], inventory = [], onNavigate, onSaveOrder }) {
+function OrderList({ orders, assemblies = [], customers = [], boms = [], inventory = [], onNavigate, onSaveOrder, onDeleteOrder, isDeleting = false }) {
     const [listMode, setListMode] = useState('matrix'); // 'matrix' | 'pi_list'
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('All Status');
@@ -130,6 +157,7 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
 
     const canAdd = hasPermission('order', ACTIONS.ADD);
     const canEdit = hasPermission('order', ACTIONS.EDIT);
+    const canDelete = hasPermission('order', ACTIONS.DELETE);
 
     // Calculate Urgent Stack vs Normal Pieces across active orders
     const urgentStats = useMemo(() => {
@@ -241,8 +269,10 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                     inventory={inventory}
                     canAdd={canAdd}
                     canEdit={canEdit}
+                    canDelete={canDelete}
                     onOpenOrderDetail={(ord) => onNavigate('detail', ord)}
                     onEditOrder={(ord) => onNavigate('form', ord)}
+                    onDeleteOrder={onDeleteOrder}
                     onSaveOrder={onSaveOrder}
                     onNotify={(msg, type) => showToast(msg, type)}
                 />
@@ -392,6 +422,33 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                                         {formatDisplayDate(order.date)}
                                     </span>
                                 </div>
+
+                                {(canEdit || canDelete) && (
+                                    <div
+                                        className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        {canEdit && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onNavigate('form', order)}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
+                                            >
+                                                <Edit2 className="w-3 h-3" /> Edit
+                                            </button>
+                                        )}
+                                        {canDelete && (
+                                            <button
+                                                type="button"
+                                                disabled={isDeleting}
+                                                onClick={() => onDeleteOrder && onDeleteOrder(order)}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-red-600 bg-red-50 hover:bg-red-100 rounded-md disabled:opacity-50 cursor-pointer"
+                                            >
+                                                <Trash2 className="w-3 h-3" /> Delete
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         );
                     })}
@@ -416,6 +473,9 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                             <th className="py-3 px-3 text-center">Urgent / Normal</th>
                             <th className="py-3 px-3">Date</th>
                             <th className="py-3 px-4 min-w-[120px]">Status</th>
+                            {(canEdit || canDelete) && (
+                                <th className="py-3 px-3 text-right w-28">Actions</th>
+                            )}
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
@@ -476,12 +536,42 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
                                             )}
                                         </div>
                                     </td>
+                                    {(canEdit || canDelete) && (
+                                        <td
+                                            className="py-3 px-3 text-right whitespace-nowrap"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <div className="inline-flex items-center gap-1.5">
+                                                {canEdit && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onNavigate('form', order)}
+                                                        title="Edit Order"
+                                                        className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
+                                                    >
+                                                        <Edit2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                )}
+                                                {canDelete && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={isDeleting}
+                                                        onClick={() => onDeleteOrder && onDeleteOrder(order)}
+                                                        title="Delete Order"
+                                                        className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-md disabled:opacity-50 transition-colors cursor-pointer"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    )}
                                 </tr>
                             );
                         })}
                         {filteredOrders?.length === 0 && (
                             <tr>
-                                <td colSpan={8} className="p-12 text-center text-slate-400">
+                                <td colSpan={(canEdit || canDelete) ? 9 : 8} className="p-12 text-center text-slate-400">
                                     No orders match your filter criteria.
                                 </td>
                             </tr>
@@ -544,7 +634,7 @@ function OrderList({ orders, assemblies = [], customers = [], boms = [], invento
 // ==========================================
 // 2. DETAIL VIEW (With Urgent Split Banner & Split BOM Breakdown)
 // ==========================================
-function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
+function OrderDetail({ order, onNavigate, onApprove, isApproving, onDeleteOrder, isDeleting = false }) {
     const { showConfirm, showToast } = useFeedback();
     const [showBOM, setShowBOM] = useState(true);
     const { data: bomData, isLoading: isBomLoading } = useCalculateOrderBOM(order);
@@ -657,6 +747,18 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving }) {
                             className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 text-white text-sm font-medium rounded-sm hover:bg-slate-700"
                         >
                             <Edit2 className="w-3.5 h-3.5" /> Edit
+                        </button>
+                    </PermissionGuard>
+
+                    <PermissionGuard module="order" action={ACTIONS.DELETE}>
+                        <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => onDeleteOrder && onDeleteOrder(order)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 border border-red-200 text-red-600 text-sm font-medium rounded-sm hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                        >
+                            {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                            Delete
                         </button>
                     </PermissionGuard>
                 </div>
