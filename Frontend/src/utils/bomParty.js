@@ -212,6 +212,7 @@ export function normalizeInHouseSignature(parts = []) {
         .filter((p) => p && String(p.fieldName || '').trim() !== '')
         .map((p) => ({
             fieldName: String(p.fieldName || '').trim().replace(/\s+/g, ' ').toUpperCase(),
+            sizeDetails: String(p.sizeDetails || '').trim().replace(/\s+/g, ' ').toUpperCase(),
             partCode: String(p.partCode || '').trim().replace(/\s+/g, ' ').toUpperCase(),
             qtyInPieces: Number(p.qtyInPieces ?? p.qtyPerSet ?? 0),
             weightPerPcGrams: Number(p.weightPerPcGrams || 0),
@@ -248,4 +249,51 @@ export function formatBomOptionLabel(bom) {
         .join(', ');
     const partsCount = Array.isArray(bom.inHouseParts) ? bom.inHouseParts.length : 0;
     return `${v}${partyLabel ? ` • ${partyLabel}` : ' • Generic'} • ${partsCount} parts`;
+}
+
+/**
+ * Returns true if this party has already placed at least one saved order
+ * containing the given Rudra Code (excluding excludeOrderId when editing).
+ */
+export function hasPartyOrderedCode(orders = [], { partyCode = '', partyName = '', rudraCode = '', excludeOrderId = '' } = {}) {
+    const cleanRudra = String(rudraCode || '').trim().toUpperCase();
+    const cleanCode = String(partyCode || '').trim().toUpperCase();
+    const cleanName = String(partyName || '').trim().toLowerCase();
+    if (!cleanRudra || (!cleanCode && !cleanName)) return false;
+
+    const excludeStr = String(excludeOrderId || '').trim();
+    return (orders || []).some((o) => {
+        if (!o) return false;
+        if (excludeStr && String(o._id || o.id || '') === excludeStr) return false;
+        const oCode = String(o.partyCode || '').trim().toUpperCase();
+        const oName = String(o.name || '').trim().toLowerCase();
+        const sameParty =
+            (cleanCode && oCode && oCode === cleanCode) ||
+            (cleanName && oName && oName === cleanName && (!cleanCode || !oCode));
+        if (!sameParty) return false;
+        return (o.items || []).some(
+            (it) => String(it?.rudraCode || '').trim().toUpperCase() === cleanRudra
+        );
+    });
+}
+
+/**
+ * Finds the matching Inventory sub-item metadata for a BOM In-House Part row.
+ * Uses inventorySubItemId first, then exact name (case-insensitive) fallback.
+ */
+export function resolveInventoryOptionForPart(inventory = [], part = {}) {
+    const subId = String(part?.inventorySubItemId || '').trim();
+    const fName = String(part?.fieldName || '').trim().toUpperCase();
+    let nameMatch = null;
+    for (const grp of inventory || []) {
+        for (const sub of grp?.subItems || []) {
+            if (subId && String(sub._id || sub.id || '') === subId) {
+                return { group: grp, sub };
+            }
+            if (!nameMatch && fName && String(sub.name || '').trim().toUpperCase() === fName) {
+                nameMatch = { group: grp, sub };
+            }
+        }
+    }
+    return nameMatch;
 }

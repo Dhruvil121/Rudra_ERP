@@ -106,6 +106,7 @@ export function normalizeInHouseSignature(parts = []) {
         .filter((p) => p && String(p.fieldName || '').trim() !== '')
         .map((p) => ({
             fieldName: String(p.fieldName || '').trim().replace(/\s+/g, ' ').toUpperCase(),
+            sizeDetails: String(p.sizeDetails || '').trim().replace(/\s+/g, ' ').toUpperCase(),
             partCode: String(p.partCode || '').trim().replace(/\s+/g, ' ').toUpperCase(),
             qtyInPieces: Number(p.qtyInPieces ?? p.qtyPerSet ?? 0),
             weightPerPcGrams: Number(p.weightPerPcGrams || 0),

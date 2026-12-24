@@ -22,7 +22,9 @@ import {
     findBomWithPartyMatch,
     formatBomOptionLabel,
     computeNextBomVersion,
-    didInHousePartsChange
+    didInHousePartsChange,
+    hasPartyOrderedCode,
+    resolveInventoryOptionForPart
 } from '../utils/bomParty';
 import {
     FINISH_SUGGESTIONS,
@@ -1198,16 +1200,34 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
 
     const cloneInHousePartsForDraft = (sourceBom) => {
         if (sourceBom?.inHouseParts?.length > 0) {
-            return sourceBom.inHouseParts.map((pt) => ({
-                id: generateRowId(),
-                fieldName: String(pt.fieldName || '').trim(),
-                partCode: pt.partCode || '',
-                qtyInPieces: pt.qtyInPieces === 0 ? '' : (pt.qtyInPieces ?? ''),
-                weightPerPcGrams: pt.weightPerPcGrams === 0 ? '' : (pt.weightPerPcGrams ?? ''),
-                processName: pt.processName || ''
-            }));
+            return sourceBom.inHouseParts.map((pt) => {
+                const matchedInv = resolveInventoryOptionForPart(inventory, pt);
+                return {
+                    id: generateRowId(),
+                    fieldName: String(pt.fieldName || '').trim(),
+                    sizeDetails: String(pt.sizeDetails ?? matchedInv?.sub?.details ?? '').trim(),
+                    partCode: pt.partCode || matchedInv?.sub?.itemCode || '',
+                    inventoryGroupId: pt.inventoryGroupId || matchedInv?.group?._id || '',
+                    inventorySubItemId: pt.inventorySubItemId || matchedInv?.sub?._id || '',
+                    qtyInPieces: pt.qtyInPieces === 0 ? '' : (pt.qtyInPieces ?? ''),
+                    weightPerPcGrams: pt.weightPerPcGrams === 0 ? '' : (pt.weightPerPcGrams ?? ''),
+                    processName: pt.processName || ''
+                };
+            });
         }
-        return [{ id: generateRowId(), fieldName: '', partCode: '', qtyInPieces: '', weightPerPcGrams: '', processName: '' }];
+        return [
+            {
+                id: generateRowId(),
+                fieldName: '',
+                sizeDetails: '',
+                partCode: '',
+                inventoryGroupId: '',
+                inventorySubItemId: '',
+                qtyInPieces: '',
+                weightPerPcGrams: '',
+                processName: ''
+            }
+        ];
     };
 
     const getRowBomContext = (item) => {
@@ -1218,12 +1238,23 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             (item.bomId && versions.find((b) => String(b._id) === String(item.bomId))) ||
             (cleanCode ? resolveBestBomForRow(cleanCode, formData.partyCode, formData.name, item.partyCode) : null) ||
             null;
-        const draft = bomDrafts[rowId];
+        const isRepeatOrderForParty = cleanCode
+            ? hasPartyOrderedCode(orders, {
+                  partyCode: formData.partyCode,
+                  partyName: formData.name,
+                  rudraCode: cleanCode,
+                  excludeOrderId: order?._id
+              })
+            : false;
+        const isEditable = !isRepeatOrderForParty;
+        const draft = isEditable ? bomDrafts[rowId] : null;
         const parts = draft?.parts || cloneInHousePartsForDraft(sourceBom);
         const hasDraft = Boolean(draft);
-        const partsChanged = sourceBom
-            ? hasDraft && didInHousePartsChange(sourceBom.inHouseParts, parts)
-            : hasDraft && parts.some((p) => String(p.fieldName || '').trim() !== '');
+        const partsChanged = isEditable
+            ? sourceBom
+                ? hasDraft && didInHousePartsChange(sourceBom.inHouseParts, parts)
+                : hasDraft && parts.some((p) => String(p.fieldName || '').trim() !== '')
+            : false;
         const nextVersion = sourceBom ? computeNextBomVersion(versions) : '1.0';
         const isCollapsed = Boolean(collapsedBomRows[rowId]);
         return {
@@ -1235,8 +1266,49 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             hasDraft,
             partsChanged,
             nextVersion,
-            isCollapsed
+            isCollapsed,
+            isRepeatOrderForParty,
+            isEditable
         };
+    };
+
+    const handleInlineBomInventorySelect = (item, pIdx, selectedSubId) => {
+        let foundSub = null;
+        let foundGrp = null;
+        if (selectedSubId && selectedSubId !== '__legacy__') {
+            for (const grp of inventory || []) {
+                const sub = (grp?.subItems || []).find((s) => String(s._id || s.id) === String(selectedSubId));
+                if (sub) {
+                    foundSub = sub;
+                    foundGrp = grp;
+                    break;
+                }
+            }
+        }
+        ensureRowDraftAndUpdate(item, (prevParts) =>
+            prevParts.map((r, i) => {
+                if (i !== pIdx) return r;
+                if (!selectedSubId) {
+                    return { ...r, inventorySubItemId: '', inventoryGroupId: '', fieldName: '', sizeDetails: '', partCode: '' };
+                }
+                if (!foundSub) return r;
+                const nextWt =
+                    r.weightPerPcGrams && Number(r.weightPerPcGrams) > 0
+                        ? r.weightPerPcGrams
+                        : Number(foundSub.weightPer1000) > 0
+                        ? Number(foundSub.weightPer1000)
+                        : '';
+                return {
+                    ...r,
+                    inventorySubItemId: foundSub._id || foundSub.id,
+                    inventoryGroupId: foundGrp?._id || '',
+                    fieldName: foundSub.name || '',
+                    sizeDetails: foundSub.details || '',
+                    partCode: foundSub.itemCode || '',
+                    weightPerPcGrams: nextWt
+                };
+            })
+        );
     };
 
     const toggleBomRowExpanded = (rowId) => {
@@ -1275,7 +1347,10 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             .filter((p) => String(p.fieldName || '').trim() !== '')
             .map((p) => ({
                 fieldName: String(p.fieldName).trim(),
+                sizeDetails: String(p.sizeDetails || '').trim(),
                 partCode: String(p.partCode || '').trim(),
+                ...(p.inventoryGroupId ? { inventoryGroupId: p.inventoryGroupId } : {}),
+                ...(p.inventorySubItemId ? { inventorySubItemId: p.inventorySubItemId } : {}),
                 qtyInPieces: Number(p.qtyInPieces) || 1,
                 weightPerPcGrams: Number(p.weightPerPcGrams) || 0,
                 processName: String(p.processName || '').trim()
@@ -1368,31 +1443,42 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
         if (!ctx.cleanCode) return null;
         const isSavingThisRow = savingBomRowId === ctx.rowId;
         const partyLabel = [formData.partyCode?.toUpperCase(), formData.name].filter(Boolean).join(' • ') || 'Order Customer';
+        const inventoryGroupsWithItems = (inventory || []).filter((g) => (g.subItems || []).length > 0);
 
         return (
-            <div className="bg-indigo-50/55 border border-indigo-200 rounded-lg p-3 space-y-2.5 text-xs">
-                {/* Header: BOM Version Selector + Locked Base Fields + Customer Tag */}
+            <div className={`${ctx.isEditable ? 'bg-indigo-50/55 border-indigo-200' : 'bg-slate-50 border-slate-300'} border rounded-lg p-3 space-y-2.5 text-xs`}>
+                {/* Header: BOM Version + Locked Base Fields + Customer / Mode Badge */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-700 text-white text-[10px] font-black rounded">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-white text-[10px] font-black rounded ${ctx.isEditable ? 'bg-indigo-700' : 'bg-slate-700'}`}>
                             <Boxes className="w-3 h-3" /> BOM • {ctx.cleanCode}
                         </span>
 
-                        {ctx.versions.length > 0 ? (
-                            <select
-                                value={item.bomId || ctx.sourceBom?._id || ''}
-                                onChange={(e) => handleItemChange(ctx.rowId, 'bomId', e.target.value)}
-                                className="px-2 py-1 text-[11px] font-bold text-slate-900 bg-white border border-indigo-300 rounded outline-none cursor-pointer"
-                            >
-                                {ctx.versions.map((v) => (
-                                    <option key={v._id} value={v._id}>
-                                        {formatBomOptionLabel(v)}
-                                    </option>
-                                ))}
-                            </select>
+                        {ctx.isEditable ? (
+                            ctx.versions.length > 0 ? (
+                                <select
+                                    value={item.bomId || ctx.sourceBom?._id || ''}
+                                    onChange={(e) => handleItemChange(ctx.rowId, 'bomId', e.target.value)}
+                                    className="px-2 py-1 text-[11px] font-bold text-slate-900 bg-white border border-indigo-300 rounded outline-none cursor-pointer"
+                                >
+                                    {ctx.versions.map((v) => (
+                                        <option key={v._id} value={v._id}>
+                                            {formatBomOptionLabel(v)}
+                                        </option>
+                                    ))}
+                                </select>
+                            ) : (
+                                <span className="px-2 py-0.5 bg-blue-100 border border-blue-200 text-blue-800 text-[10px] font-bold rounded">
+                                    No BOM yet — pick Inventory items below to create v1.0
+                                </span>
+                            )
+                        ) : ctx.sourceBom ? (
+                            <span className="px-2 py-0.5 bg-white border border-slate-300 text-slate-800 text-[11px] font-bold rounded">
+                                {formatBomOptionLabel(ctx.sourceBom)}
+                            </span>
                         ) : (
-                            <span className="px-2 py-0.5 bg-blue-100 border border-blue-200 text-blue-800 text-[10px] font-bold rounded">
-                                No BOM yet — add Field Names below to create v1.0
+                            <span className="px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold rounded">
+                                No BOM linked for {ctx.cleanCode}
                             </span>
                         )}
 
@@ -1419,158 +1505,280 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                         <span className="px-2 py-0.5 bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold rounded">
                             {partyLabel}{item.partyCode ? ` • Item: ${item.partyCode.toUpperCase()}` : ''}
                         </span>
-                        {ctx.partsChanged ? (
-                            <span className="px-2 py-0.5 bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-black rounded">
-                                Modified → Will create v{ctx.nextVersion} {ctx.sourceBom ? `(v${ctx.sourceBom.version || '1.0'} safe)` : ''}
+                        {ctx.isEditable ? (
+                            ctx.partsChanged ? (
+                                <span className="px-2 py-0.5 bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-black rounded">
+                                    Modified → Will create v{ctx.nextVersion} {ctx.sourceBom ? `(v${ctx.sourceBom.version || '1.0'} safe)` : ''}
+                                </span>
+                            ) : (
+                                <span className="px-2 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold rounded">
+                                    1st Order • Editable
+                                </span>
+                            )
+                        ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-200 border border-slate-300 text-slate-700 text-[10px] font-black rounded">
+                                <Lock className="w-2.5 h-2.5" /> Preview Only (Repeat Party Order)
                             </span>
-                        ) : ctx.sourceBom ? (
-                            <span className="px-2 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold rounded">
-                                Using v{ctx.sourceBom.version || '1.0'} (unchanged)
-                            </span>
-                        ) : null}
+                        )}
                     </div>
                 </div>
 
-                {/* Inline Editable 1. In-House Factory Parts */}
-                <div className="bg-white border border-blue-200 rounded-md overflow-hidden">
-                    <div className="px-3 py-1.5 bg-blue-50/90 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-blue-900 uppercase">
-                            1. In-House Factory Parts (Edit / Add / Delete Field Name for this Customer)
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                            {ctx.hasDraft && (
-                                <button
-                                    type="button"
-                                    onClick={() => resetRowBomDraft(ctx.rowId)}
-                                    className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded text-[10px] font-bold cursor-pointer"
-                                >
-                                    <RotateCcw className="w-3 h-3" /> Reset
-                                </button>
-                            )}
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    ensureRowDraftAndUpdate(item, (prevParts) => [
-                                        ...prevParts,
-                                        { id: generateRowId(), fieldName: '', partCode: '', qtyInPieces: '', weightPerPcGrams: '', processName: '' }
-                                    ])
-                                }
-                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold cursor-pointer"
+                {/* REPEAT ORDER: STRICT READ-ONLY PREVIEW */}
+                {!ctx.isEditable ? (
+                    <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+                        <div className="px-3 py-1.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-slate-700 uppercase">
+                                1. In-House Factory Parts — Read-Only Preview
+                            </span>
+                            <a
+                                href="/BOM"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-indigo-50 border border-slate-300 text-indigo-700 rounded text-[10px] font-bold"
                             >
-                                <Plus className="w-3 h-3" /> Add Field Name
-                            </button>
-                            {ctx.partsChanged && (
-                                <button
-                                    type="button"
-                                    disabled={isSavingThisRow || saveBomMutation.isPending}
-                                    onClick={() => handleSaveInlineBomClick(item)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold disabled:opacity-50 cursor-pointer"
-                                >
-                                    {isSavingThisRow ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
-                                    Save v{ctx.nextVersion} Now
-                                </button>
+                                Change in BOM Module →
+                            </a>
+                        </div>
+                        <div className="p-2.5 overflow-x-auto">
+                            {ctx.sourceBom?.inHouseParts?.length > 0 ? (
+                                <table className="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase">
+                                            <th className="py-1.5 pr-2">Field Name (Particulars)</th>
+                                            <th className="py-1.5 px-2">Size / Details</th>
+                                            <th className="py-1.5 px-2 text-center w-20">Qty Pcs</th>
+                                            <th className="py-1.5 px-2 text-center w-20">Wt (g)</th>
+                                            <th className="py-1.5 px-2 w-28">Process</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {ctx.sourceBom.inHouseParts.map((pt, pIdx) => {
+                                            const matchedInv = resolveInventoryOptionForPart(inventory, pt);
+                                            const displaySize = String(pt.sizeDetails || matchedInv?.sub?.details || '').trim();
+                                            return (
+                                                <tr key={pt._id || pIdx}>
+                                                    <td className="py-1.5 pr-2 font-bold text-slate-900">
+                                                        {String(pt.fieldName || '').trim() || '-'}
+                                                    </td>
+                                                    <td className="py-1.5 px-2 font-medium text-slate-600">
+                                                        {displaySize || '-'}
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-center font-bold text-indigo-700">
+                                                        {pt.qtyInPieces || 1}
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-center text-slate-700">
+                                                        {Number(pt.weightPerPcGrams) > 0 ? pt.weightPerPcGrams : '-'}
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-slate-600">
+                                                        {pt.processName || '-'}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            ) : (
+                                <div className="py-3 text-center text-[11px] font-semibold text-slate-500">
+                                    No In-House Factory Parts configured yet. Update it manually in the BOM module.
+                                </div>
+                            )}
+                        </div>
+                        <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-100 text-[10px] text-slate-500 flex flex-wrap justify-between gap-1">
+                            <span>Is party ka {ctx.cleanCode} ka order pehle aa chuka hai — yahan add/edit/delete locked hai. Changes sirf BOM module se karein.</span>
+                            {ctx.sourceBom && (
+                                <span className="font-semibold text-slate-600">
+                                    Fitting Kit ({ctx.sourceBom.components?.length || 0}) &amp; Packaging ({ctx.sourceBom.packaging?.length || 0})
+                                </span>
                             )}
                         </div>
                     </div>
-
-                    <div className="p-2.5 space-y-1.5">
-                        <div className="hidden sm:grid grid-cols-12 gap-2 px-1 text-[10px] font-bold text-slate-500 uppercase">
-                            <div className="col-span-5">Field Name *</div>
-                            <div className="col-span-2 text-center">Qty Pcs</div>
-                            <div className="col-span-2 text-center">Wt (g)</div>
-                            <div className="col-span-2">Process</div>
-                            <div className="col-span-1 text-center">Del</div>
-                        </div>
-
-                        {ctx.parts.length === 0 ? (
-                            <div className="py-3 text-center text-[11px] font-semibold text-amber-700 bg-amber-50/70 border border-dashed border-amber-300 rounded">
-                                All parts removed — click <strong>&ldquo;+ Add Field Name&rdquo;</strong> to add parts for this customer.
-                            </div>
-                        ) : (
-                            ctx.parts.map((pt, pIdx) => (
-                                <div key={pt.id || pIdx} className="grid grid-cols-12 gap-1.5 sm:gap-2 items-center">
-                                    <input
-                                        type="text"
-                                        placeholder="Field Name (e.g. 9055 Handle / DS ROUND)"
-                                        value={pt.fieldName || ''}
-                                        onChange={(e) =>
-                                            ensureRowDraftAndUpdate(item, (prevParts) =>
-                                                prevParts.map((r, i) => (i === pIdx ? { ...r, fieldName: e.target.value } : r))
-                                            )
-                                        }
-                                        className="col-span-12 sm:col-span-5 px-2.5 py-1.5 text-xs font-bold text-slate-900 border border-slate-200 focus:border-indigo-400 rounded outline-none"
-                                    />
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        placeholder="Qty (1)"
-                                        value={pt.qtyInPieces === 0 || pt.qtyInPieces === '' || pt.qtyInPieces === undefined ? '' : pt.qtyInPieces}
-                                        onChange={(e) =>
-                                            ensureRowDraftAndUpdate(item, (prevParts) =>
-                                                prevParts.map((r, i) =>
-                                                    i === pIdx
-                                                        ? { ...r, qtyInPieces: e.target.value === '' ? '' : Number(e.target.value) }
-                                                        : r
-                                                )
-                                            )
-                                        }
-                                        className="col-span-4 sm:col-span-2 px-2 py-1.5 text-xs font-bold text-center text-indigo-700 border border-slate-200 focus:border-indigo-400 rounded outline-none"
-                                    />
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        placeholder="Wt (g)"
-                                        value={pt.weightPerPcGrams === 0 || pt.weightPerPcGrams === '' || pt.weightPerPcGrams === undefined ? '' : pt.weightPerPcGrams}
-                                        onChange={(e) =>
-                                            ensureRowDraftAndUpdate(item, (prevParts) =>
-                                                prevParts.map((r, i) =>
-                                                    i === pIdx
-                                                        ? { ...r, weightPerPcGrams: e.target.value === '' ? '' : Number(e.target.value) }
-                                                        : r
-                                                )
-                                            )
-                                        }
-                                        className="col-span-3 sm:col-span-2 px-2 py-1.5 text-xs font-semibold text-center border border-slate-200 focus:border-indigo-400 rounded outline-none"
-                                    />
-                                    <input
-                                        type="text"
-                                        placeholder="Process"
-                                        value={pt.processName || ''}
-                                        onChange={(e) =>
-                                            ensureRowDraftAndUpdate(item, (prevParts) =>
-                                                prevParts.map((r, i) => (i === pIdx ? { ...r, processName: e.target.value } : r))
-                                            )
-                                        }
-                                        className="col-span-4 sm:col-span-2 px-2 py-1.5 text-xs border border-slate-200 focus:border-indigo-400 rounded outline-none"
-                                    />
+                ) : (
+                    /* FIRST ORDER FOR THIS PARTY + RUDRA CODE: EDITABLE WITH INVENTORY DROPDOWN */
+                    <div className="bg-white border border-blue-200 rounded-md overflow-hidden">
+                        <div className="px-3 py-1.5 bg-blue-50/90 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-blue-900 uppercase">
+                                1. In-House Factory Parts (Select Particulars from Inventory)
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                                {ctx.hasDraft && (
                                     <button
                                         type="button"
-                                        title="Delete this part row"
-                                        onClick={() =>
-                                            ensureRowDraftAndUpdate(item, (prevParts) => prevParts.filter((_, i) => i !== pIdx))
-                                        }
-                                        className="col-span-1 flex justify-center p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                                        onClick={() => resetRowBomDraft(ctx.rowId)}
+                                        className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded text-[10px] font-bold cursor-pointer"
                                     >
-                                        <Trash2 className="w-3.5 h-3.5" />
+                                        <RotateCcw className="w-3 h-3" /> Reset
                                     </button>
-                                </div>
-                            ))
-                        )}
-                    </div>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        ensureRowDraftAndUpdate(item, (prevParts) => [
+                                            ...prevParts,
+                                            {
+                                                id: generateRowId(),
+                                                fieldName: '',
+                                                sizeDetails: '',
+                                                partCode: '',
+                                                inventoryGroupId: '',
+                                                inventorySubItemId: '',
+                                                qtyInPieces: '',
+                                                weightPerPcGrams: '',
+                                                processName: ''
+                                            }
+                                        ])
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold cursor-pointer"
+                                >
+                                    <Plus className="w-3 h-3" /> Add Field Name
+                                </button>
+                                {ctx.partsChanged && (
+                                    <button
+                                        type="button"
+                                        disabled={isSavingThisRow || saveBomMutation.isPending}
+                                        onClick={() => handleSaveInlineBomClick(item)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold disabled:opacity-50 cursor-pointer"
+                                    >
+                                        {isSavingThisRow ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                                        Save v{ctx.nextVersion} Now
+                                    </button>
+                                )}
+                            </div>
+                        </div>
 
-                    <div className="px-3 py-1 bg-slate-50 border-t border-slate-100 text-[10px] text-slate-500 flex flex-wrap justify-between gap-1">
-                        <span>
-                            {ctx.sourceBom
-                                ? `Editing Field Names creates a new BOM v${ctx.nextVersion} automatically on save (v${ctx.sourceBom.version || '1.0'} stays untouched).`
-                                : 'Enter Field Names and click Save v1.0 Now or Save/Create Order.'}
-                        </span>
-                        {ctx.sourceBom && (
-                            <span className="font-semibold text-slate-600">
-                                Fitting Kit ({ctx.sourceBom.components?.length || 0}) &amp; Packaging ({ctx.sourceBom.packaging?.length || 0}) auto-copied
+                        <div className="p-2.5 space-y-1.5">
+                            <div className="hidden sm:grid grid-cols-12 gap-2 px-1 text-[10px] font-bold text-slate-500 uppercase">
+                                <div className="col-span-4">Field Name (Inventory Particulars) *</div>
+                                <div className="col-span-2">Size / Details</div>
+                                <div className="col-span-1 text-center">Qty</div>
+                                <div className="col-span-2 text-center">Wt (g)</div>
+                                <div className="col-span-2">Process</div>
+                                <div className="col-span-1 text-center">Del</div>
+                            </div>
+
+                            {ctx.parts.length === 0 ? (
+                                <div className="py-3 text-center text-[11px] font-semibold text-amber-700 bg-amber-50/70 border border-dashed border-amber-300 rounded">
+                                    All parts removed — click <strong>&ldquo;+ Add Field Name&rdquo;</strong> to select Inventory items for this customer.
+                                </div>
+                            ) : (
+                                ctx.parts.map((pt, pIdx) => {
+                                    const matchedInv = resolveInventoryOptionForPart(inventory, pt);
+                                    const selectVal = matchedInv
+                                        ? String(matchedInv.sub._id || matchedInv.sub.id)
+                                        : pt.fieldName
+                                        ? '__legacy__'
+                                        : '';
+                                    return (
+                                        <div key={pt.id || pIdx} className="grid grid-cols-12 gap-1.5 sm:gap-2 items-center">
+                                            <select
+                                                value={selectVal}
+                                                onChange={(e) => handleInlineBomInventorySelect(item, pIdx, e.target.value)}
+                                                className="col-span-12 sm:col-span-4 px-2 py-1.5 text-xs font-bold text-slate-900 bg-white border border-slate-200 focus:border-indigo-400 rounded outline-none cursor-pointer"
+                                            >
+                                                <option value="">-- Select Inventory Item --</option>
+                                                {selectVal === '__legacy__' && (
+                                                    <option value="__legacy__">
+                                                        {pt.fieldName} (Not in Inventory)
+                                                    </option>
+                                                )}
+                                                {inventoryGroupsWithItems.map((g) => (
+                                                    <optgroup key={g._id || g.groupId} label={g.groupName}>
+                                                        {(g.subItems || []).map((sub) => (
+                                                            <option key={sub._id || sub.id} value={String(sub._id || sub.id)}>
+                                                                {sub.name}{sub.details ? ` — ${sub.details}` : ''}
+                                                            </option>
+                                                        ))}
+                                                    </optgroup>
+                                                ))}
+                                            </select>
+                                            <input
+                                                type="text"
+                                                placeholder="Size / Details"
+                                                value={pt.sizeDetails ?? matchedInv?.sub?.details ?? ''}
+                                                onChange={(e) =>
+                                                    ensureRowDraftAndUpdate(item, (prevParts) =>
+                                                        prevParts.map((r, i) => (i === pIdx ? { ...r, sizeDetails: e.target.value } : r))
+                                                    )
+                                                }
+                                                className="col-span-12 sm:col-span-2 px-2 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 focus:border-indigo-400 rounded outline-none"
+                                            />
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                placeholder="1"
+                                                value={pt.qtyInPieces === 0 || pt.qtyInPieces === '' || pt.qtyInPieces === undefined ? '' : pt.qtyInPieces}
+                                                onChange={(e) =>
+                                                    ensureRowDraftAndUpdate(item, (prevParts) =>
+                                                        prevParts.map((r, i) =>
+                                                            i === pIdx
+                                                                ? { ...r, qtyInPieces: e.target.value === '' ? '' : Number(e.target.value) }
+                                                                : r
+                                                        )
+                                                    )
+                                                }
+                                                className="col-span-4 sm:col-span-1 px-1.5 py-1.5 text-xs font-bold text-center text-indigo-700 border border-slate-200 focus:border-indigo-400 rounded outline-none"
+                                            />
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                placeholder="Wt (g)"
+                                                value={pt.weightPerPcGrams === 0 || pt.weightPerPcGrams === '' || pt.weightPerPcGrams === undefined ? '' : pt.weightPerPcGrams}
+                                                onChange={(e) =>
+                                                    ensureRowDraftAndUpdate(item, (prevParts) =>
+                                                        prevParts.map((r, i) =>
+                                                            i === pIdx
+                                                                ? { ...r, weightPerPcGrams: e.target.value === '' ? '' : Number(e.target.value) }
+                                                                : r
+                                                        )
+                                                    )
+                                                }
+                                                className="col-span-3 sm:col-span-2 px-2 py-1.5 text-xs font-semibold text-center border border-slate-200 focus:border-indigo-400 rounded outline-none"
+                                            />
+                                            <input
+                                                type="text"
+                                                placeholder="Process"
+                                                value={pt.processName || ''}
+                                                onChange={(e) =>
+                                                    ensureRowDraftAndUpdate(item, (prevParts) =>
+                                                        prevParts.map((r, i) => (i === pIdx ? { ...r, processName: e.target.value } : r))
+                                                    )
+                                                }
+                                                className="col-span-4 sm:col-span-2 px-2 py-1.5 text-xs border border-slate-200 focus:border-indigo-400 rounded outline-none"
+                                            />
+                                            <button
+                                                type="button"
+                                                title="Delete this part row"
+                                                onClick={() =>
+                                                    ensureRowDraftAndUpdate(item, (prevParts) => prevParts.filter((_, i) => i !== pIdx))
+                                                }
+                                                className="col-span-1 flex justify-center p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    );
+                                })
+                            )}
+                            {inventoryGroupsWithItems.length === 0 && (
+                                <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5 font-semibold">
+                                    Inventory abhi empty hai — pehle Inventory me items add karein taaki Field Name dropdown me dikhein.
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="px-3 py-1 bg-slate-50 border-t border-slate-100 text-[10px] text-slate-500 flex flex-wrap justify-between gap-1">
+                            <span>
+                                {ctx.sourceBom
+                                    ? `1st order for this party & product — editing creates BOM v${ctx.nextVersion} automatically (v${ctx.sourceBom.version || '1.0'} stays untouched).`
+                                    : 'Pick Inventory items and click Save v1.0 Now or Save/Create Order.'}
                             </span>
-                        )}
+                            {ctx.sourceBom && (
+                                <span className="font-semibold text-slate-600">
+                                    Fitting Kit ({ctx.sourceBom.components?.length || 0}) &amp; Packaging ({ctx.sourceBom.packaging?.length || 0}) auto-copied
+                                </span>
+                            )}
+                        </div>
                     </div>
-                </div>
+                )}
             </div>
         );
     };
@@ -1927,7 +2135,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
 
                 const ctx = getRowBomContext(item);
                 if (ctx.cleanCode) {
-                    if (ctx.partsChanged) {
+                    if (ctx.isEditable && ctx.partsChanged) {
                         const savedVer = await saveBomVersionForOrderRow(item, { silentSuccess: true });
                         if (savedVer?.bomId) {
                             nextBomId = savedVer.bomId;

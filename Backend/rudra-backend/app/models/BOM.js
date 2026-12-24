@@ -2,7 +2,8 @@ import mongoose from 'mongoose';
 
 // Section 1: In-House Factory Parts -> Process Module
 const InHousePartSchema = new mongoose.Schema({
-    fieldName: { type: String, required: true }, // e.g., "Round Dabi", "Key Hole"
+    fieldName: { type: String, required: true }, // e.g., "Round Dabi", "Key Hole" (from Inventory Particulars)
+    sizeDetails: { type: String, default: '' }, // Inventory Size / Details
     partCode: { type: String },
     inventoryGroupId: { type: mongoose.Schema.Types.ObjectId, ref: 'InventoryGroup' },
     inventorySubItemId: { type: mongoose.Schema.Types.ObjectId },
@@ -69,6 +70,7 @@ if (
     (!mongoose.models.BOM.schema.path('partyItemCode') ||
         !mongoose.models.BOM.schema.path('partyMappings') ||
         !mongoose.models.BOM.schema.path('parentBomId') ||
+        !mongoose.models.BOM.schema.path('inHouseParts')?.schema?.path('sizeDetails') ||
         !mongoose.models.BOM.schema.path('organizationId'))
 ) {
     delete mongoose.models.BOM;

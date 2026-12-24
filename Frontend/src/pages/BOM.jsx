@@ -17,7 +17,8 @@ import {
     getBomsForCode,
     computeNextBomVersion,
     didInHousePartsChange,
-    parseBomVersionScore
+    parseBomVersionScore,
+    resolveInventoryOptionForPart
 } from '../utils/bomParty';
 
 const generateRowId = () => Math.random().toString(36).substring(2, 10);
@@ -321,7 +322,8 @@ function BOMList({ boms, onNavigate, onDelete }) {
                                                         <div className="flex items-center gap-1.5 flex-wrap">
                                                             {(bom.inHouseParts || []).map((pt, pIdx) => (
                                                                 <span key={pIdx} className="px-2 py-0.5 bg-blue-50 border border-blue-200/80 text-blue-800 text-[10px] font-bold rounded">
-                                                                    {String(pt.fieldName || '').trim()} ×{pt.qtyInPieces || 1}
+                                                                    {String(pt.fieldName || '').trim()}
+                                                                    {pt.sizeDetails ? ` (${String(pt.sizeDetails).trim()})` : ''} ×{pt.qtyInPieces || 1}
                                                                 </span>
                                                             ))}
                                                             {totalCost > 0 && (
@@ -692,6 +694,7 @@ const nz = (v) => (v === 0 || v === '0' || v === '' || v === null || v === undef
 const INITIAL_IN_HOUSE = {
     id: '',
     fieldName: '',
+    sizeDetails: '',
     partCode: '',
     inventoryGroupId: '',
     inventorySubItemId: '',
@@ -797,10 +800,7 @@ function BOMForm({ initialData, boms = [], onNavigate, onSave }) {
             hsnSac: '',
             version: '1.0',
             isActive: true,
-            inHouseParts: [
-                { ...INITIAL_IN_HOUSE, id: generateRowId(), fieldName: 'Round Dabi', qtyInPieces: 1 },
-                { ...INITIAL_IN_HOUSE, id: generateRowId(), fieldName: 'Key Hole', qtyInPieces: 1 }
-            ],
+            inHouseParts: [{ ...INITIAL_IN_HOUSE, id: generateRowId() }],
             components: buildPresetRows(STANDARD_FITTING_KIT_PRESETS, allSubItems, INITIAL_AFTER_MARKET),
             packaging: buildPresetRows(STANDARD_PACKAGING_PRESETS, allSubItems, INITIAL_PACKAGING)
         };
@@ -851,13 +851,51 @@ function BOMForm({ initialData, boms = [], onNavigate, onSave }) {
         return Array.from(map.values());
     }, [allSubItems, orders]);
 
-    // Section 1: In-House Factory Parts Handlers
+    // Section 1: In-House Factory Parts Handlers (strictly synced with Inventory group items)
     const handleInHouseChange = (id, field, value) => {
         setFormData(prev => ({
             ...prev,
             inHouseParts: prev.inHouseParts.map(part =>
                 (part._id === id || part.id === id) ? { ...part, [field]: value } : part
             )
+        }));
+    };
+
+    const handleInHouseInventorySelect = (id, selectedSubId) => {
+        if (!selectedSubId) {
+            setFormData(prev => ({
+                ...prev,
+                inHouseParts: prev.inHouseParts.map(part =>
+                    (part._id === id || part.id === id)
+                        ? { ...part, inventorySubItemId: '', inventoryGroupId: '', fieldName: '', sizeDetails: '', partCode: '' }
+                        : part
+                )
+            }));
+            return;
+        }
+        if (selectedSubId === '__legacy__') return;
+        const found = allSubItems.find((s) => String(s._id || s.id) === String(selectedSubId));
+        if (!found) return;
+        setFormData(prev => ({
+            ...prev,
+            inHouseParts: prev.inHouseParts.map(part => {
+                if (part._id !== id && part.id !== id) return part;
+                const nextWt =
+                    part.weightPerPcGrams && Number(part.weightPerPcGrams) > 0
+                        ? part.weightPerPcGrams
+                        : Number(found.weightPer1000) > 0
+                        ? Number(found.weightPer1000)
+                        : '';
+                return {
+                    ...part,
+                    inventorySubItemId: found._id || found.id,
+                    inventoryGroupId: found.groupId || '',
+                    fieldName: found.name || '',
+                    sizeDetails: found.details || '',
+                    partCode: found.itemCode || '',
+                    weightPerPcGrams: nextWt
+                };
+            })
         }));
     };
 
@@ -1059,6 +1097,7 @@ function BOMForm({ initialData, boms = [], onNavigate, onSave }) {
                 }));
             } else if (quickModal.targetType === 'inHouse' && quickModal.rowId) {
                 handleInHouseChange(quickModal.rowId, 'fieldName', createdSub.name);
+                handleInHouseChange(quickModal.rowId, 'sizeDetails', createdSub.details || '');
                 handleInHouseChange(quickModal.rowId, 'partCode', createdSub.itemCode);
                 handleInHouseChange(quickModal.rowId, 'inventorySubItemId', createdSub._id);
                 handleInHouseChange(quickModal.rowId, 'inventoryGroupId', createdGroup._id);
@@ -1676,8 +1715,9 @@ function BOMForm({ initialData, boms = [], onNavigate, onSave }) {
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
-                                    <th className="pb-2 pr-2">Field Name</th>
-                                    <th className="pb-2 px-1 w-20 text-center">Qty Pcs</th>
+                                    <th className="pb-2 pr-2 min-w-[170px]">Field Name (Inventory)</th>
+                                    <th className="pb-2 px-1 min-w-[110px]">Size / Details</th>
+                                    <th className="pb-2 px-1 w-16 text-center">Qty Pcs</th>
                                     <th className="pb-2 px-1 w-16 text-center">Wt (g)</th>
                                     <th className="pb-2 px-1 w-24">Process</th>
                                     <th className="pb-2 w-8 text-center">Act</th>
@@ -1686,21 +1726,43 @@ function BOMForm({ initialData, boms = [], onNavigate, onSave }) {
                             <tbody className="divide-y divide-slate-100">
                                 {formData.inHouseParts.map((part) => {
                                     const rowId = part._id || part.id;
+                                    const matchedInv = resolveInventoryOptionForPart(inventory, part);
+                                    const selectVal = matchedInv
+                                        ? String(matchedInv.sub._id || matchedInv.sub.id)
+                                        : part.fieldName
+                                        ? '__legacy__'
+                                        : '';
                                     return (
                                         <tr key={rowId} className="hover:bg-slate-50">
                                             <td className="py-2 pr-1">
                                                 <div className="flex gap-1">
-                                                    <input
-                                                        type="text"
-                                                        value={part.fieldName}
-                                                        onChange={(e) => handleInHouseChange(rowId, 'fieldName', e.target.value)}
-                                                        placeholder="Part Name"
-                                                        className="w-full px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg focus:border-blue-500 outline-none"
-                                                    />
+                                                    <select
+                                                        value={selectVal}
+                                                        onChange={(e) => handleInHouseInventorySelect(rowId, e.target.value)}
+                                                        className="w-full px-2 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:border-blue-500 outline-none cursor-pointer"
+                                                    >
+                                                        <option value="">-- Select Inventory Item --</option>
+                                                        {selectVal === '__legacy__' && (
+                                                            <option value="__legacy__">
+                                                                {part.fieldName} (Not in Inventory)
+                                                            </option>
+                                                        )}
+                                                        {inventory
+                                                            .filter((g) => (g.subItems || []).length > 0)
+                                                            .map((g) => (
+                                                                <optgroup key={g._id || g.groupId} label={g.groupName}>
+                                                                    {(g.subItems || []).map((sub) => (
+                                                                        <option key={sub._id || sub.id} value={String(sub._id || sub.id)}>
+                                                                            {sub.name}{sub.details ? ` — ${sub.details}` : ''}
+                                                                        </option>
+                                                                    ))}
+                                                                </optgroup>
+                                                            ))}
+                                                    </select>
                                                     <button
                                                         type="button"
                                                         onClick={() => openQuickAddModal('inHouse', rowId, part.fieldName)}
-                                                        title="Sync with Inventory"
+                                                        title="Add New Item to Inventory"
                                                         className="p-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg shrink-0"
                                                     >
                                                         <Plus className="w-3.5 h-3.5" />
@@ -1709,10 +1771,20 @@ function BOMForm({ initialData, boms = [], onNavigate, onSave }) {
                                             </td>
                                             <td className="py-2 px-1">
                                                 <input
+                                                    type="text"
+                                                    value={part.sizeDetails ?? matchedInv?.sub?.details ?? ''}
+                                                    onChange={(e) => handleInHouseChange(rowId, 'sizeDetails', e.target.value)}
+                                                    placeholder="Size / Details"
+                                                    className="w-full px-2 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded-lg focus:border-blue-500 outline-none"
+                                                />
+                                            </td>
+                                            <td className="py-2 px-1">
+                                                <input
                                                     type="number"
                                                     min="1"
-                                                    value={part.qtyInPieces}
-                                                    onChange={(e) => handleInHouseChange(rowId, 'qtyInPieces', Number(e.target.value))}
+                                                    value={nz(part.qtyInPieces)}
+                                                    onChange={(e) => handleInHouseChange(rowId, 'qtyInPieces', e.target.value === '' ? '' : Number(e.target.value))}
+                                                    placeholder="1"
                                                     className="w-full px-1.5 py-1.5 text-xs font-bold text-blue-700 text-center border border-slate-200 rounded-lg outline-none"
                                                 />
                                             </td>
@@ -1721,8 +1793,8 @@ function BOMForm({ initialData, boms = [], onNavigate, onSave }) {
                                                     type="number"
                                                     min="0"
                                                     step="0.1"
-                                                    value={part.weightPerPcGrams || ''}
-                                                    onChange={(e) => handleInHouseChange(rowId, 'weightPerPcGrams', Number(e.target.value))}
+                                                    value={nz(part.weightPerPcGrams)}
+                                                    onChange={(e) => handleInHouseChange(rowId, 'weightPerPcGrams', e.target.value === '' ? '' : Number(e.target.value))}
                                                     placeholder="g"
                                                     className="w-full px-1.5 py-1.5 text-xs text-center border border-slate-200 rounded-lg outline-none"
                                                 />
