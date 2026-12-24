@@ -37,6 +37,97 @@ const SECTION_DEFAULT_ORDER = ['HANDLE', 'HANDLE/LEG', 'FACHRI', 'DABBI', 'GENER
 
 const nz = (v) => (v === 0 || v === '0' || v === '' || v === null || v === undefined ? '' : v);
 
+// eslint-disable-next-line react-refresh/only-export-components
+export function resolveRouteCardBomParts({ bomInHouseParts = [], routeCardMeta = {}, headerPlanQty = '' }) {
+    const savedRows = Array.isArray(routeCardMeta?.bomPartRows) ? routeCardMeta.bomPartRows : [];
+    const numPlan = Number(headerPlanQty) || 0;
+
+    const findSaved = (partKey, normName, idx) => {
+        const byKey = savedRows.find((r) => r && r.partKey === partKey);
+        if (byKey) return byKey;
+        const byName = savedRows.find((r) => r && String(r.fieldName || '').trim().toUpperCase() === normName);
+        if (byName) return byName;
+        const atIdx = savedRows[idx];
+        if (atIdx && String(atIdx.fieldName || '').trim().toUpperCase() === normName) return atIdx;
+        return null;
+    };
+
+    const validBomParts = (Array.isArray(bomInHouseParts) ? bomInHouseParts : [])
+        .filter((p) => p && String(p.fieldName || '').trim() !== '');
+
+    if (validBomParts.length > 0) {
+        const seenCounts = new Map();
+        return validBomParts.map((part, idx) => {
+            const cleanName = String(part.fieldName || '').trim();
+            const normName = cleanName.toUpperCase();
+            const count = (seenCounts.get(normName) || 0) + 1;
+            seenCounts.set(normName, count);
+            const partKey = count > 1 ? `${normName}#${count}` : normName;
+
+            const saved = findSaved(partKey, normName, idx);
+            const qtyPerSet = Number(part.qtyPerSet ?? part.qtyInPieces ?? part.qtyPerUnit ?? 0);
+            const autoPlanQty = qtyPerSet > 0 && numPlan > 0 ? Number((qtyPerSet * numPlan).toFixed(2)) : '';
+            const useManualPlan =
+                Boolean(saved?.planQtyManual) && saved?.planQty !== '' && saved?.planQty !== undefined;
+
+            return {
+                partKey,
+                fieldName: cleanName,
+                qtyPerSet,
+                planQty: useManualPlan ? nz(saved.planQty) : autoPlanQty,
+                planQtyManual: useManualPlan,
+                produceQty: nz(saved?.produceQty),
+                rej: nz(saved?.rej),
+                noOfDish: nz(saved?.noOfDish),
+                qtyInEachDish: nz(saved?.qtyInEachDish)
+            };
+        });
+    }
+
+    if (savedRows.length > 0) {
+        return savedRows
+            .filter((r) => r && String(r.fieldName || '').trim() !== '')
+            .map((r, idx) => {
+                const cleanName = String(r.fieldName || '').trim();
+                const normName = cleanName.toUpperCase();
+                const qtyPerSet = Number(r.qtyPerSet || 0);
+                const useManualPlan =
+                    Boolean(r.planQtyManual) && r.planQty !== '' && r.planQty !== undefined;
+                const autoPlanQty = qtyPerSet > 0 && numPlan > 0 ? Number((qtyPerSet * numPlan).toFixed(2)) : '';
+                return {
+                    partKey: r.partKey || `${normName}#${idx + 1}`,
+                    fieldName: cleanName,
+                    qtyPerSet,
+                    planQty: useManualPlan || qtyPerSet <= 0 ? nz(r.planQty) : autoPlanQty,
+                    planQtyManual: useManualPlan,
+                    produceQty: nz(r.produceQty),
+                    rej: nz(r.rej),
+                    noOfDish: nz(r.noOfDish),
+                    qtyInEachDish: nz(r.qtyInEachDish)
+                };
+            });
+    }
+
+    return [];
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function recalcBomPartRowsForPlanQty(bomPartRows, nextPlanQty) {
+    if (!Array.isArray(bomPartRows) || bomPartRows.length === 0) return bomPartRows;
+    const numPlan =
+        nextPlanQty === '' || nextPlanQty === null || nextPlanQty === undefined
+            ? 0
+            : Math.max(0, Number(nextPlanQty) || 0);
+    return bomPartRows.map((row) => {
+        const qtyPerSet = Number(row?.qtyPerSet || 0);
+        return {
+            ...row,
+            planQtyManual: false,
+            planQty: qtyPerSet > 0 && numPlan > 0 ? Number((qtyPerSet * numPlan).toFixed(2)) : ''
+        };
+    });
+}
+
 const formatPrintDate = (val) => {
     if (!val) return '';
     const str = String(val).trim();
@@ -132,6 +223,7 @@ export default function RouteCardView({
     sequence,
     routeCardMeta,
     resolvedDefaults = {},
+    bomInHouseParts = [],
     onUpdateMeta,
     onFieldChange,
     onStepUpdate,
@@ -182,6 +274,34 @@ export default function RouteCardView({
             }),
         [order, activeVariant, routeCardMeta, resolvedDefaults, sectionGroups, defaultOrderQty]
     );
+
+    const bomPartRows = useMemo(
+        () =>
+            resolveRouteCardBomParts({
+                bomInHouseParts,
+                routeCardMeta,
+                headerPlanQty: planQty
+            }),
+        [bomInHouseParts, routeCardMeta, planQty]
+    );
+
+    const handleBomPartRowChange = (partKey, field, rawVal) => {
+        const nextRows = bomPartRows.map((r) => {
+            if (r.partKey !== partKey) return r;
+            if (field === 'planQty') {
+                return {
+                    ...r,
+                    planQty: rawVal === '' ? '' : Number(rawVal),
+                    planQtyManual: rawVal !== ''
+                };
+            }
+            return {
+                ...r,
+                [field]: rawVal === '' ? '' : Number(rawVal)
+            };
+        });
+        onUpdateMeta({ bomPartRows: nextRows });
+    };
 
     // Auto-detect suggested finish template from Order Finishing
     const suggestedTemplate = useMemo(
@@ -526,7 +646,9 @@ export default function RouteCardView({
                         className="w-full px-3 py-1.5 flex items-center justify-between text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
                     >
                         <span>
-                            Carret, Dept/Zone, L/R Rej &amp; Produce, R-Hall &amp; K-Hall Details
+                            {bomPartRows.length > 0
+                                ? `Carret, Dept/Zone, L/R Rej & Produce & In-House BOM Parts (${bomPartRows.length})`
+                                : 'Carret, Dept/Zone, L/R Rej & Produce, R-Hall & K-Hall Details'}
                         </span>
                         {showExtraHeader ? (
                             <ChevronUp className="w-3.5 h-3.5" />
@@ -551,79 +673,145 @@ export default function RouteCardView({
                                 <ExcelInlineCell label="L PRODUCE" type="number" value={routeCardMeta.lProduce ?? ''} onChange={(v) => onUpdateMeta({ lProduce: v })} disabled={isDispatched} />
                                 <ExcelInlineCell label="R PRODUCE" type="number" value={routeCardMeta.rProduce ?? ''} onChange={(v) => onUpdateMeta({ rProduce: v })} disabled={isDispatched} />
                             </div>
-                            {/* Rows 3 & 4: Full R-HALL and K-HALL Production/Dish rows matching manual Job Card */}
-                            {[
-                                {
-                                    prefix: 'rHall',
-                                    label: rHallLabel,
-                                    nameVal: routeCardMeta.rHallProd || '',
-                                    planVal: routeCardMeta.rHallPlanQty ?? '',
-                                    produceVal: routeCardMeta.rHallProduceQty ?? '',
-                                    rejVal: routeCardMeta.rHallRej ?? '',
-                                    dishVal: rHallNoOfDish,
-                                    qtyDishVal: rHallQtyEachDish,
-                                    onDishChange: (v) => onUpdateMeta({ rHallNoOfDish: v, noOfDish: v }),
-                                    onQtyDishChange: (v) => onUpdateMeta({ rHallQtyEachDish: v, qtyEachDish: v })
-                                },
-                                {
-                                    prefix: 'kHall',
-                                    label: kHallLabel,
-                                    nameVal: routeCardMeta.kHallProd || '',
-                                    planVal: routeCardMeta.kHallPlanQty ?? '',
-                                    produceVal: routeCardMeta.kHallProduceQty ?? '',
-                                    rejVal: routeCardMeta.kHallRej ?? '',
-                                    dishVal: routeCardMeta.kHallNoOfDish ?? '',
-                                    qtyDishVal: routeCardMeta.kHallQtyEachDish ?? '',
-                                    onDishChange: (v) => onUpdateMeta({ kHallNoOfDish: v }),
-                                    onQtyDishChange: (v) => onUpdateMeta({ kHallQtyEachDish: v })
-                                }
-                            ].map((row) => (
-                                <div key={row.prefix} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y lg:divide-y-0 divide-slate-300 text-[11px]">
-                                    <ExcelInlineCell
-                                        label={row.label}
-                                        placeholder="e.g. DS / SLIM"
-                                        highlight
-                                        value={row.nameVal}
-                                        onChange={(v) => onUpdateMeta({ [`${row.prefix}Prod`]: v })}
-                                        disabled={isDispatched}
-                                    />
-                                    <ExcelInlineCell
-                                        label="PLAN QTY"
-                                        type="number"
-                                        value={row.planVal}
-                                        onChange={(v) => onUpdateMeta({ [`${row.prefix}PlanQty`]: v })}
-                                        disabled={isDispatched}
-                                    />
-                                    <ExcelInlineCell
-                                        label="PRODUCE QTY"
-                                        type="number"
-                                        value={row.produceVal}
-                                        onChange={(v) => onUpdateMeta({ [`${row.prefix}ProduceQty`]: v })}
-                                        disabled={isDispatched}
-                                    />
-                                    <ExcelInlineCell
-                                        label="REJ"
-                                        type="number"
-                                        value={row.rejVal}
-                                        onChange={(v) => onUpdateMeta({ [`${row.prefix}Rej`]: v })}
-                                        disabled={isDispatched}
-                                    />
-                                    <ExcelInlineCell
-                                        label="NO OF DISH"
-                                        type="number"
-                                        value={row.dishVal}
-                                        onChange={row.onDishChange}
-                                        disabled={isDispatched}
-                                    />
-                                    <ExcelInlineCell
-                                        label="QTY IN EACH DISH"
-                                        type="number"
-                                        value={row.qtyDishVal}
-                                        onChange={row.onQtyDishChange}
-                                        disabled={isDispatched}
-                                    />
-                                </div>
-                            ))}
+                            {/* Rows 3+: Dynamic BOM In-House Factory Parts (auto-multiplied by PLAN QTY), with R-HALL / K-HALL fallback */}
+                            {bomPartRows.length > 0 ? (
+                                bomPartRows.map((row, idx) => (
+                                    <div key={row.partKey} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y lg:divide-y-0 divide-slate-300 text-[11px]">
+                                        <div className="px-2 py-1.5 bg-slate-100/90">
+                                            <div className="flex items-center justify-between gap-1">
+                                                <span className="text-[9px] font-extrabold text-slate-600 uppercase tracking-wide">
+                                                    PART #{idx + 1}
+                                                </span>
+                                                {row.qtyPerSet > 0 && (
+                                                    <span className="text-[9px] font-black text-indigo-700 bg-indigo-100/80 px-1.5 py-0.5 rounded">
+                                                        ×{row.qtyPerSet} / Set
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="font-black text-slate-900 text-xs mt-0.5 truncate" title={row.fieldName}>
+                                                {row.fieldName}
+                                            </div>
+                                        </div>
+                                        <ExcelInlineCell
+                                            label={
+                                                !row.planQtyManual && row.qtyPerSet > 0 && Number(planQty) > 0
+                                                    ? `PLAN QTY (${row.qtyPerSet}×${planQty})`
+                                                    : 'PLAN QTY'
+                                            }
+                                            type="number"
+                                            value={row.planQty}
+                                            onChange={(v) => handleBomPartRowChange(row.partKey, 'planQty', v)}
+                                            disabled={isDispatched}
+                                        />
+                                        <ExcelInlineCell
+                                            label="PRODUCE QTY"
+                                            type="number"
+                                            value={row.produceQty}
+                                            onChange={(v) => handleBomPartRowChange(row.partKey, 'produceQty', v)}
+                                            disabled={isDispatched}
+                                        />
+                                        <ExcelInlineCell
+                                            label="REJ"
+                                            type="number"
+                                            value={row.rej}
+                                            onChange={(v) => handleBomPartRowChange(row.partKey, 'rej', v)}
+                                            disabled={isDispatched}
+                                        />
+                                        <ExcelInlineCell
+                                            label="NO OF DISH"
+                                            type="number"
+                                            value={row.noOfDish}
+                                            onChange={(v) => handleBomPartRowChange(row.partKey, 'noOfDish', v)}
+                                            disabled={isDispatched}
+                                        />
+                                        <ExcelInlineCell
+                                            label="QTY IN EACH DISH"
+                                            type="number"
+                                            value={row.qtyInEachDish}
+                                            onChange={(v) => handleBomPartRowChange(row.partKey, 'qtyInEachDish', v)}
+                                            disabled={isDispatched}
+                                        />
+                                    </div>
+                                ))
+                            ) : (
+                                <>
+                                    {[
+                                        {
+                                            prefix: 'rHall',
+                                            label: rHallLabel,
+                                            nameVal: routeCardMeta.rHallProd || '',
+                                            planVal: routeCardMeta.rHallPlanQty ?? '',
+                                            produceVal: routeCardMeta.rHallProduceQty ?? '',
+                                            rejVal: routeCardMeta.rHallRej ?? '',
+                                            dishVal: rHallNoOfDish,
+                                            qtyDishVal: rHallQtyEachDish,
+                                            onDishChange: (v) => onUpdateMeta({ rHallNoOfDish: v, noOfDish: v }),
+                                            onQtyDishChange: (v) => onUpdateMeta({ rHallQtyEachDish: v, qtyEachDish: v })
+                                        },
+                                        {
+                                            prefix: 'kHall',
+                                            label: kHallLabel,
+                                            nameVal: routeCardMeta.kHallProd || '',
+                                            planVal: routeCardMeta.kHallPlanQty ?? '',
+                                            produceVal: routeCardMeta.kHallProduceQty ?? '',
+                                            rejVal: routeCardMeta.kHallRej ?? '',
+                                            dishVal: routeCardMeta.kHallNoOfDish ?? '',
+                                            qtyDishVal: routeCardMeta.kHallQtyEachDish ?? '',
+                                            onDishChange: (v) => onUpdateMeta({ kHallNoOfDish: v }),
+                                            onQtyDishChange: (v) => onUpdateMeta({ kHallQtyEachDish: v })
+                                        }
+                                    ].map((row) => (
+                                        <div key={row.prefix} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y lg:divide-y-0 divide-slate-300 text-[11px]">
+                                            <ExcelInlineCell
+                                                label={row.label}
+                                                placeholder="e.g. DS / SLIM"
+                                                highlight
+                                                value={row.nameVal}
+                                                onChange={(v) => onUpdateMeta({ [`${row.prefix}Prod`]: v })}
+                                                disabled={isDispatched}
+                                            />
+                                            <ExcelInlineCell
+                                                label="PLAN QTY"
+                                                type="number"
+                                                value={row.planVal}
+                                                onChange={(v) => onUpdateMeta({ [`${row.prefix}PlanQty`]: v })}
+                                                disabled={isDispatched}
+                                            />
+                                            <ExcelInlineCell
+                                                label="PRODUCE QTY"
+                                                type="number"
+                                                value={row.produceVal}
+                                                onChange={(v) => onUpdateMeta({ [`${row.prefix}ProduceQty`]: v })}
+                                                disabled={isDispatched}
+                                            />
+                                            <ExcelInlineCell
+                                                label="REJ"
+                                                type="number"
+                                                value={row.rejVal}
+                                                onChange={(v) => onUpdateMeta({ [`${row.prefix}Rej`]: v })}
+                                                disabled={isDispatched}
+                                            />
+                                            <ExcelInlineCell
+                                                label="NO OF DISH"
+                                                type="number"
+                                                value={row.dishVal}
+                                                onChange={row.onDishChange}
+                                                disabled={isDispatched}
+                                            />
+                                            <ExcelInlineCell
+                                                label="QTY IN EACH DISH"
+                                                type="number"
+                                                value={row.qtyDishVal}
+                                                onChange={row.onQtyDishChange}
+                                                disabled={isDispatched}
+                                            />
+                                        </div>
+                                    ))}
+                                    <div className="px-3 py-1 bg-indigo-50/50 text-[10px] text-indigo-700 font-medium">
+                                        Tip: Add parts under BOM → 1. In-House Factory Parts for this Rudra Code to auto-load parts &amp; multiplied Plan Qty here.
+                                    </div>
+                                </>
+                            )}
                         </div>
                     )}
                 </div>
@@ -1067,6 +1255,7 @@ export function RouteCardPrintSheet({
     sequence,
     routeCardMeta = {},
     resolvedDefaults = {},
+    bomInHouseParts = [],
     defaultOrderQty = 0
 }) {
     const sectionGroups = useMemo(() => groupStepsBySection(sequence), [sequence]);
@@ -1081,6 +1270,16 @@ export function RouteCardPrintSheet({
                 defaultOrderQty
             }),
         [order, activeVariant, routeCardMeta, resolvedDefaults, sectionGroups, defaultOrderQty]
+    );
+
+    const bomPartRows = useMemo(
+        () =>
+            resolveRouteCardBomParts({
+                bomInHouseParts,
+                routeCardMeta,
+                headerPlanQty: header.planQty
+            }),
+        [bomInHouseParts, routeCardMeta, header.planQty]
     );
 
     const hallRows = [
@@ -1183,23 +1382,44 @@ export function RouteCardPrintSheet({
                         <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.zone || ''}</td>
                     </tr>
 
-                    {/* Rows 5 & 6: R-HALL & K-HALL (6 label+value pairs each, exact physical sheet match) */}
-                    {hallRows.map((row) => (
-                        <tr key={row.label}>
-                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100">{row.label}</td>
-                            <td className="border border-slate-900 px-1.5 py-1 font-semibold">{row.nameVal}</td>
-                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PLAN QTY</td>
-                            <td className="border border-slate-900 px-1.5 py-1">{row.planVal}</td>
-                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PRODUCE QTY</td>
-                            <td className="border border-slate-900 px-1.5 py-1">{row.produceVal}</td>
-                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">REJ</td>
-                            <td className="border border-slate-900 px-1.5 py-1">{row.rejVal}</td>
-                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">NO OF DISH</td>
-                            <td className="border border-slate-900 px-1.5 py-1">{row.dishVal}</td>
-                            <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">QTY IN EACH DISH</td>
-                            <td className="border border-slate-900 px-1.5 py-1">{row.qtyDishVal}</td>
-                        </tr>
-                    ))}
+                    {/* Rows 5+: Dynamic BOM In-House Parts (or R-HALL / K-HALL fallback) */}
+                    {bomPartRows.length > 0
+                        ? bomPartRows.map((row) => (
+                              <tr key={row.partKey}>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100 uppercase">
+                                      {row.fieldName}
+                                  </td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-semibold">
+                                      {row.qtyPerSet > 0 ? `${row.qtyPerSet} Pcs/Set` : ''}
+                                  </td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PLAN QTY</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold">{nz(row.planQty)}</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PRODUCE QTY</td>
+                                  <td className="border border-slate-900 px-1.5 py-1">{nz(row.produceQty)}</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">REJ</td>
+                                  <td className="border border-slate-900 px-1.5 py-1">{nz(row.rej)}</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">NO OF DISH</td>
+                                  <td className="border border-slate-900 px-1.5 py-1">{nz(row.noOfDish)}</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">QTY IN EACH DISH</td>
+                                  <td className="border border-slate-900 px-1.5 py-1">{nz(row.qtyInEachDish)}</td>
+                              </tr>
+                          ))
+                        : hallRows.map((row) => (
+                              <tr key={row.label}>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-100">{row.label}</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-semibold">{row.nameVal}</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PLAN QTY</td>
+                                  <td className="border border-slate-900 px-1.5 py-1">{row.planVal}</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">PRODUCE QTY</td>
+                                  <td className="border border-slate-900 px-1.5 py-1">{row.produceVal}</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">REJ</td>
+                                  <td className="border border-slate-900 px-1.5 py-1">{row.rejVal}</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">NO OF DISH</td>
+                                  <td className="border border-slate-900 px-1.5 py-1">{row.dishVal}</td>
+                                  <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">QTY IN EACH DISH</td>
+                                  <td className="border border-slate-900 px-1.5 py-1">{row.qtyDishVal}</td>
+                              </tr>
+                          ))}
                 </tbody>
             </table>
 

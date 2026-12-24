@@ -41,7 +41,11 @@ import {
 import { useCustomerList, useCreateCustomer, useUpdateCustomer } from "../hooks/useCustomerData";
 import { useFeedback } from "../context/FeedbackContext";
 import api from "../services/api/apiClient";
-import RouteCardView, { RouteCardPrintSheet } from "../components/process/RouteCardView";
+import RouteCardView, {
+    RouteCardPrintSheet,
+    resolveRouteCardBomParts,
+    recalcBomPartRowsForPlanQty
+} from "../components/process/RouteCardView";
 import {
     loadRouteCardTemplates,
     saveRouteCardTemplate,
@@ -1043,7 +1047,10 @@ function ProcessDetail({ order, onBack }) {
             rHallLabel: tpl.hallLabels?.rHall || existingMeta.rHallLabel || 'R-HALL',
             kHallLabel: tpl.hallLabels?.kHall || existingMeta.kHallLabel || 'K-HALL',
             planQty: startingQty > 0 ? startingQty : '',
-            totalProd: startingQty > 0 ? startingQty : ''
+            totalProd: startingQty > 0 ? startingQty : '',
+            ...(Array.isArray(existingMeta.bomPartRows) && existingMeta.bomPartRows.length > 0
+                ? { bomPartRows: recalcBomPartRowsForPlanQty(existingMeta.bomPartRows, startingQty > 0 ? startingQty : '') }
+                : {})
         };
 
         return { generated, nextMeta };
@@ -1075,6 +1082,58 @@ function ProcessDetail({ order, onBack }) {
     const [showBomPanel, setShowBomPanel] = useState(false);
     const [showRejectedPanel, setShowRejectedPanel] = useState(false);
     const [routeCardTemplates, setRouteCardTemplates] = useState(() => loadRouteCardTemplates());
+
+    // Live BOM 1. In-House Factory Parts for Route Card rows (multiplied by Route Card PLAN QTY)
+    const bomInHouseParts = useMemo(() => {
+        const targetItem = activeVariant?.rawItem || order?.items?.[0] || {};
+        const fallbackCode = String(resolvedDefaults.partCode || targetItem.rudraCode || activeVariant?.rudraCode || '').trim().toUpperCase();
+        const metaPartCode = String(routeCardMeta.partCode || '').trim().toUpperCase();
+        const headerCode = String(routeCardMeta.partyCode || resolvedDefaults.partyCode || order?.partyCode || '').trim().toUpperCase();
+        const rawItemParty = String(routeCardMeta.itemCode || targetItem.partyCode || activeVariant?.itemPartyCode || '').trim().toUpperCase();
+        const cleanItemCode = rawItemParty && rawItemParty !== headerCode ? rawItemParty : '';
+
+        let matched = null;
+        if (metaPartCode) {
+            matched = findBomWithPartyMatch(boms, {
+                rudraCode: metaPartCode,
+                partyCode: headerCode,
+                partyName: order?.name || '',
+                partyItemCode: cleanItemCode
+            })?.bom;
+        }
+        if (!matched && fallbackCode && fallbackCode !== metaPartCode) {
+            matched = findBomWithPartyMatch(boms, {
+                rudraCode: fallbackCode,
+                partyCode: headerCode,
+                partyName: order?.name || '',
+                partyItemCode: cleanItemCode
+            })?.bom;
+        }
+
+        if (matched?.inHouseParts?.length > 0) {
+            return matched.inHouseParts
+                .filter((p) => p && String(p.fieldName || '').trim() !== '')
+                .map((p) => ({
+                    fieldName: String(p.fieldName).trim(),
+                    qtyPerSet: Number(p.qtyInPieces) || 0,
+                    partCode: String(p.partCode || '').trim(),
+                    weightPerPcGrams: Number(p.weightPerPcGrams) || 0
+                }));
+        }
+
+        if (bomData?.inHouseParts?.length > 0) {
+            return bomData.inHouseParts
+                .filter((p) => p && String(p.fieldName || '').trim() !== '')
+                .map((p) => ({
+                    fieldName: String(p.fieldName).trim(),
+                    qtyPerSet: Number(p.qtyPerUnit) || 0,
+                    partCode: String(p.partCode || '').trim(),
+                    weightPerPcGrams: 0
+                }));
+        }
+
+        return [];
+    }, [boms, bomData, order, activeVariant, resolvedDefaults, routeCardMeta.partCode, routeCardMeta.partyCode, routeCardMeta.itemCode]);
 
     // Sync local state when switching variants or loading remote data; auto-apply Order Finish template when unconfigured
     useEffect(() => {
@@ -1225,7 +1284,12 @@ function ProcessDetail({ order, onBack }) {
             setRouteCardMeta((prev) => ({
                 ...prev,
                 ...(changedIndex === 0 && fieldKey === 'inputQty'
-                    ? { planQty: value === '' ? '' : Number(value) || 0 }
+                    ? {
+                          planQty: value === '' ? '' : Number(value) || 0,
+                          ...(Array.isArray(prev.bomPartRows) && prev.bomPartRows.length > 0
+                              ? { bomPartRows: recalcBomPartRowsForPlanQty(prev.bomPartRows, value === '' ? '' : Number(value) || 0) }
+                              : {})
+                      }
                     : {}),
                 totalProd: nextProd > 0 ? nextProd : ''
             }));
@@ -1274,7 +1338,10 @@ function ProcessDetail({ order, onBack }) {
                 setRouteCardMeta((prev) => ({
                     ...prev,
                     ...patch,
-                    totalProd: rawVal === '' ? '' : newProd
+                    totalProd: rawVal === '' ? '' : newProd,
+                    ...(Array.isArray(prev.bomPartRows) && prev.bomPartRows.length > 0
+                        ? { bomPartRows: recalcBomPartRowsForPlanQty(prev.bomPartRows, rawVal === '' ? '' : numQty) }
+                        : {})
                 }));
                 return;
             }
@@ -1282,7 +1349,10 @@ function ProcessDetail({ order, onBack }) {
             setRouteCardMeta((prev) => ({
                 ...prev,
                 ...patch,
-                totalProd: rawVal === '' ? '' : numQty
+                totalProd: rawVal === '' ? '' : numQty,
+                ...(Array.isArray(prev.bomPartRows) && prev.bomPartRows.length > 0
+                    ? { bomPartRows: recalcBomPartRowsForPlanQty(prev.bomPartRows, rawVal === '' ? '' : numQty) }
+                    : {})
             }));
             return;
         }
@@ -1377,6 +1447,22 @@ function ProcessDetail({ order, onBack }) {
         rejectedToSave = rejectedUsage,
         metaToSave = routeCardMeta
     ) => {
+        const effectivePlanQty =
+            metaToSave?.planQty !== undefined && metaToSave?.planQty !== ''
+                ? metaToSave.planQty
+                : defaultOrderQty;
+        const effectiveMeta =
+            bomInHouseParts.length > 0
+                ? {
+                      ...(metaToSave || {}),
+                      bomPartRows: resolveRouteCardBomParts({
+                          bomInHouseParts,
+                          routeCardMeta: metaToSave || {},
+                          headerPlanQty: effectivePlanQty
+                      })
+                  }
+                : metaToSave;
+
         return await saveMutation.mutateAsync({
             orderId: order._id,
             sequence: stepsToSave,
@@ -1384,7 +1470,7 @@ function ProcessDetail({ order, onBack }) {
             sizeVariant: activeVariant ? activeVariant.size : undefined,
             priority: activeVariant ? activeVariant.priority : (order.orderPriority || 'normal'),
             rejectedUsage: rejectedToSave,
-            routeCardMeta: metaToSave
+            routeCardMeta: effectiveMeta
         });
     };
 
@@ -1860,6 +1946,7 @@ function ProcessDetail({ order, onBack }) {
                     sequence={sequence}
                     routeCardMeta={routeCardMeta}
                     resolvedDefaults={resolvedDefaults}
+                    bomInHouseParts={bomInHouseParts}
                     defaultOrderQty={defaultOrderQty}
                 />
             ) : (
@@ -2341,6 +2428,7 @@ function ProcessDetail({ order, onBack }) {
                     sequence={sequence}
                     routeCardMeta={routeCardMeta}
                     resolvedDefaults={resolvedDefaults}
+                    bomInHouseParts={bomInHouseParts}
                     onUpdateMeta={handleUpdateRouteCardMeta}
                     onFieldChange={handleFieldChange}
                     onStepUpdate={handleStepUpdate}
