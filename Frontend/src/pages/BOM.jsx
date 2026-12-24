@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import {
     Search, Plus, Edit2, Trash2, ArrowLeft, Check, X, FileJson,
     Loader2, Factory, Package, ArrowRight, Boxes, Layers,
-    DollarSign, AlertCircle, Printer
+    DollarSign, AlertCircle, Printer, Copy, Lock, ChevronDown, ChevronRight
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS } from '../context/authStore';
@@ -12,7 +12,13 @@ import { useOrders } from '../hooks/useOrderData';
 import { useCustomerList } from '../hooks/useCustomerData';
 import { useFeedback } from '../context/FeedbackContext';
 import { STANDARD_FITTING_KIT_PRESETS, STANDARD_PACKAGING_PRESETS } from '../utils/defaultKitPresets';
-import { getBomPartyMappings } from '../utils/bomParty';
+import {
+    getBomPartyMappings,
+    getBomsForCode,
+    computeNextBomVersion,
+    didInHousePartsChange,
+    parseBomVersionScore
+} from '../utils/bomParty';
 
 const generateRowId = () => Math.random().toString(36).substring(2, 10);
 const INITIAL_PARTY_MAPPING = { partyId: '', partyName: '', partyCode: '', partyItemCode: '' };
@@ -79,22 +85,64 @@ export default function BOMModule() {
 // ==========================================
 function BOMList({ boms, onNavigate, onDelete }) {
     const [searchTerm, setSearchTerm] = useState('');
+    const [listMode, setListMode] = useState('grouped'); // 'grouped' | 'all'
+    const [expandedCodes, setExpandedCodes] = useState({});
     const { showConfirm, showToast } = useFeedback();
 
-    const filteredBOMs = boms.filter(b => {
-        const q = searchTerm.toLowerCase();
-        const mappings = getBomPartyMappings(b);
-        return (
-            b.finishedItemCode?.toLowerCase().includes(q) ||
-            b.productName?.toLowerCase().includes(q) ||
-            mappings.some(
-                (m) =>
-                    m.partyCode.toLowerCase().includes(q) ||
-                    m.partyName.toLowerCase().includes(q) ||
-                    m.partyItemCode.toLowerCase().includes(q)
-            )
-        );
-    });
+    const filteredBOMs = boms
+        .filter(b => {
+            const q = searchTerm.toLowerCase();
+            const mappings = getBomPartyMappings(b);
+            return (
+                b.finishedItemCode?.toLowerCase().includes(q) ||
+                b.productName?.toLowerCase().includes(q) ||
+                String(b.version || '').toLowerCase().includes(q) ||
+                mappings.some(
+                    (m) =>
+                        m.partyCode.toLowerCase().includes(q) ||
+                        m.partyName.toLowerCase().includes(q) ||
+                        m.partyItemCode.toLowerCase().includes(q)
+                )
+            );
+        })
+        .sort((a, b) => {
+            const codeCmp = String(a.finishedItemCode || '').localeCompare(String(b.finishedItemCode || ''));
+            if (codeCmp !== 0) return codeCmp;
+            return parseBomVersionScore(b.version) - parseBomVersionScore(a.version);
+        });
+
+    const groupedBOMs = useMemo(() => {
+        const map = new Map();
+        filteredBOMs.forEach((bom) => {
+            const code = String(bom.finishedItemCode || 'UNKNOWN').trim().toUpperCase();
+            if (!map.has(code)) map.set(code, []);
+            map.get(code).push(bom);
+        });
+        return Array.from(map.entries()).map(([code, versions]) => ({
+            code,
+            versions: versions.sort((a, b) => parseBomVersionScore(b.version) - parseBomVersionScore(a.version)),
+            latest: versions[0]
+        }));
+    }, [filteredBOMs]);
+
+    const handleCreateNewVersion = (sourceBom) => {
+        const siblings = getBomsForCode(boms, sourceBom.finishedItemCode);
+        const nextVer = computeNextBomVersion(siblings);
+        onNavigate('form', {
+            ...sourceBom,
+            _id: undefined,
+            _isNewVersionClone: true,
+            _versionSourceId: sourceBom._id,
+            _sourceVersion: sourceBom.version || '1.0',
+            version: nextVer,
+            changeNote: '',
+            partyMappings: []
+        });
+    };
+
+    const toggleExpand = (code) => {
+        setExpandedCodes((prev) => ({ ...prev, [code]: !prev[code] }));
+    };
 
     const handleDelete = async (bom) => {
         const ok = await showConfirm({
@@ -145,19 +193,192 @@ function BOMList({ boms, onNavigate, onDelete }) {
                 </div>
             </div>
 
-            <div className="no-print bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex gap-4 w-full">
+            <div className="no-print bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 w-full">
                 <div className="relative w-full sm:w-80">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
                         type="text"
-                        placeholder="Search Rudra Code, Party Code, Party Item Code or Name..."
+                        placeholder="Search Rudra Code, Version, Party Code, Party Item Code..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
                     />
                 </div>
+                <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-lg">
+                    <button
+                        type="button"
+                        onClick={() => setListMode('grouped')}
+                        className={`px-3 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                            listMode === 'grouped'
+                                ? 'bg-slate-900 text-white shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        Grouped by Code ({groupedBOMs.length})
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setListMode('all')}
+                        className={`px-3 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                            listMode === 'all'
+                                ? 'bg-slate-900 text-white shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        All Versions ({filteredBOMs.length})
+                    </button>
+                </div>
             </div>
 
+            {listMode === 'grouped' && (
+                <div className="no-print space-y-3">
+                    {groupedBOMs.map(({ code, versions, latest }) => {
+                        const isExpanded = expandedCodes[code] ?? (versions.length > 1 || Boolean(searchTerm));
+                        return (
+                            <div key={code} className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                                <div className="px-4 py-3 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleExpand(code)}
+                                        className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer"
+                                    >
+                                        {isExpanded ? (
+                                            <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                                        ) : (
+                                            <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                                        )}
+                                        <span className="px-2.5 py-0.5 bg-indigo-600 text-white text-sm font-black rounded-md">
+                                            {code}
+                                        </span>
+                                        <div className="min-w-0">
+                                            <div className="text-sm font-bold text-slate-800 truncate">
+                                                {latest?.productName || code}
+                                                {latest?.defaultSize && (
+                                                    <span className="ml-2 text-xs font-semibold text-slate-500">
+                                                        • Size: {latest.defaultSize}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded-full">
+                                                    {versions.length} {versions.length === 1 ? 'Version' : 'Versions'}
+                                                </span>
+                                                {versions.map((v) => (
+                                                    <span
+                                                        key={v._id}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            onNavigate('form', v);
+                                                        }}
+                                                        className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white border border-slate-300 text-slate-700 hover:border-indigo-500 hover:text-indigo-700 cursor-pointer"
+                                                    >
+                                                        v{v.version || '1.0'}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </button>
+                                    <PermissionGuard module="bom" action={ACTIONS.ADD}>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleCreateNewVersion(latest)}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-50 text-xs font-bold rounded-lg cursor-pointer"
+                                        >
+                                            <Copy className="w-3.5 h-3.5" /> + New Version
+                                        </button>
+                                    </PermissionGuard>
+                                </div>
+
+                                {isExpanded && (
+                                    <div className="divide-y divide-slate-100">
+                                        {versions.map((bom) => {
+                                            const fittingCost = (bom.components || []).reduce((sum, c) => sum + (Number(c.total) || (Number(c.quantity || 1) * Number(c.rate || 0))), 0);
+                                            const packingCost = (bom.packaging || []).reduce((sum, p) => sum + (Number(p.total) || (Number(p.quantity || 1) * Number(p.rate || 0))), 0);
+                                            const totalCost = fittingCost + packingCost;
+                                            const mappings = getBomPartyMappings(bom);
+                                            return (
+                                                <div key={bom._id} className="p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-slate-50/70">
+                                                    <div className="space-y-1.5 flex-1 min-w-0">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <span className="px-2 py-0.5 bg-slate-900 text-white text-[11px] font-black rounded">
+                                                                v{bom.version || '1.0'}
+                                                            </span>
+                                                            {mappings.length > 0 ? (
+                                                                mappings.map((m, idx) => (
+                                                                    <span key={idx} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-800 text-[11px] font-semibold">
+                                                                        {m.partyCode && <strong className="font-mono text-indigo-700">{m.partyCode}</strong>}
+                                                                        {m.partyName && <span>{m.partyName}</span>}
+                                                                        {m.partyItemCode && <span className="text-teal-700 font-bold">→ {m.partyItemCode}</span>}
+                                                                    </span>
+                                                                ))
+                                                            ) : (
+                                                                <span className="text-[11px] text-slate-400 font-medium">Generic (All Parties)</span>
+                                                            )}
+                                                            {bom.changeNote && (
+                                                                <span className="text-[10px] text-slate-500 italic">({bom.changeNote})</span>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            {(bom.inHouseParts || []).map((pt, pIdx) => (
+                                                                <span key={pIdx} className="px-2 py-0.5 bg-blue-50 border border-blue-200/80 text-blue-800 text-[10px] font-bold rounded">
+                                                                    {String(pt.fieldName || '').trim()} ×{pt.qtyInPieces || 1}
+                                                                </span>
+                                                            ))}
+                                                            {totalCost > 0 && (
+                                                                <span className="text-[11px] font-bold text-slate-600 ml-1">
+                                                                    ₹{totalCost.toFixed(2)}/Set
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                        <PermissionGuard module="bom" action={ACTIONS.ADD}>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleCreateNewVersion(bom)}
+                                                                title="Create new version from this BOM (keeps base code, name & size fixed)"
+                                                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md cursor-pointer"
+                                                            >
+                                                                <Copy className="w-3 h-3" /> New Ver.
+                                                            </button>
+                                                        </PermissionGuard>
+                                                        <PermissionGuard module="bom" action={ACTIONS.EDIT}>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onNavigate('form', bom)}
+                                                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
+                                                            >
+                                                                <Edit2 className="w-3 h-3" /> Edit
+                                                            </button>
+                                                        </PermissionGuard>
+                                                        <PermissionGuard module="bom" action={ACTIONS.DELETE}>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDelete(bom)}
+                                                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md cursor-pointer"
+                                                                title="Delete this version"
+                                                            >
+                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </PermissionGuard>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                    {groupedBOMs.length === 0 && (
+                        <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+                            No BOM recipes found matching your search.
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {listMode === 'all' && (
             <div className="no-print bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs w-full">
                 {/* Mobile & Tablet Cards View (xl:hidden) */}
                 <div className="block xl:hidden divide-y divide-slate-100">
@@ -236,6 +457,15 @@ function BOMList({ boms, onNavigate, onDelete }) {
                                         Unit Cost: <strong className="text-slate-800 font-bold">{totalCost > 0 ? `₹${totalCost.toFixed(2)}` : '-'}</strong>
                                     </span>
                                     <div className="flex items-center gap-2">
+                                        <PermissionGuard module="bom" action={ACTIONS.ADD}>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleCreateNewVersion(bom)}
+                                                className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded"
+                                            >
+                                                <Copy className="w-3 h-3" /> Ver+
+                                            </button>
+                                        </PermissionGuard>
                                         <PermissionGuard module="bom" action={ACTIONS.EDIT}>
                                             <button
                                                 onClick={() => onNavigate('form', bom)}
@@ -355,6 +585,16 @@ function BOMList({ boms, onNavigate, onDelete }) {
                                         </span>
                                     </td>
                                     <td className="p-4 flex justify-end gap-2">
+                                        <PermissionGuard module="bom" action={ACTIONS.ADD}>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleCreateNewVersion(bom)}
+                                                title="Create New Version (keeps code, name & size fixed)"
+                                                className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded"
+                                            >
+                                                <Copy className="w-3 h-3" /> Ver+
+                                            </button>
+                                        </PermissionGuard>
                                         <PermissionGuard module="bom" action={ACTIONS.EDIT}>
                                             <button
                                                 onClick={() => onNavigate('form', bom)}
@@ -386,6 +626,7 @@ function BOMList({ boms, onNavigate, onDelete }) {
                 </table>
                 </div>
             </div>
+            )}
 
             {/* Print-Only BOM Master List */}
             <div className="print-only p-4">
@@ -483,8 +724,10 @@ const INITIAL_PACKAGING = {
     remarks: ''
 };
 
-function BOMForm({ initialData, onNavigate, onSave }) {
-    const isEditing = !!initialData;
+function BOMForm({ initialData, boms = [], onNavigate, onSave }) {
+    const isNewVersionClone = Boolean(initialData?._isNewVersionClone);
+    const isEditing = Boolean(initialData && initialData._id && !isNewVersionClone);
+    const [forceOverwrite, setForceOverwrite] = useState(false);
     const { data: inventory = [] } = useInventory();
     const { data: orders = [] } = useOrders();
     const { data: customers = [] } = useCustomerList();
@@ -914,9 +1157,10 @@ function BOMForm({ initialData, onNavigate, onSave }) {
             .filter((m) => m.partyName || m.partyCode || m.partyItemCode);
 
         const primaryParty = cleanPartyMappings[0] || INITIAL_PARTY_MAPPING;
+        const willAutoVersion = isEditing && didInHousePartsChange(initialData?.inHouseParts, cleanInHouse) && !forceOverwrite;
 
         try {
-            await onSave({
+            const saved = await onSave({
                 ...formData,
                 finishedItemCode: formData.finishedItemCode.trim().toUpperCase(),
                 partyId: primaryParty.partyId,
@@ -926,14 +1170,42 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                 partyMappings: cleanPartyMappings,
                 inHouseParts: cleanInHouse,
                 components: cleanComponents,
-                packaging: cleanPackaging
+                packaging: cleanPackaging,
+                ...(isNewVersionClone
+                    ? { saveAsNewVersion: true, _versionSourceId: initialData._versionSourceId }
+                    : willAutoVersion
+                    ? { saveAsNewVersion: true }
+                    : isEditing && forceOverwrite
+                    ? { forceOverwrite: true }
+                    : {})
             });
-            showToast('BOM Recipe saved and synced with In-House, Fitting & Packaging!', 'success');
+            if (saved?._createdNewVersion) {
+                showToast(
+                    `Created new BOM version v${saved.version} (previous v${saved._previousVersion} kept safe)!`,
+                    'success'
+                );
+            } else {
+                showToast('BOM Recipe saved and synced with In-House, Fitting & Packaging!', 'success');
+            }
             onNavigate('list');
         } catch (error) {
             showToast(error.message || 'Failed to save BOM', 'error');
         }
     };
+
+    const siblingVersions = useMemo(
+        () => getBomsForCode(boms, formData.finishedItemCode),
+        [boms, formData.finishedItemCode]
+    );
+    const nextAutoVersion = useMemo(
+        () => computeNextBomVersion(siblingVersions),
+        [siblingVersions]
+    );
+    const inHousePartsChanged = useMemo(
+        () => isEditing && didInHousePartsChange(initialData?.inHouseParts, formData.inHouseParts),
+        [isEditing, initialData?.inHouseParts, formData.inHouseParts]
+    );
+    const baseFieldsLocked = isNewVersionClone;
 
     // Calculate recipe live cost summaries
     const totalFittingCost = useMemo(() => {
@@ -957,7 +1229,11 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                     <span className="text-slate-400 hidden sm:inline shrink-0">Master BOM</span>
                     <span className="text-slate-300 hidden sm:inline">»</span>
                     <span className="font-bold text-slate-800 text-base truncate">
-                        {isEditing ? `Edit Recipe: ${formData.finishedItemCode}` : 'New Split-BOM Recipe'}
+                        {isNewVersionClone
+                            ? `New Version v${formData.version}: ${formData.finishedItemCode}`
+                            : isEditing
+                            ? `Edit Recipe: ${formData.finishedItemCode} (v${formData.version || '1.0'})`
+                            : 'New Split-BOM Recipe'}
                     </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -972,25 +1248,111 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                             onClick={handleSave}
                             className="flex items-center gap-1.5 px-4 py-1.5 bg-blue-600 text-white text-sm font-bold rounded-md hover:bg-blue-700 shadow-2xs transition-all"
                         >
-                            <Check className="w-4 h-4" /> Save & Sync Recipe
+                            <Check className="w-4 h-4" />{' '}
+                            {isNewVersionClone
+                                ? `Save as v${formData.version}`
+                                : inHousePartsChanged && !forceOverwrite
+                                ? `Save as New v${nextAutoVersion}`
+                                : 'Save & Sync Recipe'}
                         </button>
                     </PermissionGuard>
                 </div>
             </div>
 
+            {/* Version Switcher & Auto-Versioning Notice */}
+            {(siblingVersions.length > 0 || isNewVersionClone || inHousePartsChanged) && (
+                <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 space-y-2">
+                    {siblingVersions.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                                <span className="font-bold text-indigo-900 uppercase tracking-wide mr-1">
+                                    Versions for {formData.finishedItemCode}:
+                                </span>
+                                {siblingVersions.map((sv) => {
+                                    const isCurrent = !isNewVersionClone && String(sv._id) === String(formData._id);
+                                    const pCodes = getBomPartyMappings(sv).map((m) => m.partyCode || m.partyName).filter(Boolean).join(', ');
+                                    return (
+                                        <button
+                                            key={sv._id}
+                                            type="button"
+                                            onClick={() => onNavigate('form', sv)}
+                                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer ${
+                                                isCurrent
+                                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                                    : 'bg-white text-indigo-800 border-indigo-200 hover:bg-indigo-100'
+                                            }`}
+                                        >
+                                            v{sv.version || '1.0'}{pCodes ? ` • ${pCodes}` : ''}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {!isNewVersionClone && isEditing && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        onNavigate('form', {
+                                            ...formData,
+                                            _id: undefined,
+                                            _isNewVersionClone: true,
+                                            _versionSourceId: formData._id,
+                                            _sourceVersion: formData.version || '1.0',
+                                            version: nextAutoVersion,
+                                            changeNote: '',
+                                            partyMappings: []
+                                        })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold rounded-md cursor-pointer"
+                                >
+                                    <Copy className="w-3 h-3" /> + New Ver. (v{nextAutoVersion})
+                                </button>
+                            )}
+                        </div>
+                    )}
+
+                    {isNewVersionClone && (
+                        <div className="flex items-center gap-2 text-xs font-bold text-indigo-900">
+                            <Lock className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                            <span>
+                                Creating new version <strong>v{formData.version}</strong> from <strong>v{initialData._sourceVersion || '1.0'}</strong> — Base Rudra Code, Product Name &amp; Default Size are fixed. Select party &amp; edit 1. In-House Factory Parts below.
+                            </span>
+                        </div>
+                    )}
+
+                    {inHousePartsChanged && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 text-xs">
+                            <span className="font-bold text-amber-900">
+                                1. In-House Factory Parts changed → Saving will automatically create <strong>Ver. {nextAutoVersion}</strong> (keeping <strong>Ver. {formData.version || '1.0'}</strong> safe for older orders).
+                            </span>
+                            <label className="inline-flex items-center gap-1.5 font-semibold text-amber-800 cursor-pointer shrink-0">
+                                <input
+                                    type="checkbox"
+                                    checked={forceOverwrite}
+                                    onChange={(e) => setForceOverwrite(e.target.checked)}
+                                    className="accent-amber-600"
+                                />
+                                Overwrite v{formData.version || '1.0'} instead
+                            </label>
+                        </div>
+                    )}
+                </div>
+            )}
+
             {/* Header: Finished Product Code (Rudra Code) */}
             <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
                 <div className="grid grid-cols-1 md:grid-cols-6 gap-4 items-end">
                     <div className="md:col-span-2">
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                            Finished Product Code (Rudra Code) *
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1 mb-1.5">
+                            Finished Product Code (Rudra Code) * {baseFieldsLocked && <Lock className="w-3 h-3 text-indigo-600" />}
                         </label>
                         <div className="flex gap-1.5">
                             <input
                                 list="finished-code-suggestions"
                                 type="text"
+                                readOnly={baseFieldsLocked}
                                 value={formData.finishedItemCode}
                                 onChange={(e) => {
+                                    if (baseFieldsLocked) return;
                                     const val = e.target.value.toUpperCase();
                                     setFormData(p => ({ ...p, finishedItemCode: val }));
                                     const match = finishedCodeSuggestions.find(i => i.code === val);
@@ -1006,7 +1368,11 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                                     }
                                 }}
                                 placeholder="e.g. 9055, R-001"
-                                className="w-full px-3 py-2 text-sm font-bold text-indigo-700 border border-slate-200 rounded-lg focus:border-indigo-500 outline-none uppercase"
+                                className={`w-full px-3 py-2 text-sm font-bold border rounded-lg outline-none uppercase ${
+                                    baseFieldsLocked
+                                        ? 'bg-slate-100 border-slate-300 text-indigo-800 cursor-not-allowed'
+                                        : 'text-indigo-700 border-slate-200 focus:border-indigo-500'
+                                }`}
                             />
                             <datalist id="finished-code-suggestions">
                                 {finishedCodeSuggestions.map(s => (
@@ -1027,28 +1393,38 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                     </div>
 
                     <div>
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                            Product Name
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1 mb-1.5">
+                            Product Name {baseFieldsLocked && <Lock className="w-3 h-3 text-indigo-600" />}
                         </label>
                         <input
                             type="text"
+                            readOnly={baseFieldsLocked}
                             value={formData.productName || ''}
-                            onChange={(e) => setFormData(p => ({ ...p, productName: e.target.value }))}
+                            onChange={(e) => !baseFieldsLocked && setFormData(p => ({ ...p, productName: e.target.value }))}
                             placeholder="e.g. mortise"
-                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-indigo-500 outline-none font-medium"
+                            className={`w-full px-3 py-2 text-sm border rounded-lg outline-none font-medium ${
+                                baseFieldsLocked
+                                    ? 'bg-slate-100 border-slate-300 text-slate-700 cursor-not-allowed'
+                                    : 'border-slate-200 focus:border-indigo-500'
+                            }`}
                         />
                     </div>
 
                     <div>
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                            Default Size
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1 mb-1.5">
+                            Default Size {baseFieldsLocked && <Lock className="w-3 h-3 text-indigo-600" />}
                         </label>
                         <input
                             type="text"
+                            readOnly={baseFieldsLocked}
                             value={formData.defaultSize || ''}
-                            onChange={(e) => setFormData(p => ({ ...p, defaultSize: e.target.value }))}
+                            onChange={(e) => !baseFieldsLocked && setFormData(p => ({ ...p, defaultSize: e.target.value }))}
                             placeholder="e.g. 6 Inch"
-                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-indigo-500 outline-none"
+                            className={`w-full px-3 py-2 text-sm border rounded-lg outline-none ${
+                                baseFieldsLocked
+                                    ? 'bg-slate-100 border-slate-300 text-slate-700 cursor-not-allowed'
+                                    : 'border-slate-200 focus:border-indigo-500'
+                            }`}
                         />
                     </div>
 

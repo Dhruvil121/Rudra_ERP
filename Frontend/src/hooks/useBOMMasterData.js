@@ -15,10 +15,18 @@ export const useSaveBOM = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (bomData) => {
-            if (bomData._id) {
-                return await api.put(`/bom/${bomData._id}`, bomData);
+            const targetId = bomData._versionSourceId || bomData._id;
+            if (targetId) {
+                const payload = { ...bomData };
+                delete payload._versionSourceId;
+                delete payload._isNewVersionClone;
+                return await api.put(`/bom/${targetId}`, payload);
             }
-            return await api.post('/bom', bomData);
+            const payload = { ...bomData };
+            delete payload._id;
+            delete payload._versionSourceId;
+            delete payload._isNewVersionClone;
+            return await api.post('/bom', payload);
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['boms'] });

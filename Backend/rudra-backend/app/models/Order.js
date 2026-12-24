@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 const OrderItemSchema = new mongoose.Schema({
     rudraCode: String,
     partyCode: String,
+    bomId: String,
+    bomVersion: String,
     finishing: String,
     color: String,
     hsnSac: String,
@@ -59,6 +61,7 @@ OrderSchema.index({ organizationId: 1, piNo: 1 }, { unique: true, sparse: true }
 if (
     mongoose.models.Order &&
     (!mongoose.models.Order.schema.path('items')?.schema?.path('leftQty') ||
+        !mongoose.models.Order.schema.path('items')?.schema?.path('bomId') ||
         !mongoose.models.Order.schema.path('organizationId') ||
         !mongoose.models.Order.schema.path('orderInventoryDeductions'))
 ) {

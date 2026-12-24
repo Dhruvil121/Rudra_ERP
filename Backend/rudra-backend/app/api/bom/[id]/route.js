@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import dbConnect from "../../../../lib/mongodb";
 import BOM from "../../../models/BOM";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
-import { sanitizeBomPayload } from "../../../../lib/bomUtils";
+import {
+    sanitizeBomPayload,
+    didInHousePartsChange,
+    computeNextBomVersion,
+} from "../../../../lib/bomUtils";
 import { resolveOrganizationContext, withOrgFilter } from "../../../../lib/orgContext";
 
 export async function GET(req, { params }) {
@@ -48,11 +52,68 @@ export async function PUT(req, { params }) {
         if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
         const { id } = await params;
         const rawBody = await req.json();
+        const saveAsNewVersion = Boolean(rawBody.saveAsNewVersion);
+        const forceOverwrite = Boolean(rawBody.forceOverwrite);
         const body = sanitizeBomPayload(rawBody);
+        delete body.saveAsNewVersion;
+        delete body.forceOverwrite;
+
+        const existingBom = await BOM.findOne(withOrgFilter(org, { _id: id }));
+        if (!existingBom) {
+            return NextResponse.json({ error: "BOM not found" }, { status: 404 });
+        }
+
         if (body.finishedItemCode !== undefined) body.finishedItemCode = String(body.finishedItemCode || "").trim().toUpperCase();
         if (body.partyCode !== undefined) body.partyCode = String(body.partyCode || "").trim().toUpperCase();
         if (body.partyItemCode !== undefined) body.partyItemCode = String(body.partyItemCode || "").trim().toUpperCase();
         if (body.partyName !== undefined) body.partyName = String(body.partyName || "").trim();
+
+        const partsChanged =
+            Array.isArray(body.inHouseParts) &&
+            didInHousePartsChange(existingBom.inHouseParts, body.inHouseParts);
+
+        if ((saveAsNewVersion || partsChanged) && !forceOverwrite) {
+            const baseCode = existingBom.finishedItemCode;
+            const escaped = baseCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const siblings = await BOM.find(
+                withOrgFilter(org, {
+                    finishedItemCode: { $regex: new RegExp(`^${escaped}$`, "i") },
+                }),
+                { version: 1 }
+            ).lean();
+            const nextVersion = computeNextBomVersion(siblings.map((b) => b.version));
+
+            const newDocData = {
+                ...existingBom.toObject(),
+                ...body,
+                organizationId: org._id,
+                finishedItemCode: baseCode,
+                productName: existingBom.productName || body.productName || "",
+                defaultSize: existingBom.defaultSize || body.defaultSize || "",
+                version: nextVersion,
+                parentBomId: existingBom.parentBomId || existingBom._id,
+                changeNote:
+                    body.changeNote ||
+                    (partsChanged
+                        ? `Updated In-House Parts from v${existingBom.version || "1.0"}`
+                        : `New version from v${existingBom.version || "1.0"}`),
+                isActive: body.isActive !== undefined ? body.isActive : true,
+            };
+            delete newDocData._id;
+            delete newDocData.createdAt;
+            delete newDocData.updatedAt;
+            delete newDocData.__v;
+
+            const createdVersion = await BOM.create(newDocData);
+            return NextResponse.json(
+                {
+                    ...createdVersion.toObject(),
+                    _createdNewVersion: true,
+                    _previousVersion: existingBom.version || "1.0",
+                },
+                { status: 201 }
+            );
+        }
 
         const updatedBom = await BOM.findOneAndUpdate(withOrgFilter(org, { _id: id }), body, { new: true });
 

@@ -177,3 +177,75 @@ export function collectClientItemSuggestions({ boms = [], orders = [], partyCode
 
     return Array.from(map.values());
 }
+
+export function parseBomVersionScore(versionStr) {
+    const str = String(versionStr || '1.0').trim().replace(/^v/i, '');
+    const match = str.match(/^(\d+)(?:\.(\d+))?/);
+    if (!match) return 10000;
+    const maj = parseInt(match[1], 10) || 1;
+    const min = match[2] !== undefined ? parseInt(match[2], 10) : 0;
+    return maj * 10000 + min;
+}
+
+export function computeNextBomVersion(bomsOrVersions = []) {
+    let maxMajor = 1;
+    let maxMinor = 0;
+    let found = false;
+    for (const item of bomsOrVersions) {
+        const raw = typeof item === 'object' ? item?.version : item;
+        const str = String(raw || '').trim().replace(/^v/i, '');
+        const match = str.match(/^(\d+)(?:\.(\d+))?/);
+        if (!match) continue;
+        found = true;
+        const maj = parseInt(match[1], 10);
+        const min = match[2] !== undefined ? parseInt(match[2], 10) : 0;
+        if (maj > maxMajor || (maj === maxMajor && min > maxMinor)) {
+            maxMajor = maj;
+            maxMinor = min;
+        }
+    }
+    return found ? `${maxMajor}.${maxMinor + 1}` : '1.0';
+}
+
+export function normalizeInHouseSignature(parts = []) {
+    return (Array.isArray(parts) ? parts : [])
+        .filter((p) => p && String(p.fieldName || '').trim() !== '')
+        .map((p) => ({
+            fieldName: String(p.fieldName || '').trim().replace(/\s+/g, ' ').toUpperCase(),
+            partCode: String(p.partCode || '').trim().replace(/\s+/g, ' ').toUpperCase(),
+            qtyInPieces: Number(p.qtyInPieces ?? p.qtyPerSet ?? 0),
+            weightPerPcGrams: Number(p.weightPerPcGrams || 0),
+            processName: String(p.processName || '').trim().replace(/\s+/g, ' ').toUpperCase(),
+        }));
+}
+
+export function didInHousePartsChange(oldParts = [], newParts = []) {
+    return (
+        JSON.stringify(normalizeInHouseSignature(oldParts)) !==
+        JSON.stringify(normalizeInHouseSignature(newParts))
+    );
+}
+
+export function getBomsForCode(boms = [], rudraCode = '') {
+    const clean = String(rudraCode || '').trim().toUpperCase();
+    if (!clean) return [];
+    return (boms || [])
+        .filter((b) => String(b.finishedItemCode || '').trim().toUpperCase() === clean)
+        .sort((a, b) => {
+            const vDiff = parseBomVersionScore(b.version) - parseBomVersionScore(a.version);
+            if (vDiff !== 0) return vDiff;
+            return new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0);
+        });
+}
+
+export function formatBomOptionLabel(bom) {
+    if (!bom) return '';
+    const v = `v${bom.version || '1.0'}`;
+    const mappings = getBomPartyMappings(bom);
+    const partyLabel = mappings
+        .map((m) => [m.partyCode, m.partyItemCode ? `(${m.partyItemCode})` : ''].filter(Boolean).join(' '))
+        .filter(Boolean)
+        .join(', ');
+    const partsCount = Array.isArray(bom.inHouseParts) ? bom.inHouseParts.length : 0;
+    return `${v}${partyLabel ? ` • ${partyLabel}` : ' • Generic'} • ${partsCount} parts`;
+}

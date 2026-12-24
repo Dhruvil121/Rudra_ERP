@@ -10,6 +10,8 @@ function buildOrderItemsSignature(items = []) {
     return (items || []).map((it) => ({
         rudraCode: String(it.rudraCode || '').trim().toUpperCase(),
         partyCode: String(it.partyCode || '').trim().toUpperCase(),
+        bomId: String(it.bomId || '').trim(),
+        bomVersion: String(it.bomVersion || '').trim(),
         size: String(it.size || '').trim().toUpperCase(),
         unitType: String(it.unitType || 'Set'),
         qty: String(it.qty || ''),

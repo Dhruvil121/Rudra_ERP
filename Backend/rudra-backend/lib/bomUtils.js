@@ -100,3 +100,44 @@ export function sanitizeBomPayload(body) {
 
     return clean;
 }
+
+export function normalizeInHouseSignature(parts = []) {
+    return (Array.isArray(parts) ? parts : [])
+        .filter((p) => p && String(p.fieldName || '').trim() !== '')
+        .map((p) => ({
+            fieldName: String(p.fieldName || '').trim().replace(/\s+/g, ' ').toUpperCase(),
+            partCode: String(p.partCode || '').trim().replace(/\s+/g, ' ').toUpperCase(),
+            qtyInPieces: Number(p.qtyInPieces ?? p.qtyPerSet ?? 0),
+            weightPerPcGrams: Number(p.weightPerPcGrams || 0),
+            processName: String(p.processName || '').trim().replace(/\s+/g, ' ').toUpperCase(),
+        }));
+}
+
+export function didInHousePartsChange(oldParts = [], newParts = []) {
+    return (
+        JSON.stringify(normalizeInHouseSignature(oldParts)) !==
+        JSON.stringify(normalizeInHouseSignature(newParts))
+    );
+}
+
+export function computeNextBomVersion(existingVersions = []) {
+    let maxMajor = 1;
+    let maxMinor = 0;
+    let foundAny = false;
+
+    for (const raw of existingVersions) {
+        const str = String(raw || '').trim().replace(/^v/i, '');
+        const match = str.match(/^(\d+)(?:\.(\d+))?/);
+        if (!match) continue;
+        foundAny = true;
+        const maj = parseInt(match[1], 10);
+        const min = match[2] !== undefined ? parseInt(match[2], 10) : 0;
+        if (maj > maxMajor || (maj === maxMajor && min > maxMinor)) {
+            maxMajor = maj;
+            maxMinor = min;
+        }
+    }
+
+    if (!foundAny) return '1.0';
+    return `${maxMajor}.${maxMinor + 1}`;
+}

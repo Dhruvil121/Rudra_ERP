@@ -27,20 +27,30 @@ export async function POST(req) {
         const activeUser = authBom.user || authInv.user || authOrder.user || authProcess.user;
         const { org, forbidden } = await resolveOrganizationContext(activeUser);
         if (forbidden) return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
-        const { finishedItemCode, quantity, partyCode = '', partyItemCode = '' } = await req.json();
+        const { finishedItemCode, quantity, partyCode = '', partyItemCode = '', bomId = '' } = await req.json();
 
         if (!finishedItemCode || !quantity) {
             return NextResponse.json({ error: "finishedItemCode and quantity are required" }, { status: 400 });
         }
 
         const { existingByName } = await ensureDefaultKitInventory(org);
-        const matchingBoms = await BOM.find(
-            withOrgFilter(org, {
-                finishedItemCode: { $regex: new RegExp(`^${finishedItemCode.trim()}$`, 'i') },
-                isActive: true
-            })
-        );
-        const bom = pickMatchingBom(matchingBoms, partyCode, partyItemCode);
+        let bom = null;
+        if (bomId) {
+            try {
+                bom = await BOM.findOne(withOrgFilter(org, { _id: bomId }));
+            } catch {
+                bom = null;
+            }
+        }
+        if (!bom) {
+            const matchingBoms = await BOM.find(
+                withOrgFilter(org, {
+                    finishedItemCode: { $regex: new RegExp(`^${finishedItemCode.trim()}$`, 'i') },
+                    isActive: true
+                })
+            );
+            bom = pickMatchingBom(matchingBoms, partyCode, partyItemCode);
+        }
 
         const activeBom = bom || {
             inHouseParts: [],

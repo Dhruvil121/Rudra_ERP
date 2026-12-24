@@ -177,7 +177,14 @@ export async function applyOrderInventoryDeduction(order, org = null) {
         const bomsForCode = orgBoms.filter(
             (b) => normalizeToken(b.finishedItemCode) === cleanCode
         );
-        const matchedBom = pickMatchingBom(bomsForCode, order.partyCode, item.partyCode) || bomsForCode[0] || null;
+        const explicitBom = item.bomId
+            ? orgBoms.find((b) => String(b._id) === String(item.bomId)) || null
+            : null;
+        const matchedBom =
+            explicitBom ||
+            pickMatchingBom(bomsForCode, order.partyCode, item.partyCode) ||
+            bomsForCode[0] ||
+            null;
 
         if (matchedBom) {
             (matchedBom.inHouseParts || []).forEach((part) => {

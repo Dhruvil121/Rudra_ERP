@@ -56,6 +56,8 @@ const BOMSchema = new mongoose.Schema({
     defaultFinishing: { type: String },
     hsnSac: { type: String },
     version: { type: String, default: '1.0' },
+    parentBomId: { type: mongoose.Schema.Types.ObjectId, ref: 'BOM' },
+    changeNote: { type: String, default: '' },
     isActive: { type: Boolean, default: true },
     inHouseParts: [InHousePartSchema],
     components: [BOMItemSchema], // After-Market / Fitting Kit
@@ -66,6 +68,7 @@ if (
     mongoose.models.BOM &&
     (!mongoose.models.BOM.schema.path('partyItemCode') ||
         !mongoose.models.BOM.schema.path('partyMappings') ||
+        !mongoose.models.BOM.schema.path('parentBomId') ||
         !mongoose.models.BOM.schema.path('organizationId'))
 ) {
     delete mongoose.models.BOM;

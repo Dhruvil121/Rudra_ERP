@@ -1093,7 +1093,10 @@ function ProcessDetail({ order, onBack }) {
         const cleanItemCode = rawItemParty && rawItemParty !== headerCode ? rawItemParty : '';
 
         let matched = null;
-        if (metaPartCode) {
+        if (targetItem?.bomId) {
+            matched = (boms || []).find((b) => String(b._id) === String(targetItem.bomId)) || null;
+        }
+        if (!matched && metaPartCode) {
             matched = findBomWithPartyMatch(boms, {
                 rudraCode: metaPartCode,
                 partyCode: headerCode,

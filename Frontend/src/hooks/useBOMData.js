@@ -7,6 +7,7 @@ export const calculateBOM = async (finishedItemCode, quantity, opts = {}) => {
         quantity,
         partyCode: opts.partyCode || '',
         partyItemCode: opts.partyItemCode || '',
+        bomId: opts.bomId || '',
     });
     return res.data || res;
 };
@@ -25,6 +26,7 @@ export const useCalculateOrderBOM = (order) => {
                         return await calculateBOM(item.rudraCode, Number(item.qty || 0), {
                             partyCode: order.partyCode || '',
                             partyItemCode: item.partyCode || '',
+                            bomId: item.bomId || '',
                         });
                     } catch {
                         return { explodedInHouse: [], explodedBOM: [], explodedPackaging: [] };
