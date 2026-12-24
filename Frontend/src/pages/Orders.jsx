@@ -1,8 +1,8 @@
-import { useState, useMemo } from 'react';
+import { Fragment, useState, useMemo } from 'react';
 import {
     Search, Plus, Edit2, Trash2, ArrowLeft, Check, X, Printer,
     CheckCircle, Package, Loader2, Factory, Building2, AlertTriangle, Copy, Zap, Boxes,
-    Table2, List, Lock
+    Table2, List, Lock, ChevronDown, ChevronUp, RotateCcw
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS, useAuth } from '../context/authStore';
@@ -21,7 +21,8 @@ import {
     getBomsForCode,
     findBomWithPartyMatch,
     formatBomOptionLabel,
-    computeNextBomVersion
+    computeNextBomVersion,
+    didInHousePartsChange
 } from '../utils/bomParty';
 import {
     FINISH_SUGGESTIONS,
@@ -1177,21 +1178,11 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
         finishing: ''
     });
 
-    const [bomVersionModal, setBomVersionModal] = useState({
-        open: false,
-        rowId: null,
-        sourceBom: null,
-        finishedItemCode: '',
-        productName: '',
-        defaultSize: '',
-        defaultFinishing: '',
-        version: '1.0',
-        partyId: '',
-        partyName: '',
-        partyCode: '',
-        partyItemCode: '',
-        inHouseParts: []
-    });
+    // Inline BOM In-House Factory Parts drafts per order row (keyed by rowId)
+    const [bomDrafts, setBomDrafts] = useState({});
+    // Track rows where user explicitly collapsed the inline BOM editor (auto-expanded by default)
+    const [collapsedBomRows, setCollapsedBomRows] = useState({});
+    const [savingBomRowId, setSavingBomRowId] = useState(null);
 
     const resolveBestBomForRow = (rudraCode, partyCode, partyName, itemPartyCode, bomList = boms) => {
         const cleanCode = String(rudraCode || '').trim().toUpperCase();
@@ -1205,54 +1196,82 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
         return matched || getBomsForCode(bomList, cleanCode)[0] || null;
     };
 
-    const openBomVersionModal = (item) => {
+    const cloneInHousePartsForDraft = (sourceBom) => {
+        if (sourceBom?.inHouseParts?.length > 0) {
+            return sourceBom.inHouseParts.map((pt) => ({
+                id: generateRowId(),
+                fieldName: String(pt.fieldName || '').trim(),
+                partCode: pt.partCode || '',
+                qtyInPieces: pt.qtyInPieces === 0 ? '' : (pt.qtyInPieces ?? ''),
+                weightPerPcGrams: pt.weightPerPcGrams === 0 ? '' : (pt.weightPerPcGrams ?? ''),
+                processName: pt.processName || ''
+            }));
+        }
+        return [{ id: generateRowId(), fieldName: '', partCode: '', qtyInPieces: '', weightPerPcGrams: '', processName: '' }];
+    };
+
+    const getRowBomContext = (item) => {
         const rowId = item._id || item.id;
         const cleanCode = String(item.rudraCode || '').trim().toUpperCase();
-        if (!cleanCode) {
-            showToast('Enter 2. Company (Rudra) code first', 'warning');
-            return;
-        }
-        const versions = getBomsForCode(boms, cleanCode);
+        const versions = cleanCode ? getBomsForCode(boms, cleanCode) : [];
         const sourceBom =
             (item.bomId && versions.find((b) => String(b._id) === String(item.bomId))) ||
-            resolveBestBomForRow(cleanCode, formData.partyCode, formData.name, item.partyCode) ||
+            (cleanCode ? resolveBestBomForRow(cleanCode, formData.partyCode, formData.name, item.partyCode) : null) ||
             null;
-        const nextVer = sourceBom ? computeNextBomVersion(versions) : '1.0';
-        const matchedCustomer = customers.find(
-            (c) =>
-                (formData.partyCode && c.partyCode?.toUpperCase() === formData.partyCode.toUpperCase()) ||
-                (formData.name && c.firmName?.toLowerCase() === formData.name.toLowerCase())
-        );
-
-        setBomVersionModal({
-            open: true,
+        const draft = bomDrafts[rowId];
+        const parts = draft?.parts || cloneInHousePartsForDraft(sourceBom);
+        const hasDraft = Boolean(draft);
+        const partsChanged = sourceBom
+            ? hasDraft && didInHousePartsChange(sourceBom.inHouseParts, parts)
+            : hasDraft && parts.some((p) => String(p.fieldName || '').trim() !== '');
+        const nextVersion = sourceBom ? computeNextBomVersion(versions) : '1.0';
+        const isCollapsed = Boolean(collapsedBomRows[rowId]);
+        return {
             rowId,
+            cleanCode,
+            versions,
             sourceBom,
-            finishedItemCode: sourceBom ? sourceBom.finishedItemCode : cleanCode,
-            productName: sourceBom ? (sourceBom.productName || cleanCode) : cleanCode,
-            defaultSize: sourceBom ? (sourceBom.defaultSize || '') : (item.size || ''),
-            defaultFinishing: sourceBom ? (sourceBom.defaultFinishing || '') : (item.finishing || ''),
-            version: nextVer,
-            partyId: matchedCustomer?._id || '',
-            partyName: matchedCustomer?.firmName || formData.name || '',
-            partyCode: (formData.partyCode || matchedCustomer?.partyCode || '').toUpperCase(),
-            partyItemCode: (item.partyCode || '').toUpperCase(),
-            inHouseParts:
-                sourceBom?.inHouseParts?.length > 0
-                    ? sourceBom.inHouseParts.map((pt) => ({
-                          id: generateRowId(),
-                          fieldName: String(pt.fieldName || '').trim(),
-                          partCode: pt.partCode || '',
-                          qtyInPieces: pt.qtyInPieces ?? 1,
-                          weightPerPcGrams: pt.weightPerPcGrams || '',
-                          processName: pt.processName || ''
-                      }))
-                    : [{ id: generateRowId(), fieldName: '', partCode: '', qtyInPieces: 1, weightPerPcGrams: '', processName: '' }]
+            parts,
+            hasDraft,
+            partsChanged,
+            nextVersion,
+            isCollapsed
+        };
+    };
+
+    const toggleBomRowExpanded = (rowId) => {
+        setCollapsedBomRows((p) => ({ ...p, [rowId]: !p[rowId] }));
+    };
+
+    const ensureRowDraftAndUpdate = (item, updater) => {
+        const ctx = getRowBomContext(item);
+        setBomDrafts((prev) => {
+            const baseParts = prev[ctx.rowId]?.parts || cloneInHousePartsForDraft(ctx.sourceBom);
+            const nextParts = updater(baseParts);
+            return {
+                ...prev,
+                [ctx.rowId]: {
+                    sourceBomId: ctx.sourceBom?._id || '',
+                    parts: nextParts
+                }
+            };
         });
     };
 
-    const handleSaveOrderBomVersion = async () => {
-        const cleanParts = (bomVersionModal.inHouseParts || [])
+    const resetRowBomDraft = (rowId) => {
+        setBomDrafts((prev) => {
+            const next = { ...prev };
+            delete next[rowId];
+            return next;
+        });
+    };
+
+    const saveBomVersionForOrderRow = async (item, { silentSuccess = false } = {}) => {
+        const ctx = getRowBomContext(item);
+        if (!ctx.cleanCode) {
+            throw new Error('Enter 2. Company (Rudra) code first');
+        }
+        const cleanParts = (ctx.parts || [])
             .filter((p) => String(p.fieldName || '').trim() !== '')
             .map((p) => ({
                 fieldName: String(p.fieldName).trim(),
@@ -1262,30 +1281,39 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 processName: String(p.processName || '').trim()
             }));
         if (cleanParts.length === 0) {
-            showToast('Add at least one In-House Factory Part (Field Name)', 'warning');
-            return;
+            throw new Error(`Add at least one In-House Factory Part (Field Name) for ${ctx.cleanCode}`);
         }
+
+        const matchedCustomer = customers.find(
+            (c) =>
+                (formData.partyCode && c.partyCode?.toUpperCase() === formData.partyCode.toUpperCase()) ||
+                (formData.name && c.firmName?.toLowerCase() === formData.name.toLowerCase())
+        );
+        const orderPartyName = matchedCustomer?.firmName || formData.name || '';
+        const orderPartyCode = String(formData.partyCode || matchedCustomer?.partyCode || '').trim().toUpperCase();
+        const orderItemPartyCode = String(item.partyCode || '').trim().toUpperCase();
         const partyMapping =
-            bomVersionModal.partyName || bomVersionModal.partyCode || bomVersionModal.partyItemCode
+            orderPartyName || orderPartyCode || orderItemPartyCode
                 ? [
                       {
-                          partyId: bomVersionModal.partyId || '',
-                          partyName: bomVersionModal.partyName || '',
-                          partyCode: String(bomVersionModal.partyCode || '').toUpperCase(),
-                          partyItemCode: String(bomVersionModal.partyItemCode || '').toUpperCase()
+                          partyId: matchedCustomer?._id || '',
+                          partyName: orderPartyName,
+                          partyCode: orderPartyCode,
+                          partyItemCode: orderItemPartyCode
                       }
                   ]
                 : [];
 
-        const src = bomVersionModal.sourceBom;
+        const src = ctx.sourceBom;
+        setSavingBomRowId(ctx.rowId);
         try {
             const savedBom = await saveBomMutation.mutateAsync({
                 ...(src ? { _versionSourceId: src._id, saveAsNewVersion: true } : {}),
-                finishedItemCode: bomVersionModal.finishedItemCode.trim().toUpperCase(),
-                productName: bomVersionModal.productName.trim(),
-                defaultSize: bomVersionModal.defaultSize.trim(),
-                defaultFinishing: bomVersionModal.defaultFinishing.trim(),
-                version: bomVersionModal.version,
+                finishedItemCode: src ? src.finishedItemCode : ctx.cleanCode,
+                productName: src ? (src.productName || ctx.cleanCode) : ctx.cleanCode,
+                defaultSize: src ? (src.defaultSize || '') : (item.size || ''),
+                defaultFinishing: src ? (src.defaultFinishing || '') : (item.finishing || ''),
+                version: ctx.nextVersion,
                 isActive: true,
                 partyId: partyMapping[0]?.partyId || '',
                 partyName: partyMapping[0]?.partyName || '',
@@ -1297,26 +1325,254 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 packaging: src?.packaging || []
             });
             const created = savedBom?.data || savedBom;
-            if (created?._id && bomVersionModal.rowId) {
+            const newId = created?._id ? String(created._id) : '';
+            const newVer = created?.version || ctx.nextVersion;
+            if (newId) {
                 setFormData((p) => ({
                     ...p,
                     items: p.items.map((it) =>
-                        (it._id || it.id) === bomVersionModal.rowId
-                            ? { ...it, bomId: String(created._id), bomVersion: created.version || bomVersionModal.version }
-                            : it
+                        (it._id || it.id) === ctx.rowId ? { ...it, bomId: newId, bomVersion: newVer } : it
                     )
                 }));
             }
-            showToast(
-                src
-                    ? `Created BOM v${created?.version || bomVersionModal.version} (v${src.version || '1.0'} kept safe) & linked to order!`
-                    : `Created BOM v${created?.version || '1.0'} & linked to order!`,
-                'success'
-            );
-            setBomVersionModal((p) => ({ ...p, open: false }));
+            resetRowBomDraft(ctx.rowId);
+            if (!silentSuccess) {
+                showToast(
+                    src
+                        ? `Created BOM v${newVer} (v${src.version || '1.0'} kept safe) & linked to row!`
+                        : `Created BOM v${newVer} & linked to row!`,
+                    'success'
+                );
+            }
+            return {
+                bomId: newId,
+                bomVersion: newVer,
+                previousVersion: src?.version || null,
+                createdNew: Boolean(created?._id)
+            };
+        } finally {
+            setSavingBomRowId(null);
+        }
+    };
+
+    const handleSaveInlineBomClick = async (item) => {
+        try {
+            await saveBomVersionForOrderRow(item);
         } catch (err) {
             showToast(err.message || 'Failed to save BOM version', 'error');
         }
+    };
+
+    const renderInlineBomEditor = (item) => {
+        const ctx = getRowBomContext(item);
+        if (!ctx.cleanCode) return null;
+        const isSavingThisRow = savingBomRowId === ctx.rowId;
+        const partyLabel = [formData.partyCode?.toUpperCase(), formData.name].filter(Boolean).join(' • ') || 'Order Customer';
+
+        return (
+            <div className="bg-indigo-50/55 border border-indigo-200 rounded-lg p-3 space-y-2.5 text-xs">
+                {/* Header: BOM Version Selector + Locked Base Fields + Customer Tag */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-700 text-white text-[10px] font-black rounded">
+                            <Boxes className="w-3 h-3" /> BOM • {ctx.cleanCode}
+                        </span>
+
+                        {ctx.versions.length > 0 ? (
+                            <select
+                                value={item.bomId || ctx.sourceBom?._id || ''}
+                                onChange={(e) => handleItemChange(ctx.rowId, 'bomId', e.target.value)}
+                                className="px-2 py-1 text-[11px] font-bold text-slate-900 bg-white border border-indigo-300 rounded outline-none cursor-pointer"
+                            >
+                                {ctx.versions.map((v) => (
+                                    <option key={v._id} value={v._id}>
+                                        {formatBomOptionLabel(v)}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : (
+                            <span className="px-2 py-0.5 bg-blue-100 border border-blue-200 text-blue-800 text-[10px] font-bold rounded">
+                                No BOM yet — add Field Names below to create v1.0
+                            </span>
+                        )}
+
+                        {ctx.sourceBom && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-600">
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-white border border-slate-300 rounded">
+                                    <Lock className="w-2.5 h-2.5 text-indigo-600" /> {ctx.sourceBom.finishedItemCode}
+                                </span>
+                                {ctx.sourceBom.productName && (
+                                    <span className="px-1.5 py-0.5 bg-white border border-slate-300 rounded">
+                                        {ctx.sourceBom.productName}
+                                    </span>
+                                )}
+                                {ctx.sourceBom.defaultSize && (
+                                    <span className="px-1.5 py-0.5 bg-white border border-slate-300 rounded">
+                                        Size: {ctx.sourceBom.defaultSize}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold rounded">
+                            {partyLabel}{item.partyCode ? ` • Item: ${item.partyCode.toUpperCase()}` : ''}
+                        </span>
+                        {ctx.partsChanged ? (
+                            <span className="px-2 py-0.5 bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-black rounded">
+                                Modified → Will create v{ctx.nextVersion} {ctx.sourceBom ? `(v${ctx.sourceBom.version || '1.0'} safe)` : ''}
+                            </span>
+                        ) : ctx.sourceBom ? (
+                            <span className="px-2 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold rounded">
+                                Using v{ctx.sourceBom.version || '1.0'} (unchanged)
+                            </span>
+                        ) : null}
+                    </div>
+                </div>
+
+                {/* Inline Editable 1. In-House Factory Parts */}
+                <div className="bg-white border border-blue-200 rounded-md overflow-hidden">
+                    <div className="px-3 py-1.5 bg-blue-50/90 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-blue-900 uppercase">
+                            1. In-House Factory Parts (Edit / Add / Delete Field Name for this Customer)
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                            {ctx.hasDraft && (
+                                <button
+                                    type="button"
+                                    onClick={() => resetRowBomDraft(ctx.rowId)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded text-[10px] font-bold cursor-pointer"
+                                >
+                                    <RotateCcw className="w-3 h-3" /> Reset
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    ensureRowDraftAndUpdate(item, (prevParts) => [
+                                        ...prevParts,
+                                        { id: generateRowId(), fieldName: '', partCode: '', qtyInPieces: '', weightPerPcGrams: '', processName: '' }
+                                    ])
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold cursor-pointer"
+                            >
+                                <Plus className="w-3 h-3" /> Add Field Name
+                            </button>
+                            {ctx.partsChanged && (
+                                <button
+                                    type="button"
+                                    disabled={isSavingThisRow || saveBomMutation.isPending}
+                                    onClick={() => handleSaveInlineBomClick(item)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold disabled:opacity-50 cursor-pointer"
+                                >
+                                    {isSavingThisRow ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                                    Save v{ctx.nextVersion} Now
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="p-2.5 space-y-1.5">
+                        <div className="hidden sm:grid grid-cols-12 gap-2 px-1 text-[10px] font-bold text-slate-500 uppercase">
+                            <div className="col-span-5">Field Name *</div>
+                            <div className="col-span-2 text-center">Qty Pcs</div>
+                            <div className="col-span-2 text-center">Wt (g)</div>
+                            <div className="col-span-2">Process</div>
+                            <div className="col-span-1 text-center">Del</div>
+                        </div>
+
+                        {ctx.parts.length === 0 ? (
+                            <div className="py-3 text-center text-[11px] font-semibold text-amber-700 bg-amber-50/70 border border-dashed border-amber-300 rounded">
+                                All parts removed — click <strong>&ldquo;+ Add Field Name&rdquo;</strong> to add parts for this customer.
+                            </div>
+                        ) : (
+                            ctx.parts.map((pt, pIdx) => (
+                                <div key={pt.id || pIdx} className="grid grid-cols-12 gap-1.5 sm:gap-2 items-center">
+                                    <input
+                                        type="text"
+                                        placeholder="Field Name (e.g. 9055 Handle / DS ROUND)"
+                                        value={pt.fieldName || ''}
+                                        onChange={(e) =>
+                                            ensureRowDraftAndUpdate(item, (prevParts) =>
+                                                prevParts.map((r, i) => (i === pIdx ? { ...r, fieldName: e.target.value } : r))
+                                            )
+                                        }
+                                        className="col-span-12 sm:col-span-5 px-2.5 py-1.5 text-xs font-bold text-slate-900 border border-slate-200 focus:border-indigo-400 rounded outline-none"
+                                    />
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        placeholder="Qty (1)"
+                                        value={pt.qtyInPieces === 0 || pt.qtyInPieces === '' || pt.qtyInPieces === undefined ? '' : pt.qtyInPieces}
+                                        onChange={(e) =>
+                                            ensureRowDraftAndUpdate(item, (prevParts) =>
+                                                prevParts.map((r, i) =>
+                                                    i === pIdx
+                                                        ? { ...r, qtyInPieces: e.target.value === '' ? '' : Number(e.target.value) }
+                                                        : r
+                                                )
+                                            )
+                                        }
+                                        className="col-span-4 sm:col-span-2 px-2 py-1.5 text-xs font-bold text-center text-indigo-700 border border-slate-200 focus:border-indigo-400 rounded outline-none"
+                                    />
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        placeholder="Wt (g)"
+                                        value={pt.weightPerPcGrams === 0 || pt.weightPerPcGrams === '' || pt.weightPerPcGrams === undefined ? '' : pt.weightPerPcGrams}
+                                        onChange={(e) =>
+                                            ensureRowDraftAndUpdate(item, (prevParts) =>
+                                                prevParts.map((r, i) =>
+                                                    i === pIdx
+                                                        ? { ...r, weightPerPcGrams: e.target.value === '' ? '' : Number(e.target.value) }
+                                                        : r
+                                                )
+                                            )
+                                        }
+                                        className="col-span-3 sm:col-span-2 px-2 py-1.5 text-xs font-semibold text-center border border-slate-200 focus:border-indigo-400 rounded outline-none"
+                                    />
+                                    <input
+                                        type="text"
+                                        placeholder="Process"
+                                        value={pt.processName || ''}
+                                        onChange={(e) =>
+                                            ensureRowDraftAndUpdate(item, (prevParts) =>
+                                                prevParts.map((r, i) => (i === pIdx ? { ...r, processName: e.target.value } : r))
+                                            )
+                                        }
+                                        className="col-span-4 sm:col-span-2 px-2 py-1.5 text-xs border border-slate-200 focus:border-indigo-400 rounded outline-none"
+                                    />
+                                    <button
+                                        type="button"
+                                        title="Delete this part row"
+                                        onClick={() =>
+                                            ensureRowDraftAndUpdate(item, (prevParts) => prevParts.filter((_, i) => i !== pIdx))
+                                        }
+                                        className="col-span-1 flex justify-center p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                </div>
+                            ))
+                        )}
+                    </div>
+
+                    <div className="px-3 py-1 bg-slate-50 border-t border-slate-100 text-[10px] text-slate-500 flex flex-wrap justify-between gap-1">
+                        <span>
+                            {ctx.sourceBom
+                                ? `Editing Field Names creates a new BOM v${ctx.nextVersion} automatically on save (v${ctx.sourceBom.version || '1.0'} stays untouched).`
+                                : 'Enter Field Names and click Save v1.0 Now or Save/Create Order.'}
+                        </span>
+                        {ctx.sourceBom && (
+                            <span className="font-semibold text-slate-600">
+                                Fitting Kit ({ctx.sourceBom.components?.length || 0}) &amp; Packaging ({ctx.sourceBom.packaging?.length || 0}) auto-copied
+                            </span>
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
     };
 
     const productSuggestions = useMemo(() => {
@@ -1442,6 +1698,9 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                             updated.rudraCode = pastByItem.rudraCode.toUpperCase();
                             if (!updated.size && pastByItem.size) updated.size = pastByItem.size;
                             if (!updated.finishing && pastByItem.finishing) updated.finishing = pastByItem.finishing;
+                            const bestBom = resolveBestBomForRow(updated.rudraCode, headerCodeUpper, prev.name, cleanItemParty);
+                            updated.bomId = bestBom?._id ? String(bestBom._id) : '';
+                            updated.bomVersion = bestBom?.version || '';
                         }
                     }
                 }
@@ -1462,12 +1721,14 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     const bestBom = resolveBestBomForRow(cleanCode, headerCodeUpper, prev.name, updated.partyCode);
                     updated.bomId = bestBom?._id ? String(bestBom._id) : '';
                     updated.bomVersion = bestBom?.version || '';
+                    resetRowBomDraft(id);
                 }
 
                 if (field === 'bomId') {
                     const selectedBom = boms.find((b) => String(b._id) === String(value));
                     updated.bomId = value;
                     updated.bomVersion = selectedBom?.version || '';
+                    resetRowBomDraft(id);
                 }
 
                 if (field === 'unitType') {
@@ -1655,20 +1916,47 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             return;
         }
         try {
-            const normalizedItems = (formData.items || []).map((item) => {
+            const createdVersions = [];
+            const normalizedItems = [];
+            for (const item of formData.items || []) {
                 const isPieces = normalizeUnitType(item.unitType) === 'Pieces';
                 const left = Math.max(0, Number(item.leftQty || 0));
                 const right = Math.max(0, Number(item.rightQty || 0));
-                return {
+                let nextBomId = item.bomId || '';
+                let nextBomVersion = item.bomVersion || '';
+
+                const ctx = getRowBomContext(item);
+                if (ctx.cleanCode) {
+                    if (ctx.partsChanged) {
+                        const savedVer = await saveBomVersionForOrderRow(item, { silentSuccess: true });
+                        if (savedVer?.bomId) {
+                            nextBomId = savedVer.bomId;
+                            nextBomVersion = savedVer.bomVersion;
+                            createdVersions.push(`v${savedVer.bomVersion} (${ctx.cleanCode})`);
+                        }
+                    } else if (!nextBomId && ctx.sourceBom?._id) {
+                        nextBomId = String(ctx.sourceBom._id);
+                        nextBomVersion = ctx.sourceBom.version || '1.0';
+                    }
+                }
+
+                normalizedItems.push({
                     ...item,
+                    bomId: nextBomId,
+                    bomVersion: nextBomVersion,
                     unitType: normalizeUnitType(item.unitType),
                     leftQty: isPieces ? left : 0,
                     rightQty: isPieces ? right : 0,
                     qty: isPieces && (left > 0 || right > 0) ? String(left + right) : String(Number(item.qty || 0))
-                };
-            });
+                });
+            }
             await onSave({ ...formData, date: normalizedDate, items: normalizedItems });
-            showToast('Order saved successfully!', 'success');
+            showToast(
+                createdVersions.length > 0
+                    ? `Order saved & created BOM ${createdVersions.join(', ')} (old versions kept safe)!`
+                    : 'Order saved successfully!',
+                'success'
+            );
             onNavigate('list');
         } catch (e) {
             showToast(e.message || 'Failed to save order', 'error');
@@ -2021,6 +2309,34 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                         Sheet Display: <span className="text-indigo-700">{formatOrderProductName(item)}</span>{' '}
                                         <span className="text-slate-600">({formatOrderQty(item)})</span>
                                     </div>
+                                    {String(item.rudraCode || '').trim() !== '' && (() => {
+                                        const bCtx = getRowBomContext(item);
+                                        return (
+                                            <div className="sm:col-span-2 space-y-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleBomRowExpanded(rowId)}
+                                                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded border text-[11px] font-bold ${
+                                                        bCtx.partsChanged
+                                                            ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                                            : 'bg-indigo-50 border-indigo-200 text-indigo-800'
+                                                    }`}
+                                                >
+                                                    <span className="flex items-center gap-1.5">
+                                                        <Boxes className="w-3.5 h-3.5" />
+                                                        BOM ({bCtx.cleanCode}):{' '}
+                                                        {bCtx.partsChanged
+                                                            ? `New v${bCtx.nextVersion} pending`
+                                                            : bCtx.sourceBom
+                                                            ? `v${bCtx.sourceBom.version || '1.0'} (${bCtx.sourceBom.inHouseParts?.length || 0} parts)`
+                                                            : 'Create v1.0'}
+                                                    </span>
+                                                    {bCtx.isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+                                                </button>
+                                                {!bCtx.isCollapsed && renderInlineBomEditor(item)}
+                                            </div>
+                                        );
+                                    })()}
                                 </div>
                             </div>
                         );
@@ -2038,6 +2354,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                 <th className="p-3 w-32">4. Finish</th>
                                 <th className="p-3 w-28">5. Pieces / Set</th>
                                 <th className="p-3 min-w-[165px]">6. Qty / L &amp; R</th>
+                                <th className="p-3 w-32 text-center">BOM / Parts</th>
                                 <th className="p-3 w-36 text-center">Quick Actions</th>
                             </tr>
                         </thead>
@@ -2045,8 +2362,10 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                             {formData.items.map((item, index) => {
                                 const rowId = item._id || item.id;
                                 const isPieces = normalizeUnitType(item.unitType) === 'Pieces';
+                                const bCtx = getRowBomContext(item);
                                 return (
-                                    <tr key={rowId} className={`hover:bg-slate-50 ${item.priority === 'urgent' ? 'bg-red-50/40 border-l-4 border-red-500' : ''}`}>
+                                    <Fragment key={rowId}>
+                                    <tr className={`hover:bg-slate-50 ${item.priority === 'urgent' ? 'bg-red-50/40 border-l-4 border-red-500' : ''}`}>
                                         <td className="p-2 text-center text-slate-400 text-sm font-medium">{index + 1}</td>
                                         <td className="p-2 text-center">
                                             <button
@@ -2174,6 +2493,36 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                             )}
                                         </td>
                                         <td className="p-2 text-center">
+                                            {bCtx.cleanCode ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleBomRowExpanded(rowId)}
+                                                    className={`inline-flex items-center justify-center gap-1 px-2 py-1 rounded text-[11px] font-bold border cursor-pointer whitespace-nowrap ${
+                                                        bCtx.partsChanged
+                                                            ? 'bg-amber-100 border-amber-300 text-amber-900'
+                                                            : bCtx.sourceBom
+                                                            ? 'bg-indigo-50 border-indigo-200 text-indigo-800 hover:bg-indigo-100'
+                                                            : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                                                    }`}
+                                                    title="Show / Hide In-House Factory Parts BOM Editor"
+                                                >
+                                                    <Boxes className="w-3 h-3" />
+                                                    {bCtx.partsChanged
+                                                        ? `New v${bCtx.nextVersion}`
+                                                        : bCtx.sourceBom
+                                                        ? `v${bCtx.sourceBom.version || '1.0'}`
+                                                        : '+ BOM'}
+                                                    {bCtx.isCollapsed ? (
+                                                        <ChevronDown className="w-3 h-3" />
+                                                    ) : (
+                                                        <ChevronUp className="w-3 h-3" />
+                                                    )}
+                                                </button>
+                                            ) : (
+                                                <span className="text-[10px] text-slate-400 font-semibold">Enter Rudra #</span>
+                                            )}
+                                        </td>
+                                        <td className="p-2 text-center">
                                             <div className="flex items-center justify-center gap-1">
                                                 {/* 1-Click Urgent Split Button (Problem 1) */}
                                                 <button
@@ -2215,6 +2564,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                                             ...p,
                                                             items: p.items.filter(i => (i._id || i.id) !== rowId)
                                                         }));
+                                                        resetRowBomDraft(rowId);
                                                     }}
                                                     disabled={formData.items.length === 1}
                                                     className="p-1 text-slate-400 hover:text-red-500 rounded disabled:opacity-40"
@@ -2224,6 +2574,14 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                             </div>
                                         </td>
                                     </tr>
+                                    {bCtx.cleanCode && !bCtx.isCollapsed && (
+                                        <tr className="bg-indigo-50/25">
+                                            <td colSpan={10} className="px-3 pb-3 pt-1">
+                                                {renderInlineBomEditor(item)}
+                                            </td>
+                                        </tr>
+                                    )}
+                                    </Fragment>
                                 );
                             })}
                         </tbody>
@@ -2254,86 +2612,13 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     </datalist>
                 </div>
                 {formData.items.some(i => i.rudraCode || i.partyCode) && (
-                    <div className="px-4 py-2.5 bg-yellow-50/80 border-t border-yellow-200 space-y-2 text-xs">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-slate-600 uppercase text-[10px]">Sheet Preview:</span>
-                            {formData.items.map((it, idx) => (
-                                <span key={it._id || it.id || idx} className="px-2 py-0.5 bg-white border border-yellow-300 rounded font-bold text-slate-900">
-                                    {formatOrderProductName(it)} ({formatOrderQty(it)})
-                                </span>
-                            ))}
-                        </div>
-
-                        {/* Direct BOM & Version Connection Bar (Per Order Line Item) */}
-                        <div className="pt-2 border-t border-yellow-200/80 space-y-1.5">
-                            {formData.items
-                                .filter((it) => String(it.rudraCode || '').trim() !== '')
-                                .map((it, idx) => {
-                                    const rowId = it._id || it.id;
-                                    const code = String(it.rudraCode || '').trim().toUpperCase();
-                                    const versions = getBomsForCode(boms, code);
-                                    const linkedBom =
-                                        (it.bomId && versions.find((b) => String(b._id) === String(it.bomId))) ||
-                                        resolveBestBomForRow(code, formData.partyCode, formData.name, it.partyCode) ||
-                                        null;
-                                    return (
-                                        <div
-                                            key={rowId || idx}
-                                            className="flex flex-wrap items-center justify-between gap-2 bg-white border border-indigo-200 rounded-lg px-2.5 py-1.5"
-                                        >
-                                            <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                                <span className="px-1.5 py-0.5 bg-indigo-600 text-white text-[10px] font-black rounded">
-                                                    BOM ({code})
-                                                </span>
-                                                {versions.length > 0 ? (
-                                                    <select
-                                                        value={it.bomId || linkedBom?._id || ''}
-                                                        onChange={(e) => handleItemChange(rowId, 'bomId', e.target.value)}
-                                                        className="px-2 py-1 text-[11px] font-bold text-slate-800 bg-indigo-50/70 border border-indigo-200 rounded outline-none cursor-pointer"
-                                                    >
-                                                        {versions.map((v) => (
-                                                            <option key={v._id} value={v._id}>
-                                                                {formatBomOptionLabel(v)}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                ) : (
-                                                    <span className="text-[11px] font-semibold text-amber-700">
-                                                        No BOM yet for {code}
-                                                    </span>
-                                                )}
-                                                {linkedBom?.inHouseParts?.length > 0 && (
-                                                    <div className="flex items-center gap-1 flex-wrap">
-                                                        {linkedBom.inHouseParts.map((pt, pIdx) => (
-                                                            <span
-                                                                key={pIdx}
-                                                                className="px-1.5 py-0.5 bg-blue-50 border border-blue-200 text-blue-800 text-[10px] font-bold rounded"
-                                                            >
-                                                                {String(pt.fieldName || '').trim()} ×{pt.qtyInPieces || 1}
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => openBomVersionModal(it)}
-                                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-700 text-[11px] font-bold rounded cursor-pointer shrink-0"
-                                            >
-                                                {versions.length > 0 ? (
-                                                    <>
-                                                        <Copy className="w-3 h-3" /> + New Ver.
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <Plus className="w-3 h-3" /> Create BOM
-                                                    </>
-                                                )}
-                                            </button>
-                                        </div>
-                                    );
-                                })}
-                        </div>
+                    <div className="px-4 py-2.5 bg-yellow-50/80 border-t border-yellow-200 flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-bold text-slate-600 uppercase text-[10px]">Sheet Preview:</span>
+                        {formData.items.map((it, idx) => (
+                            <span key={it._id || it.id || idx} className="px-2 py-0.5 bg-white border border-yellow-300 rounded font-bold text-slate-900">
+                                {formatOrderProductName(it)} ({formatOrderQty(it)})
+                            </span>
+                        ))}
                     </div>
                 )}
                 <div className="p-3 border-t border-slate-100 bg-slate-50/50">
@@ -2589,239 +2874,6 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                     Register Code
                                 </button>
                             </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Direct BOM Version Modal (Connect / Create Party-Specific BOM Version right from Order) */}
-            {bomVersionModal.open && (
-                <div className="fixed inset-0 bg-black/55 flex items-center justify-center z-50 p-3 sm:p-4">
-                    <div className="bg-white rounded-xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-                        <div className="px-5 py-3.5 bg-slate-900 text-white flex justify-between items-center shrink-0">
-                            <div>
-                                <h3 className="font-bold text-sm flex items-center gap-2">
-                                    {bomVersionModal.sourceBom ? (
-                                        <>
-                                            <Lock className="w-4 h-4 text-indigo-400" />
-                                            New BOM Version v{bomVersionModal.version} for {bomVersionModal.finishedItemCode}
-                                        </>
-                                    ) : (
-                                        <>Create BOM v1.0 for {bomVersionModal.finishedItemCode}</>
-                                    )}
-                                </h3>
-                                <p className="text-[11px] text-slate-300">
-                                    {bomVersionModal.sourceBom
-                                        ? `Based on v${bomVersionModal.sourceBom.version || '1.0'} (old version stays safe) • Fitting & Packaging auto-copied`
-                                        : 'Define 1. In-House Factory Parts for this product'}
-                                </p>
-                            </div>
-                            <button type="button" onClick={() => setBomVersionModal((p) => ({ ...p, open: false }))}>
-                                <X className="w-5 h-5 text-slate-300" />
-                            </button>
-                        </div>
-
-                        <div className="p-5 space-y-4 overflow-y-auto text-xs">
-                            {/* Fixed Base Fields (Locked when cloning existing BOM) */}
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                                <div>
-                                    <label className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1 mb-1">
-                                        Rudra Code {bomVersionModal.sourceBom && <Lock className="w-2.5 h-2.5 text-indigo-600" />}
-                                    </label>
-                                    <input
-                                        type="text"
-                                        readOnly={Boolean(bomVersionModal.sourceBom)}
-                                        value={bomVersionModal.finishedItemCode}
-                                        onChange={(e) => !bomVersionModal.sourceBom && setBomVersionModal((p) => ({ ...p, finishedItemCode: e.target.value.toUpperCase() }))}
-                                        className="w-full px-2.5 py-1.5 font-black text-indigo-800 bg-slate-100 border border-slate-300 rounded"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1 mb-1">
-                                        Product Name {bomVersionModal.sourceBom && <Lock className="w-2.5 h-2.5 text-indigo-600" />}
-                                    </label>
-                                    <input
-                                        type="text"
-                                        readOnly={Boolean(bomVersionModal.sourceBom)}
-                                        value={bomVersionModal.productName}
-                                        onChange={(e) => !bomVersionModal.sourceBom && setBomVersionModal((p) => ({ ...p, productName: e.target.value }))}
-                                        className="w-full px-2.5 py-1.5 font-bold text-slate-800 bg-slate-100 border border-slate-300 rounded"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1 mb-1">
-                                        Default Size {bomVersionModal.sourceBom && <Lock className="w-2.5 h-2.5 text-indigo-600" />}
-                                    </label>
-                                    <input
-                                        type="text"
-                                        readOnly={Boolean(bomVersionModal.sourceBom)}
-                                        value={bomVersionModal.defaultSize}
-                                        onChange={(e) => !bomVersionModal.sourceBom && setBomVersionModal((p) => ({ ...p, defaultSize: e.target.value }))}
-                                        className="w-full px-2.5 py-1.5 font-bold text-slate-800 bg-slate-100 border border-slate-300 rounded"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-bold text-indigo-700 uppercase block mb-1">
-                                        Version
-                                    </label>
-                                    <input
-                                        type="text"
-                                        readOnly
-                                        value={`v${bomVersionModal.version}`}
-                                        className="w-full px-2.5 py-1.5 font-black text-center text-white bg-indigo-600 rounded"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Linked Party from Order */}
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
-                                    <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Party Name</label>
-                                    <input
-                                        type="text"
-                                        value={bomVersionModal.partyName}
-                                        onChange={(e) => setBomVersionModal((p) => ({ ...p, partyName: e.target.value }))}
-                                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-semibold"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Party Code</label>
-                                    <input
-                                        type="text"
-                                        value={bomVersionModal.partyCode}
-                                        onChange={(e) => setBomVersionModal((p) => ({ ...p, partyCode: e.target.value.toUpperCase() }))}
-                                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded font-bold text-indigo-700 uppercase"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Party Item Code</label>
-                                    <input
-                                        type="text"
-                                        value={bomVersionModal.partyItemCode}
-                                        onChange={(e) => setBomVersionModal((p) => ({ ...p, partyItemCode: e.target.value.toUpperCase() }))}
-                                        className="w-full px-2.5 py-1.5 border border-teal-300 rounded font-bold text-teal-800 uppercase"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Editable 1. In-House Factory Parts */}
-                            <div className="border border-blue-200 rounded-xl overflow-hidden">
-                                <div className="px-3 py-2 bg-blue-50 border-b border-blue-200 flex items-center justify-between">
-                                    <span className="font-bold text-blue-900 uppercase text-[11px]">
-                                        1. In-House Factory Parts (Edit Field Name for this Party)
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setBomVersionModal((p) => ({
-                                                ...p,
-                                                inHouseParts: [
-                                                    ...p.inHouseParts,
-                                                    { id: generateRowId(), fieldName: '', partCode: '', qtyInPieces: 1, weightPerPcGrams: '', processName: '' }
-                                                ]
-                                            }))
-                                        }
-                                        className="px-2 py-1 bg-blue-600 text-white rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-                                    >
-                                        <Plus className="w-3 h-3" /> Add Part
-                                    </button>
-                                </div>
-                                <div className="p-3 space-y-2">
-                                    {bomVersionModal.inHouseParts.map((pt, idx) => (
-                                        <div key={pt.id || idx} className="grid grid-cols-12 gap-2 items-center">
-                                            <input
-                                                type="text"
-                                                placeholder="Field Name (e.g. DS ROUND)"
-                                                value={pt.fieldName}
-                                                onChange={(e) =>
-                                                    setBomVersionModal((p) => ({
-                                                        ...p,
-                                                        inHouseParts: p.inHouseParts.map((row, i) =>
-                                                            i === idx ? { ...row, fieldName: e.target.value } : row
-                                                        )
-                                                    }))
-                                                }
-                                                className="col-span-5 px-2.5 py-1.5 border border-slate-200 rounded font-bold text-slate-800"
-                                            />
-                                            <input
-                                                type="number"
-                                                min="1"
-                                                placeholder="Qty"
-                                                value={pt.qtyInPieces === 0 ? '' : pt.qtyInPieces}
-                                                onChange={(e) =>
-                                                    setBomVersionModal((p) => ({
-                                                        ...p,
-                                                        inHouseParts: p.inHouseParts.map((row, i) =>
-                                                            i === idx ? { ...row, qtyInPieces: e.target.value === '' ? '' : Number(e.target.value) } : row
-                                                        )
-                                                    }))
-                                                }
-                                                className="col-span-2 px-2 py-1.5 border border-slate-200 rounded text-center font-bold text-indigo-700"
-                                            />
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                placeholder="Wt (g)"
-                                                value={pt.weightPerPcGrams === 0 ? '' : pt.weightPerPcGrams}
-                                                onChange={(e) =>
-                                                    setBomVersionModal((p) => ({
-                                                        ...p,
-                                                        inHouseParts: p.inHouseParts.map((row, i) =>
-                                                            i === idx ? { ...row, weightPerPcGrams: e.target.value === '' ? '' : Number(e.target.value) } : row
-                                                        )
-                                                    }))
-                                                }
-                                                className="col-span-2 px-2 py-1.5 border border-slate-200 rounded text-center font-semibold"
-                                            />
-                                            <input
-                                                type="text"
-                                                placeholder="Process"
-                                                value={pt.processName || ''}
-                                                onChange={(e) =>
-                                                    setBomVersionModal((p) => ({
-                                                        ...p,
-                                                        inHouseParts: p.inHouseParts.map((row, i) =>
-                                                            i === idx ? { ...row, processName: e.target.value } : row
-                                                        )
-                                                    }))
-                                                }
-                                                className="col-span-2 px-2 py-1.5 border border-slate-200 rounded"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setBomVersionModal((p) => ({
-                                                        ...p,
-                                                        inHouseParts: p.inHouseParts.filter((_, i) => i !== idx)
-                                                    }))
-                                                }
-                                                className="col-span-1 flex justify-center text-slate-400 hover:text-red-600 cursor-pointer"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => setBomVersionModal((p) => ({ ...p, open: false }))}
-                                className="px-4 py-2 border border-slate-300 bg-white text-slate-700 rounded-lg text-xs font-bold"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                disabled={saveBomMutation.isPending}
-                                onClick={handleSaveOrderBomVersion}
-                                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                            >
-                                {saveBomMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                Save v{bomVersionModal.version} &amp; Link to Order
-                            </button>
                         </div>
                     </div>
                 </div>
