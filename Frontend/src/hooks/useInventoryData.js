@@ -219,3 +219,50 @@ export const useReleaseProcessItem = () => {
         }
     });
 };
+
+// 9. Update or Move inventory item across groups (and optionally rename/create group)
+export const useUpdateOrMoveInventoryItem = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (payload) => {
+            const res = await api.patch('/inventory', {
+                action: 'update_or_move_item',
+                ...payload
+            });
+            return res.data || res;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            queryClient.invalidateQueries({ queryKey: ['order-bom'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
+        }
+    });
+};
+
+// 10. Custom Categories & Stores Taxonomy per Organization
+export const useInventoryTaxonomy = () => {
+    return useQuery({
+        queryKey: ['inventory-taxonomy'],
+        queryFn: async () => {
+            const res = await api.get('/inventory/taxonomy');
+            return res.data || res;
+        },
+        staleTime: 60 * 1000,
+    });
+};
+
+export const useSaveInventoryTaxonomy = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (payload) => {
+            const res = await api.put('/inventory/taxonomy', payload);
+            return res.data || res;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['inventory-taxonomy'] });
+            queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+        }
+    });
+};

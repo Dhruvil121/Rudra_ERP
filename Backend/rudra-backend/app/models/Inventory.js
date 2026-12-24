@@ -6,12 +6,12 @@ const SubItemSchema = new mongoose.Schema({
     name: { type: String, required: true },
     category: {
         type: String,
-        enum: ['Raw Material', 'Semi-Finished', 'After-Market', 'Packaging', 'Finished Good', 'Consumable', 'Component', 'Rejected'],
+        trim: true,
         default: 'Raw Material'
     },
     inventoryType: {
         type: String,
-        enum: ['process', 'aftermarket'],
+        trim: true,
         default: 'process'
     },
     uom: { type: String, required: true, default: 'Pcs' },
@@ -41,7 +41,12 @@ const InventoryGroupSchema = new mongoose.Schema({
 
 InventoryGroupSchema.index({ organizationId: 1, groupId: 1 }, { unique: true, sparse: true });
 
-if (mongoose.models.InventoryGroup && !mongoose.models.InventoryGroup.schema.path('organizationId')) {
+if (
+    mongoose.models.InventoryGroup &&
+    (!mongoose.models.InventoryGroup.schema.path('organizationId') ||
+        (mongoose.models.InventoryGroup.schema.path('subItems')?.schema?.path('category')?.enumValues?.length || 0) > 0 ||
+        (mongoose.models.InventoryGroup.schema.path('subItems')?.schema?.path('inventoryType')?.enumValues?.length || 0) > 0)
+) {
     delete mongoose.models.InventoryGroup;
 }
 

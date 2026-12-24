@@ -34,6 +34,23 @@ const OrderSchema = new mongoose.Schema({
     orderPriority: { type: String, enum: ['normal', 'urgent', 'mixed'], default: 'normal' },
     inventorySynced: { type: Boolean, default: false },
     inventorySyncedAt: { type: Date },
+    orderStockDeducted: { type: Boolean, default: false },
+    orderInventoryDeductions: [{
+        inventoryGroupId: String,
+        inventorySubItemId: String,
+        groupName: String,
+        itemCode: String,
+        itemName: String,
+        rudraCode: String,
+        size: String,
+        finishing: String,
+        unitType: String,
+        leftQty: { type: Number, default: 0 },
+        rightQty: { type: Number, default: 0 },
+        orderQty: { type: Number, default: 0 },
+        deductedQty: { type: Number, default: 0 },
+        source: String
+    }],
     items: [OrderItemSchema]
 }, { timestamps: true });
 
@@ -42,7 +59,8 @@ OrderSchema.index({ organizationId: 1, piNo: 1 }, { unique: true, sparse: true }
 if (
     mongoose.models.Order &&
     (!mongoose.models.Order.schema.path('items')?.schema?.path('leftQty') ||
-        !mongoose.models.Order.schema.path('organizationId'))
+        !mongoose.models.Order.schema.path('organizationId') ||
+        !mongoose.models.Order.schema.path('orderInventoryDeductions'))
 ) {
     delete mongoose.models.Order;
 }

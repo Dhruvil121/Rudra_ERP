@@ -19,6 +19,15 @@ export const useProcessSequenceByItem = (orderId, orderItemId) => {
     });
 };
 
+// Fetch lightweight summaries (startDate, endDate, status, hasStarted) for all orders in org
+export const useProcessSequenceSummaries = () => {
+    return useQuery({
+        queryKey: ['process-sequence-summaries'],
+        queryFn: () => api.get('/process-sequence'),
+        staleTime: 15 * 1000,
+    });
+};
+
 // Fetch ALL process sequences for an order (multi-size: one per variant)
 export const useAllProcessSequences = (orderId) => {
     return useQuery({
@@ -49,7 +58,9 @@ export const useSaveProcessSequence = () => {
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ['process-sequence', variables.orderId] });
             queryClient.invalidateQueries({ queryKey: ['process-sequences-all', variables.orderId] });
+            queryClient.invalidateQueries({ queryKey: ['process-sequence-summaries'] });
             queryClient.invalidateQueries({ queryKey: ['process-step-names'] });
+            queryClient.invalidateQueries({ queryKey: ['orders'] });
             queryClient.invalidateQueries({ queryKey: ['reports'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
             if (variables.orderItemId) {
@@ -70,6 +81,7 @@ export const useDispatchOrder = () => {
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ['process-sequence', variables.orderId] });
             queryClient.invalidateQueries({ queryKey: ['process-sequences-all', variables.orderId] });
+            queryClient.invalidateQueries({ queryKey: ['process-sequence-summaries'] });
             queryClient.invalidateQueries({ queryKey: ['orders'] });
             queryClient.invalidateQueries({ queryKey: ['assemblies'] });
             queryClient.invalidateQueries({ queryKey: ['inventory'] });

@@ -245,10 +245,14 @@ export async function POST(req, { params }) {
         }));
 
         // Build the update object
+        const hasProcessStarted =
+            sanitizedSteps.length > 0 ||
+            Boolean(body.routeCardMeta?.startDate) ||
+            Boolean(body.routeCardMeta?.endDate);
         const updateData = {
             orderId,
             steps: sanitizedSteps,
-            status: sanitizedSteps.length > 0 ? "In Progress" : "New",
+            status: hasProcessStarted ? "In Progress" : "New",
             organizationId: org._id
         };
 
@@ -265,6 +269,15 @@ export async function POST(req, { params }) {
             updateData,
             { new: true, upsert: true }
         );
+        if (hasProcessStarted) {
+            await Order.findOneAndUpdate(
+                {
+                    _id: orderId,
+                    status: { $in: ["Pending", "Approved", "", null] },
+                },
+                { $set: { status: "In Progress" } }
+            );
+        }
         // Auto-grant any newly created step names to the manager who created them
         if (!isSuperAdmin && auth.user?.id && sanitizedSteps.length > 0) {
             const User = (await import("../../../models/User")).default;

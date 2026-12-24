@@ -91,16 +91,26 @@ export async function POST(req) {
             : (bpcNum > 0 ? Number((Math.ceil(totalBoxes) / bpcNum).toFixed(2)) : 0);
         const cleanCode = finishedItemCode.trim().toUpperCase();
 
-        // 1. Deduct After-Market Components from Master Inventory
+        // 1. Deduct After-Market Components from Master Inventory (skip items already deducted at Order time)
+        const orderObj = orderId ? await Order.findById(orderId).lean() : null;
+        const preDeductedAtOrderIds = new Set(
+            orderObj?.orderStockDeducted
+                ? (orderObj.orderInventoryDeductions || []).map((d) => String(d.inventorySubItemId))
+                : []
+        );
+
         const alreadyDeductedIds = new Set();
         for (const mat of afterMarketConsumed) {
             const qty = Number(mat.consumedQty || mat.requiredQuantity || 0);
-            if (mat.inventorySubItemId && qty > 0) {
-                alreadyDeductedIds.add(String(mat.inventorySubItemId));
+            const subId = mat.inventorySubItemId ? String(mat.inventorySubItemId) : "";
+            if (subId && qty > 0 && !preDeductedAtOrderIds.has(subId)) {
+                alreadyDeductedIds.add(subId);
                 await InventoryGroup.updateOne(
                     { "subItems._id": mat.inventorySubItemId },
                     { $inc: { "subItems.$.stock": -Math.abs(qty) } }
                 );
+            } else if (subId) {
+                alreadyDeductedIds.add(subId);
             }
         }
 
@@ -123,6 +133,9 @@ export async function POST(req) {
             for (const part of inHouseConsumed) {
                 const qty = Number(part.requiredPieces || 0);
                 if (qty <= 0) continue;
+                if (part.inventorySubItemId && preDeductedAtOrderIds.has(String(part.inventorySubItemId))) {
+                    continue;
+                }
 
                 if (part.inventorySubItemId) {
                     await InventoryGroup.updateOne(

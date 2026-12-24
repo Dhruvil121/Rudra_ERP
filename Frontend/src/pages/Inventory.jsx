@@ -6,15 +6,39 @@ import {
 } from 'lucide-react';
 import { PermissionGuard } from '../components/auth/PermissionGuard';
 import { ACTIONS } from '../context/authStore';
-import { useInventory, useSaveInventory, useDeleteInventory, useQuickAddInventoryItem } from '../hooks/useInventoryData';
+import {
+    useInventory,
+    useSaveInventory,
+    useDeleteInventory,
+    useQuickAddInventoryItem,
+    useUpdateOrMoveInventoryItem,
+    useInventoryTaxonomy,
+    useSaveInventoryTaxonomy
+} from '../hooks/useInventoryData';
 import { useStockLedger } from '../hooks/useAccountingData';
 import api from '../services/api/apiClient';
 import { useFeedback } from '../context/FeedbackContext';
 import { useBOMs } from '../hooks/useBOMMasterData';
 
 const generateId = () => Math.random().toString(36).substring(2, 10);
+const nz = (v) => (v === 0 || v === '0' || v === '' || v === null || v === undefined ? '' : v);
 
-const PROCESS_CATEGORIES = ['Raw Material', 'Semi-Finished', 'Component', 'Consumable', 'Rejected'];
+const DEFAULT_STORES = [
+    { key: 'process', label: 'Process Store', isDefault: true },
+    { key: 'aftermarket', label: 'After-Market', isDefault: true }
+];
+
+const DEFAULT_CATEGORIES = [
+    { name: 'Raw Material', storeKey: 'process', isDefault: true },
+    { name: 'Semi-Finished', storeKey: 'process', isDefault: true },
+    { name: 'Component', storeKey: 'process', isDefault: true },
+    { name: 'Consumable', storeKey: 'process', isDefault: true },
+    { name: 'Rejected', storeKey: 'process', isDefault: true },
+    { name: 'After-Market', storeKey: 'aftermarket', isDefault: true },
+    { name: 'Packaging', storeKey: 'aftermarket', isDefault: true },
+    { name: 'Finished Good', storeKey: 'aftermarket', isDefault: true }
+];
+
 const AFTERMARKET_CATEGORIES = ['After-Market', 'Packaging', 'Finished Good'];
 
 const CATEGORY_BADGE_STYLES = {
@@ -30,7 +54,7 @@ const CATEGORY_BADGE_STYLES = {
 
 const isItemInTab = (item, tab) => {
     if (tab === 'all') return true;
-    if (tab === 'rejected') return item.category === 'Rejected';
+    if (tab === 'rejected') return String(item.category || '').toLowerCase() === 'rejected';
     const inferredType =
         item.inventoryType ||
         (AFTERMARKET_CATEGORIES.includes(item.category) ? 'aftermarket' : 'process');
@@ -41,12 +65,90 @@ export default function InventoryModule() {
     const [view, setView] = useState('list');
     const [selectedGroup, setSelectedGroup] = useState(null);
     const [calcModalData, setCalcModalData] = useState(null); // { item, group, onRowApply }
+    const [itemModalData, setItemModalData] = useState(null);
+    const [showTaxonomyModal, setShowTaxonomyModal] = useState(false);
 
     const { data: inventoryGroups = [], isLoading } = useInventory();
+    const { data: taxonomyData } = useInventoryTaxonomy();
+    const saveTaxonomyMutation = useSaveInventoryTaxonomy();
+    const updateOrMoveItemMutation = useUpdateOrMoveInventoryItem();
+    const quickAddItemMutation = useQuickAddInventoryItem();
     const { data: boms = [] } = useBOMs();
     const saveMutation = useSaveInventory();
     const deleteMutation = useDeleteInventory();
     const { showConfirm, showToast } = useFeedback();
+
+    const taxonomy = useMemo(() => ({
+        stores: Array.isArray(taxonomyData?.stores) && taxonomyData.stores.length > 0
+            ? taxonomyData.stores
+            : DEFAULT_STORES,
+        categories: Array.isArray(taxonomyData?.categories) && taxonomyData.categories.length > 0
+            ? taxonomyData.categories
+            : DEFAULT_CATEGORIES,
+    }), [taxonomyData]);
+
+    const handleOpenItemModal = (mode = 'edit', item = null, group = null) => {
+        const targetGroup = group || inventoryGroups.find((g) => g._id === item?.groupId) || null;
+        if (mode === 'add') {
+            const firstCat = taxonomy.categories[0] || DEFAULT_CATEGORIES[0];
+            setItemModalData({
+                mode: 'add',
+                groupId: targetGroup?._id || '',
+                targetGroupId: targetGroup?._id || '',
+                newGroupName: '',
+                renameGroupName: targetGroup?.groupName || '',
+                itemId: '',
+                itemCode: '',
+                name: '',
+                details: '',
+                category: firstCat.name,
+                inventoryType: firstCat.storeKey || 'process',
+                stock: '',
+                minStockQty: '',
+                wh: '',
+                side: '',
+                row: '',
+                mc: '',
+                unitCost: '',
+                salesRate: '',
+                packType: '',
+                fitCapacity: '',
+                weightPer1000: '',
+                totalWeightKg: '',
+                uom: 'Pcs'
+            });
+            return;
+        }
+        setItemModalData({
+            mode: 'edit',
+            groupId: targetGroup?._id || item?.groupId || '',
+            targetGroupId: targetGroup?._id || item?.groupId || '',
+            newGroupName: '',
+            renameGroupName: targetGroup?.groupName || item?.groupName || '',
+            itemId: item?._id || item?.id || '',
+            itemCode: item?.itemCode || '',
+            name: item?.name || '',
+            details: item?.details || '',
+            category: item?.category || 'Raw Material',
+            inventoryType:
+                item?.inventoryType ||
+                taxonomy.categories.find((c) => c.name === item?.category)?.storeKey ||
+                (AFTERMARKET_CATEGORIES.includes(item?.category) ? 'aftermarket' : 'process'),
+            stock: nz(item?.stock),
+            minStockQty: nz(item?.minStockQty),
+            wh: item?.wh || '',
+            side: item?.side || '',
+            row: item?.row || '',
+            mc: item?.mc || '',
+            unitCost: nz(item?.unitCost),
+            salesRate: nz(item?.salesRate),
+            packType: item?.packType || '',
+            fitCapacity: nz(item?.fitCapacity),
+            weightPer1000: nz(item?.weightPer1000),
+            totalWeightKg: nz(item?.totalWeightKg),
+            uom: item?.uom || 'Pcs'
+        });
+    };
 
     const handleNavigate = (newView, group = null) => {
         setSelectedGroup(group);
@@ -103,8 +205,11 @@ export default function InventoryModule() {
             {view === 'list' && (
                 <InventoryList
                     groups={inventoryGroups}
+                    taxonomy={taxonomy}
                     onNavigate={handleNavigate}
                     onOpenCalc={handleOpenCalc}
+                    onOpenItemModal={handleOpenItemModal}
+                    onOpenTaxonomy={() => setShowTaxonomyModal(true)}
                 />
             )}
             {view === 'detail' && (
@@ -112,18 +217,137 @@ export default function InventoryModule() {
                     group={
                         inventoryGroups.find(g => g._id === selectedGroup?._id) || selectedGroup
                     }
+                    taxonomy={taxonomy}
                     onNavigate={handleNavigate}
                     onDelete={handleDelete}
                     onOpenCalc={handleOpenCalc}
+                    onOpenItemModal={handleOpenItemModal}
                 />
             )}
             {view === 'form' && (
                 <InventoryForm
                     group={selectedGroup}
+                    taxonomy={taxonomy}
                     onNavigate={handleNavigate}
                     onSave={handleSaveGroup}
                     isSaving={saveMutation.isPending}
                     onOpenCalc={handleOpenCalc}
+                    onOpenTaxonomy={() => setShowTaxonomyModal(true)}
+                />
+            )}
+
+            {/* Unified Add / Edit Item & Group Assignment Modal */}
+            {itemModalData && (
+                <InventoryItemModal
+                    modalData={itemModalData}
+                    setModalData={setItemModalData}
+                    groups={inventoryGroups}
+                    taxonomy={taxonomy}
+                    onOpenTaxonomy={() => setShowTaxonomyModal(true)}
+                    isSaving={updateOrMoveItemMutation.isPending || quickAddItemMutation.isPending}
+                    onSave={async (payload) => {
+                        try {
+                            if (payload.mode === 'add') {
+                                const code =
+                                    String(payload.itemCode || '').trim().toUpperCase() ||
+                                    `ITM-${Math.floor(100 + Math.random() * 900)}`;
+                                const stockVal = Number(payload.stock) || 0;
+                                const perPcWt = Number(payload.weightPer1000) || 0;
+                                const totKg =
+                                    perPcWt > 0
+                                        ? Number((stockVal * perPcWt).toFixed(3))
+                                        : Number(payload.totalWeightKg) || 0;
+                                const res = await quickAddItemMutation.mutateAsync({
+                                    groupId: payload.newGroupName?.trim()
+                                        ? 'NEW_GROUP'
+                                        : (payload.targetGroupId || payload.groupId || 'COMMON_STORE'),
+                                    newGroupName: payload.newGroupName?.trim() || '',
+                                    item: {
+                                        itemCode: code,
+                                        name: payload.name.trim(),
+                                        details: payload.details || '',
+                                        category: payload.category,
+                                        inventoryType: payload.inventoryType,
+                                        uom: payload.uom || 'Pcs',
+                                        packType: payload.packType || '',
+                                        fitCapacity: Number(payload.fitCapacity) || 0,
+                                        unitCost: Number(payload.unitCost) || 0,
+                                        salesRate: Number(payload.salesRate) || 0,
+                                        stock: stockVal,
+                                        minStockQty: payload.minStockQty === '' ? 0 : Number(payload.minStockQty),
+                                        wh: payload.wh || '',
+                                        side: payload.side || '',
+                                        row: payload.row || '',
+                                        mc: payload.mc || '',
+                                        weightPer1000: perPcWt,
+                                        totalWeightKg: totKg
+                                    }
+                                });
+                                if (res?.group && selectedGroup && String(selectedGroup._id) === String(res.group._id)) {
+                                    setSelectedGroup(res.group);
+                                }
+                                showToast(`Added "${payload.name}" to group "${res?.group?.groupName || 'Inventory'}"!`, 'success');
+                            } else {
+                                const res = await updateOrMoveItemMutation.mutateAsync({
+                                    sourceGroupId: payload.groupId,
+                                    itemId: payload.itemId,
+                                    targetGroupId: payload.targetGroupId,
+                                    newGroupName: payload.newGroupName?.trim() || '',
+                                    renameSourceGroupName: payload.renameGroupName?.trim() || '',
+                                    item: {
+                                        itemCode: payload.itemCode,
+                                        name: payload.name,
+                                        details: payload.details,
+                                        category: payload.category,
+                                        inventoryType: payload.inventoryType,
+                                        uom: payload.uom,
+                                        packType: payload.packType,
+                                        fitCapacity: payload.fitCapacity,
+                                        unitCost: payload.unitCost,
+                                        salesRate: payload.salesRate,
+                                        stock: payload.stock,
+                                        minStockQty: payload.minStockQty,
+                                        wh: payload.wh,
+                                        side: payload.side,
+                                        row: payload.row,
+                                        mc: payload.mc,
+                                        weightPer1000: payload.weightPer1000,
+                                        totalWeightKg: payload.totalWeightKg
+                                    }
+                                });
+                                if (res?.group && selectedGroup && String(selectedGroup._id) === String(payload.groupId)) {
+                                    setSelectedGroup(res.group);
+                                }
+                                showToast(
+                                    res?.moved
+                                        ? `Updated "${payload.name}" & moved to group "${res.group?.groupName}"!`
+                                        : `Updated "${payload.name}" successfully!`,
+                                    'success'
+                                );
+                            }
+                            setItemModalData(null);
+                        } catch (err) {
+                            showToast(err.message || 'Failed to save item', 'error');
+                        }
+                    }}
+                />
+            )}
+
+            {/* Category & Store Manager Modal (Add / Edit / Delete) */}
+            {showTaxonomyModal && (
+                <InventoryTaxonomyModal
+                    taxonomy={taxonomy}
+                    onClose={() => setShowTaxonomyModal(false)}
+                    isSaving={saveTaxonomyMutation.isPending}
+                    onSave={async (nextTax) => {
+                        try {
+                            await saveTaxonomyMutation.mutateAsync(nextTax);
+                            showToast('Categories & Stores updated!', 'success');
+                            setShowTaxonomyModal(false);
+                        } catch (err) {
+                            showToast(err.message || 'Failed to save Categories & Stores', 'error');
+                        }
+                    }}
                 />
             )}
 
@@ -165,7 +389,7 @@ export default function InventoryModule() {
 // ==========================================
 // 1. LIST VIEW (With Process vs After-Market & Rejected Pool Tabs)
 // ==========================================
-function InventoryList({ groups, onNavigate, onOpenCalc }) {
+function InventoryList({ groups, taxonomy, onNavigate, onOpenCalc, onOpenItemModal, onOpenTaxonomy }) {
     const [searchTerm, setSearchTerm] = useState('');
     const [inventoryTab, setInventoryTab] = useState('all'); // 'all' | 'aftermarket' | 'packaging' | 'process' | 'rejected'
     const [viewMode, setViewMode] = useState('excel'); // 'excel' (Image 2 & 4 style) or 'groups'
@@ -182,30 +406,8 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
     const saveGroupMutation = useSaveInventory();
     const { showConfirm, showToast } = useFeedback();
 
-    // Edit Flat Item modal state
-    const [editingFlatItem, setEditingFlatItem] = useState(null);
-
     const handleStartEditFlatItem = (item) => {
-        setEditingFlatItem({
-            groupId: item.groupId,
-            itemId: item._id || item.id,
-            itemCode: item.itemCode,
-            name: item.name,
-            category: item.category,
-            stock: item.stock || 0,
-            minStockQty: item.minStockQty ?? 50,
-            wh: item.wh || '',
-            side: item.side || '',
-            row: item.row || '',
-            mc: item.mc || '',
-            unitCost: item.unitCost || 0,
-            salesRate: item.salesRate || 0,
-            packType: item.packType || '',
-            fitCapacity: item.fitCapacity || 0,
-            weightPer1000: item.weightPer1000 || 0,
-            totalWeightKg: item.totalWeightKg || 0,
-            uom: item.uom || 'Pcs'
-        });
+        onOpenItemModal('edit', item, item.groupObj);
     };
 
     const handleQuickStockMove = async (item, delta) => {
@@ -254,52 +456,6 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
         }
     };
 
-    const handleSaveFlatItemEdit = async (e) => {
-        e?.preventDefault();
-        if (!editingFlatItem) return;
-        try {
-            const grp = groups.find(g => g._id === editingFlatItem.groupId);
-            if (!grp) {
-                showToast('Group not found', 'error');
-                return;
-            }
-            const updatedSubItems = (grp.subItems || []).map(sub => {
-                if ((sub._id || sub.id) === editingFlatItem.itemId || sub.itemCode === editingFlatItem.itemCode) {
-                    const stock = Number(editingFlatItem.stock) || 0;
-                    const perPcWt = Number(editingFlatItem.weightPer1000) || 0;
-                    const totKg = perPcWt > 0
-                        ? Number((stock * perPcWt).toFixed(3))
-                        : Number(editingFlatItem.totalWeightKg) || 0;
-                    return {
-                        ...sub,
-                        name: editingFlatItem.name.trim(),
-                        category: editingFlatItem.category,
-                        stock,
-                        minStockQty: Number(editingFlatItem.minStockQty ?? 50),
-                        wh: editingFlatItem.wh || '',
-                        side: editingFlatItem.side || '',
-                        row: editingFlatItem.row || '',
-                        mc: editingFlatItem.mc || '',
-                        unitCost: Number(editingFlatItem.unitCost) || 0,
-                        salesRate: Number(editingFlatItem.salesRate) || 0,
-                        packType: editingFlatItem.packType || '',
-                        fitCapacity: Number(editingFlatItem.fitCapacity) || 0,
-                        weightPer1000: perPcWt,
-                        totalWeightKg: totKg,
-                        uom: editingFlatItem.uom || 'Pcs'
-                    };
-                }
-                return sub;
-            });
-
-            await saveGroupMutation.mutateAsync({ ...grp, subItems: updatedSubItems });
-            showToast(`Updated "${editingFlatItem.name}" successfully!`, 'success');
-            setEditingFlatItem(null);
-        } catch (err) {
-            showToast(err.message || 'Failed to update item', 'error');
-        }
-    };
-
     const handleDeleteFlatItem = async (item) => {
         const ok = await showConfirm({
             title: 'Delete Item',
@@ -329,11 +485,11 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
     const [inlineItem, setInlineItem] = useState({
         name: '',
         category: 'After-Market',
-        stock: 0,
-        unitCost: 0,
-        weightPer1000: 0,
+        stock: '',
+        unitCost: '',
+        weightPer1000: '',
         packType: '',
-        fitCapacity: 0,
+        fitCapacity: '',
         uom: 'Pcs'
     });
 
@@ -351,6 +507,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             const totalWtKg = perPcWt > 0 && stockQty > 0
                 ? Number((stockQty * perPcWt).toFixed(3))
                 : 0;
+            const catMeta = taxonomy?.categories?.find((c) => c.name === inlineItem.category);
 
             await quickAddMutation.mutateAsync({
                 groupId: 'COMMON_STORE',
@@ -358,6 +515,7 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                     itemCode,
                     name: inlineItem.name.trim(),
                     category: inlineItem.category,
+                    inventoryType: catMeta?.storeKey || (AFTERMARKET_CATEGORIES.includes(inlineItem.category) ? 'aftermarket' : 'process'),
                     stock: stockQty,
                     unitCost: Number(inlineItem.unitCost) || 0,
                     packType: inlineItem.category === 'Packaging' ? (inlineItem.packType || '') : '',
@@ -371,11 +529,11 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             setInlineItem({
                 name: '',
                 category: inlineItem.category,
-                stock: 0,
-                unitCost: 0,
-                weightPer1000: 0,
+                stock: '',
+                unitCost: '',
+                weightPer1000: '',
                 packType: '',
-                fitCapacity: 0,
+                fitCapacity: '',
                 uom: 'Pcs'
             });
         } catch (err) {
@@ -417,26 +575,28 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
         });
     }, [allFlatItems, searchTerm, excelFilter]);
 
-    // Compute tab counts & totals
+    // Compute tab counts & totals (supports dynamic custom stores)
     const tabStats = useMemo(() => {
-        let processItems = 0,
-            aftermarketItems = 0,
-            rejectedItems = 0,
+        const byStore = {};
+        (taxonomy?.stores || DEFAULT_STORES).forEach((s) => {
+            byStore[s.key] = 0;
+        });
+        let rejectedItems = 0,
             reservedTotal = 0;
 
         groups.forEach(g => {
             (g.subItems || []).forEach(sub => {
-                if (isItemInTab(sub, 'process')) processItems++;
-                if (isItemInTab(sub, 'aftermarket')) aftermarketItems++;
-                if (sub.category === 'Rejected') {
+                const stKey = sub.inventoryType || (AFTERMARKET_CATEGORIES.includes(sub.category) ? 'aftermarket' : 'process');
+                byStore[stKey] = (byStore[stKey] || 0) + 1;
+                if (String(sub.category || '').toLowerCase() === 'rejected') {
                     rejectedItems++;
                     reservedTotal += Number(sub.reservedInProcess || 0);
                 }
             });
         });
 
-        return { processItems, aftermarketItems, rejectedItems, reservedTotal };
-    }, [groups]);
+        return { byStore, rejectedItems, reservedTotal };
+    }, [groups, taxonomy]);
 
     // Filter groups so only groups containing items for the active tab (plus empty groups on 'all') appear
     const filteredGroups = useMemo(() => {
@@ -556,6 +716,14 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
 
                     <PermissionGuard module="inventory" action={ACTIONS.ADD}>
                         <button
+                            type="button"
+                            onClick={onOpenTaxonomy}
+                            className="flex items-center gap-1 px-2.5 py-1 bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold rounded-md hover:bg-slate-200 transition-colors whitespace-nowrap cursor-pointer"
+                            title="Add, Edit or Delete Categories & Stores"
+                        >
+                            <Edit2 className="w-3.5 h-3.5 text-slate-600" /> Categories &amp; Stores
+                        </button>
+                        <button
                             onClick={() => onNavigate('form')}
                             className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 text-white text-xs font-bold rounded-md hover:bg-blue-700 shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
                         >
@@ -568,27 +736,31 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             {/* Inventory Type Tabs */}
             <div className="bg-white p-2.5 rounded-md shadow-2xs border border-slate-300 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-2.5">
                 <div className="flex flex-wrap gap-1 p-0.5 bg-slate-100 rounded-md border border-slate-200">
-                    <button
-                        onClick={() => setInventoryTab('process')}
-                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${inventoryTab === 'process'
-                                ? 'bg-blue-600 text-white shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-800'
-                            }`}
-                    >
-                        <Factory className="w-3.5 h-3.5" />
-                        Process Store ({tabStats.processItems})
-                    </button>
-
-                    <button
-                        onClick={() => setInventoryTab('aftermarket')}
-                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${inventoryTab === 'aftermarket'
-                                ? 'bg-emerald-600 text-white shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-800'
-                            }`}
-                    >
-                        <ShoppingBag className="w-3.5 h-3.5" />
-                        After-Market ({tabStats.aftermarketItems})
-                    </button>
+                    {(taxonomy?.stores || DEFAULT_STORES).map((st) => {
+                        const count = tabStats.byStore?.[st.key] || 0;
+                        const isActive = inventoryTab === st.key;
+                        return (
+                            <button
+                                key={st.key}
+                                type="button"
+                                onClick={() => setInventoryTab(st.key)}
+                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                                    isActive
+                                        ? st.key === 'aftermarket'
+                                            ? 'bg-emerald-600 text-white shadow-2xs'
+                                            : 'bg-blue-600 text-white shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-800'
+                                }`}
+                            >
+                                {st.key === 'aftermarket' ? (
+                                    <ShoppingBag className="w-3.5 h-3.5" />
+                                ) : (
+                                    <Factory className="w-3.5 h-3.5" />
+                                )}
+                                {st.label} ({count})
+                            </button>
+                        );
+                    })}
 
                     <button
                         onClick={() => setInventoryTab('rejected')}
@@ -939,17 +1111,24 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
                                     className="w-full px-2.5 py-1.5 text-xs font-semibold border border-slate-300 rounded-md bg-white outline-none focus:border-blue-500 uppercase"
                                 />
                             </div>
-                            <div className="w-full sm:w-44 shrink-0">
+                            <div className="w-full sm:w-44 shrink-0 flex items-center gap-1">
                                 <select
                                     value={inlineItem.category}
                                     onChange={(e) => setInlineItem(p => ({ ...p, category: e.target.value }))}
                                     className="w-full px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded-md bg-white outline-none text-slate-700"
                                 >
-                                    <option value="After-Market">Bolt &amp; Fitting (AM)</option>
-                                    <option value="Packaging">Packaging (Packing)</option>
-                                    <option value="Raw Material">Raw Material</option>
-                                    <option value="Semi-Finished">Semi-Finished</option>
+                                    {(taxonomy?.categories || DEFAULT_CATEGORIES).map((c) => (
+                                        <option key={c.name} value={c.name}>{c.name}</option>
+                                    ))}
                                 </select>
+                                <button
+                                    type="button"
+                                    onClick={onOpenTaxonomy}
+                                    title="Add, Edit or Delete Categories & Stores"
+                                    className="p-1.5 bg-white border border-slate-300 rounded-md text-slate-600 hover:text-indigo-700 hover:border-indigo-300 shrink-0 cursor-pointer"
+                                >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                </button>
                             </div>
                             <div className="w-[calc(50%-0.25rem)] sm:w-28 shrink-0">
                                 <input
@@ -1477,285 +1656,6 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
             </div>
             )}
 
-            {/* Edit Item Modal (Clean dialog to update name, stock, rate, category) */}
-            {editingFlatItem && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-                    <div className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-100 overflow-hidden">
-                        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                                <Edit2 className="w-4 h-4 text-blue-400" />
-                                <h3 className="text-sm font-black uppercase tracking-wide">
-                                    Edit Inventory Item
-                                </h3>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setEditingFlatItem(null)}
-                                className="text-slate-400 hover:text-white"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-                        <form onSubmit={handleSaveFlatItemEdit} className="p-5 space-y-4 text-xs">
-                            <div>
-                                <label className="font-bold text-slate-700 block mb-1">Item Code / SKU</label>
-                                <input
-                                    type="text"
-                                    disabled
-                                    value={editingFlatItem.itemCode}
-                                    className="w-full px-3 py-2 border rounded-lg bg-slate-100 text-slate-500 font-mono font-bold"
-                                />
-                            </div>
-                            <div>
-                                <label className="font-bold text-slate-700 block mb-1">Particulars (Item Name) *</label>
-                                <input
-                                    type="text"
-                                    value={editingFlatItem.name}
-                                    onChange={(e) => setEditingFlatItem(p => ({ ...p, name: e.target.value }))}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-bold text-slate-800 uppercase outline-none focus:ring-2 focus:ring-blue-500"
-                                    required
-                                />
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1">Category</label>
-                                    <select
-                                        value={editingFlatItem.category}
-                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, category: e.target.value }))}
-                                        className="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white font-semibold outline-none"
-                                    >
-                                        <option value="After-Market">Bolt &amp; Fitting (AM)</option>
-                                        <option value="Packaging">Packaging (Packing)</option>
-                                        <option value="Raw Material">Raw Material</option>
-                                        <option value="Semi-Finished">Semi-Finished</option>
-                                        <option value="Finished Good">Finished Good</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1">UOM</label>
-                                    <select
-                                        value={editingFlatItem.uom}
-                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, uom: e.target.value }))}
-                                        className="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white font-semibold outline-none"
-                                    >
-                                        <option value="Pcs">Pcs</option>
-                                        <option value="Box">Box</option>
-                                        <option value="Set">Set</option>
-                                        <option value="Kg">Kg</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1">Quantity / Stock</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={editingFlatItem.stock}
-                                        onChange={(e) => {
-                                            const newStock = e.target.value;
-                                            setEditingFlatItem(p => {
-                                                const wt = Number(p.weightPer1000) || 0;
-                                                const stk = Number(newStock) || 0;
-                                                return {
-                                                    ...p,
-                                                    stock: newStock,
-                                                    totalWeightKg: wt > 0 ? Number((stk * wt).toFixed(3)) : p.totalWeightKg
-                                                };
-                                            });
-                                        }}
-                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1">Purchase Rate (₹)</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        value={editingFlatItem.unitCost}
-                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, unitCost: e.target.value }))}
-                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1">Sales Rate (₹)</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        value={editingFlatItem.salesRate ?? 0}
-                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, salesRate: e.target.value }))}
-                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg font-bold text-emerald-700 outline-none"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
-                                <span className="text-[11px] font-bold text-amber-900 block">
-                                    Weight & Cost Calculation (Per Piece × Stock)
-                                </span>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <div>
-                                        <label className="text-[10px] text-amber-800 font-bold block mb-0.5">Weight / Pc (KG)</label>
-                                        <input
-                                            type="number"
-                                            step="0.001"
-                                            min="0"
-                                            value={editingFlatItem.weightPer1000}
-                                            onChange={(e) => {
-                                                const newWt = e.target.value;
-                                                setEditingFlatItem(p => {
-                                                    const wt = Number(newWt) || 0;
-                                                    const stk = Number(p.stock) || 0;
-                                                    return {
-                                                        ...p,
-                                                        weightPer1000: newWt,
-                                                        totalWeightKg: wt > 0 ? Number((stk * wt).toFixed(3)) : 0
-                                                    };
-                                                });
-                                            }}
-                                            placeholder="e.g. 0.25"
-                                            className="w-full px-2 py-1.5 border rounded bg-white font-bold text-amber-950"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="text-[10px] text-amber-800 font-bold block mb-0.5">Total Weight (KG)</label>
-                                        <input
-                                            type="number"
-                                            step="0.001"
-                                            min="0"
-                                            value={editingFlatItem.totalWeightKg}
-                                            onChange={(e) => {
-                                                const newTotKg = e.target.value;
-                                                setEditingFlatItem(p => {
-                                                    const tot = Number(newTotKg) || 0;
-                                                    const wt = Number(p.weightPer1000) || 0;
-                                                    return {
-                                                        ...p,
-                                                        totalWeightKg: newTotKg,
-                                                        ...(wt > 0 ? { stock: Math.round(tot / wt) } : {})
-                                                    };
-                                                });
-                                            }}
-                                            className="w-full px-2 py-1.5 border rounded bg-white font-bold text-amber-950"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="pt-1.5 border-t border-amber-200/70 flex justify-between text-[11px] font-bold">
-                                    <span className="text-indigo-700">
-                                        Total Cost: ₹{(Number(editingFlatItem.stock || 0) * Number(editingFlatItem.unitCost || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                                    </span>
-                                    <span className="text-amber-900">
-                                        Total Wt: {Number(editingFlatItem.totalWeightKg || 0)} KG
-                                    </span>
-                                </div>
-                            </div>
-
-                            {editingFlatItem.category === 'Packaging' && (
-                                <div className="grid grid-cols-2 gap-2 p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl">
-                                    <div>
-                                        <label className="font-bold text-amber-900 block mb-1 text-[10px]">Packaging Type</label>
-                                        <select
-                                            value={editingFlatItem.packType || ''}
-                                            onChange={(e) => setEditingFlatItem(p => ({ ...p, packType: e.target.value }))}
-                                            className="w-full px-2 py-1.5 border border-amber-200 rounded-lg bg-white font-bold text-xs outline-none"
-                                        >
-                                            <option value="">General</option>
-                                            <option value="box">📦 Box</option>
-                                            <option value="carton">🗃️ Carton</option>
-                                            <option value="other">Other</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="font-bold text-amber-900 block mb-1 text-[10px]">
-                                            {editingFlatItem.packType === 'carton' ? 'Boxes / Carton' : 'Sets / Box'}
-                                        </label>
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            value={editingFlatItem.fitCapacity || 0}
-                                            onChange={(e) => setEditingFlatItem(p => ({ ...p, fitCapacity: e.target.value }))}
-                                            className="w-full px-2 py-1.5 border border-amber-200 rounded-lg bg-white font-bold text-xs outline-none"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="grid grid-cols-5 gap-2">
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1 text-[10px]">WH</label>
-                                    <input
-                                        type="text"
-                                        placeholder="302"
-                                        value={editingFlatItem.wh}
-                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, wh: e.target.value }))}
-                                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg font-semibold outline-none"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1 text-[10px]">Side</label>
-                                    <input
-                                        type="text"
-                                        placeholder="A"
-                                        value={editingFlatItem.side}
-                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, side: e.target.value.toUpperCase() }))}
-                                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg font-semibold outline-none uppercase"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1 text-[10px]">Row</label>
-                                    <input
-                                        type="text"
-                                        placeholder="1"
-                                        value={editingFlatItem.row}
-                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, row: e.target.value }))}
-                                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg font-semibold outline-none"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1 text-[10px]">M/C</label>
-                                    <input
-                                        type="text"
-                                        placeholder="32/33"
-                                        value={editingFlatItem.mc}
-                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, mc: e.target.value }))}
-                                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg font-semibold outline-none"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="font-bold text-slate-700 block mb-1 text-[10px]">Min Qty</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={editingFlatItem.minStockQty}
-                                        onChange={(e) => setEditingFlatItem(p => ({ ...p, minStockQty: e.target.value }))}
-                                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg font-bold outline-none"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="pt-2 flex justify-end gap-2 border-t border-slate-100">
-                                <button
-                                    type="button"
-                                    onClick={() => setEditingFlatItem(null)}
-                                    className="px-4 py-2 border border-slate-300 text-slate-600 rounded-lg font-bold"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={saveGroupMutation.isPending}
-                                    className="flex items-center gap-1.5 px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-black shadow-sm"
-                                >
-                                    {saveGroupMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                    Save Changes
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
             </div>
 
             {/* Print-Only Master Inventory Register */}
@@ -1811,8 +1711,34 @@ function InventoryList({ groups, onNavigate, onOpenCalc }) {
 // ==========================================
 // 2. DETAIL VIEW (Shows Physical Stock, Reserved In Process & Net Available)
 // ==========================================
-function InventoryDetail({ group, onNavigate, onDelete, onOpenCalc }) {
+function InventoryDetail({ group, taxonomy, onNavigate, onDelete, onOpenCalc, onOpenItemModal }) {
+    const saveMutation = useSaveInventory();
+    const { showConfirm, showToast } = useFeedback();
+
     if (!group) return null;
+
+    const handleDeleteSubItem = async (item) => {
+        const isConfirmed = await showConfirm({
+            title: 'Remove Item from Group',
+            message: `Remove "${item.name}" (${item.itemCode || '-'}) from "${group.groupName}"?`,
+            type: 'danger',
+            confirmText: 'Remove'
+        });
+        if (!isConfirmed) return;
+        const targetId = String(item._id || item.id || '');
+        const remaining = (group.subItems || []).filter((si) => {
+            const siId = String(si._id || si.id || '');
+            if (targetId && siId) return siId !== targetId;
+            return si.itemCode !== item.itemCode || si.name !== item.name;
+        });
+        try {
+            const saved = await saveMutation.mutateAsync({ ...group, subItems: remaining });
+            onNavigate('detail', saved || { ...group, subItems: remaining });
+            showToast(`Removed "${item.name}" from group`, 'success');
+        } catch (err) {
+            showToast(err.message || 'Failed to remove item', 'error');
+        }
+    };
 
     const groupValue =
         group.subItems?.reduce(
@@ -1887,6 +1813,15 @@ function InventoryDetail({ group, onNavigate, onDelete, onOpenCalc }) {
                         <h2 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
                             Inventory Items ({group.subItems?.length || 0})
                         </h2>
+                        <PermissionGuard module="inventory" action={ACTIONS.EDIT}>
+                            <button
+                                type="button"
+                                onClick={() => onOpenItemModal && onOpenItemModal('add', null, group)}
+                                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs transition-colors"
+                            >
+                                <Plus className="w-3.5 h-3.5" /> Add Item to Group
+                            </button>
+                        </PermissionGuard>
                     </div>
                     {/* Mobile Cards View */}
                     <div className="block md:hidden divide-y divide-slate-100">
@@ -1908,6 +1843,24 @@ function InventoryDetail({ group, onNavigate, onDelete, onOpenCalc }) {
                                         <span>Stock: <strong>{stock}</strong> | Net: <strong className="text-emerald-700">{netAvailable}</strong> {item.uom}</span>
                                         <span className="font-bold text-indigo-600">₹{value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
                                     </div>
+                                    <PermissionGuard module="inventory" action={ACTIONS.EDIT}>
+                                        <div className="flex justify-end gap-2 pt-1.5 border-t border-slate-50">
+                                            <button
+                                                type="button"
+                                                onClick={() => onOpenItemModal && onOpenItemModal('edit', item, group)}
+                                                className="px-2.5 py-1 text-xs font-bold text-blue-600 bg-blue-50 rounded-md hover:bg-blue-100 flex items-center gap-1"
+                                            >
+                                                <Edit2 className="w-3 h-3" /> Edit / Move
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteSubItem(item)}
+                                                className="px-2.5 py-1 text-xs font-bold text-red-600 bg-red-50 rounded-md hover:bg-red-100 flex items-center gap-1"
+                                            >
+                                                <Trash2 className="w-3 h-3" /> Remove
+                                            </button>
+                                        </div>
+                                    </PermissionGuard>
                                 </div>
                             );
                         })}
@@ -1923,6 +1876,7 @@ function InventoryDetail({ group, onNavigate, onDelete, onOpenCalc }) {
                                     <th className="p-4 text-right">Physical Stock</th>
                                     <th className="p-4 text-right">Net Available</th>
                                     <th className="p-4 text-right">Total Value</th>
+                                    <th className="p-4 text-center">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -1936,7 +1890,11 @@ function InventoryDetail({ group, onNavigate, onDelete, onOpenCalc }) {
                                         'bg-slate-100 text-slate-700';
                                     const storeType =
                                         item.inventoryType ||
+                                        taxonomy?.categories?.find((c) => c.name === item.category)?.storeKey ||
                                         (AFTERMARKET_CATEGORIES.includes(item.category) ? 'aftermarket' : 'process');
+                                    const storeLabel =
+                                        taxonomy?.stores?.find((s) => s.key === storeType)?.label ||
+                                        (storeType === 'aftermarket' ? 'After-Market' : 'Process Store');
 
                                     return (
                                         <tr key={item._id || item.itemCode} className="hover:bg-slate-50">
@@ -1965,7 +1923,7 @@ function InventoryDetail({ group, onNavigate, onDelete, onOpenCalc }) {
                                                     {item.category || 'Raw Material'}
                                                 </span>
                                                 <span className="block text-[10px] text-slate-400 font-semibold uppercase mt-1">
-                                                    {storeType === 'aftermarket' ? '🛒 After-Market' : '🏭 Process Store'}
+                                                    {storeType === 'aftermarket' ? '🛒' : '🏭'} {storeLabel}
                                                 </span>
                                             </td>
                                             <td className="p-4 text-sm font-semibold text-slate-600 text-right">
@@ -2003,6 +1961,28 @@ function InventoryDetail({ group, onNavigate, onDelete, onOpenCalc }) {
                                             <td className="p-4 text-sm font-bold text-indigo-600 text-right">
                                                 ₹{value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                                             </td>
+                                            <td className="p-4 text-center">
+                                                <PermissionGuard module="inventory" action={ACTIONS.EDIT}>
+                                                    <div className="inline-flex items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onOpenItemModal && onOpenItemModal('edit', item, group)}
+                                                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+                                                            title="Edit / Move / Rename Group"
+                                                        >
+                                                            <Edit2 className="w-4 h-4" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDeleteSubItem(item)}
+                                                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                                                            title="Remove item from group"
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </button>
+                                                    </div>
+                                                </PermissionGuard>
+                                            </td>
                                         </tr>
                                     );
                                 })}
@@ -2036,17 +2016,21 @@ const INITIAL_SUB_ITEM = {
     category: 'Raw Material',
     inventoryType: 'process',
     details: '',
-    stock: 0,
+    stock: '',
     reservedInProcess: 0,
     uom: 'Pcs',
-    unitCost: 0,
-    weightPer1000: 0,
-    totalWeightKg: 0
+    unitCost: '',
+    salesRate: '',
+    minStockQty: '',
+    weightPer1000: '',
+    totalWeightKg: ''
 };
 
-function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
+function InventoryForm({ group, taxonomy, onNavigate, onSave, isSaving, onOpenCalc, onOpenTaxonomy }) {
     const isEditing = !!group;
     const { showToast } = useFeedback();
+    const availableStores = taxonomy?.stores?.length ? taxonomy.stores : DEFAULT_STORES;
+    const availableCategories = taxonomy?.categories?.length ? taxonomy.categories : DEFAULT_CATEGORIES;
 
     const [formData, setFormData] = useState(() => {
         if (group) {
@@ -2083,9 +2067,8 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                 };
                 // Auto-sync inventoryType when category changes
                 if (field === 'category') {
-                    updated.inventoryType = AFTERMARKET_CATEGORIES.includes(value)
-                        ? 'aftermarket'
-                        : 'process';
+                    const matchedCat = availableCategories.find((c) => c.name === value);
+                    updated.inventoryType = matchedCat?.storeKey || (AFTERMARKET_CATEGORIES.includes(value) ? 'aftermarket' : 'process');
                 }
                 // Automatic per-piece weight (KG) to total weight & pieces conversion
                 const perPcWt = Number(field === 'weightPer1000' ? value : (item.weightPer1000 || 0));
@@ -2113,9 +2096,17 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
             return;
         }
 
-        const validSubItems = formData.subItems.filter(
-            item => item.itemCode?.trim() && item.name?.trim()
-        );
+        const validSubItems = formData.subItems
+            .filter((item) => item.itemCode?.trim() && item.name?.trim())
+            .map((item) => ({
+                ...item,
+                stock: Number(item.stock) || 0,
+                unitCost: Number(item.unitCost) || 0,
+                salesRate: Number(item.salesRate) || 0,
+                minStockQty: item.minStockQty === '' || item.minStockQty === undefined ? 0 : Number(item.minStockQty),
+                weightPer1000: Number(item.weightPer1000) || 0,
+                totalWeightKg: Number(item.totalWeightKg) || 0
+            }));
 
         if (validSubItems.length === 0) {
             showToast('Please enter at least one item with an Item Code and Name', 'warning');
@@ -2196,25 +2187,40 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                     <h2 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
                         Item Master Data
                     </h2>
-                    <button
-                        type="button"
-                        onClick={() =>
-                            setFormData(p => ({
-                                ...p,
-                                subItems: [...p.subItems, { ...INITIAL_SUB_ITEM, id: generateId() }]
-                            }))
-                        }
-                        className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
-                    >
-                        <Plus className="w-4 h-4" /> Add Item
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {onOpenTaxonomy && (
+                            <button
+                                type="button"
+                                onClick={onOpenTaxonomy}
+                                className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors"
+                            >
+                                <Edit2 className="w-3.5 h-3.5 text-indigo-600" /> Manage Categories & Stores
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setFormData(p => ({
+                                    ...p,
+                                    subItems: [...p.subItems, { ...INITIAL_SUB_ITEM, id: generateId() }]
+                                }))
+                            }
+                            className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+                        >
+                            <Plus className="w-4 h-4" /> Add Item
+                        </button>
+                    </div>
                 </div>
                 <div className="p-4 sm:p-5 space-y-4 bg-slate-50/40">
                     {formData.subItems.map((item, idx) => {
                         const rowId = item._id || item.id;
+                        const matchedCat = availableCategories.find((c) => c.name === item.category);
                         const invType =
                             item.inventoryType ||
+                            matchedCat?.storeKey ||
                             (AFTERMARKET_CATEGORIES.includes(item.category) ? 'aftermarket' : 'process');
+                        const hasSelectedCat = availableCategories.some((c) => c.name === (item.category || 'Raw Material'));
+                        const hasSelectedStore = availableStores.some((s) => s.key === invType);
                         const itemTotalCost = Number(item.stock || 0) * Number(item.unitCost || 0);
 
                         return (
@@ -2299,9 +2305,20 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                     </div>
 
                                     <div className="xl:col-span-2">
-                                        <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                                            Category
-                                        </label>
+                                        <div className="flex items-center justify-between mb-1">
+                                            <label className="text-[11px] font-bold text-slate-500 uppercase">
+                                                Category
+                                            </label>
+                                            {onOpenTaxonomy && (
+                                                <button
+                                                    type="button"
+                                                    onClick={onOpenTaxonomy}
+                                                    className="text-[10px] font-bold text-indigo-600 hover:underline"
+                                                >
+                                                    + / Edit
+                                                </button>
+                                            )}
+                                        </div>
                                         <select
                                             value={item.category || 'Raw Material'}
                                             onChange={(e) =>
@@ -2309,25 +2326,40 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                             }
                                             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none bg-white font-medium"
                                         >
-                                            <optgroup label="Process Inventory (Factory)">
-                                                <option value="Raw Material">Raw Material</option>
-                                                <option value="Semi-Finished">Semi-Finished (In-House)</option>
-                                                <option value="Component">Component</option>
-                                                <option value="Consumable">Consumable</option>
-                                                <option value="Rejected">Rejected / Rework Stock</option>
-                                            </optgroup>
-                                            <optgroup label="After-Market Inventory">
-                                                <option value="After-Market">After-Market (Bought-Out)</option>
-                                                <option value="Packaging">Packaging (Packing)</option>
-                                                <option value="Finished Good">Finished Good</option>
-                                            </optgroup>
+                                            {availableStores.map((st) => {
+                                                const stCats = availableCategories.filter((c) => (c.storeKey || 'process') === st.key);
+                                                if (stCats.length === 0) return null;
+                                                return (
+                                                    <optgroup key={st.key} label={st.label}>
+                                                        {stCats.map((c) => (
+                                                            <option key={c.name} value={c.name}>
+                                                                {c.name}
+                                                            </option>
+                                                        ))}
+                                                    </optgroup>
+                                                );
+                                            })}
+                                            {!hasSelectedCat && item.category && (
+                                                <option value={item.category}>{item.category}</option>
+                                            )}
                                         </select>
                                     </div>
 
                                     <div className="xl:col-span-2">
-                                        <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                                            Store
-                                        </label>
+                                        <div className="flex items-center justify-between mb-1">
+                                            <label className="text-[11px] font-bold text-slate-500 uppercase">
+                                                Store
+                                            </label>
+                                            {onOpenTaxonomy && (
+                                                <button
+                                                    type="button"
+                                                    onClick={onOpenTaxonomy}
+                                                    className="text-[10px] font-bold text-indigo-600 hover:underline"
+                                                >
+                                                    + / Edit
+                                                </button>
+                                            )}
+                                        </div>
                                         <select
                                             value={invType}
                                             onChange={(e) =>
@@ -2338,8 +2370,14 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                                     : 'bg-blue-50 text-blue-700 border-blue-200'
                                                 }`}
                                         >
-                                            <option value="process">🏭 Process Store</option>
-                                            <option value="aftermarket">🛒 After-Market</option>
+                                            {availableStores.map((st) => (
+                                                <option key={st.key} value={st.key}>
+                                                    {st.key === 'aftermarket' ? '🛒' : '🏭'} {st.label}
+                                                </option>
+                                            ))}
+                                            {!hasSelectedStore && invType && (
+                                                <option value={invType}>{invType}</option>
+                                            )}
                                         </select>
                                     </div>
 
@@ -2375,9 +2413,9 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                             type="number"
                                             step="0.001"
                                             min="0"
-                                            value={item.weightPer1000 ?? ''}
+                                            value={nz(item.weightPer1000)}
                                             onChange={(e) =>
-                                                handleSubItemChange(rowId, 'weightPer1000', e.target.value ? Number(e.target.value) : '')
+                                                handleSubItemChange(rowId, 'weightPer1000', e.target.value === '' ? '' : Number(e.target.value))
                                             }
                                             placeholder="e.g. 0.25"
                                             className="w-full px-2.5 py-1.5 text-sm border border-amber-200 rounded-md outline-none focus:ring-1 focus:ring-amber-500 font-semibold bg-white"
@@ -2401,9 +2439,9 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                                 type="number"
                                                 step="0.001"
                                                 min="0"
-                                                value={item.totalWeightKg ?? ''}
+                                                value={nz(item.totalWeightKg)}
                                                 onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'totalWeightKg', e.target.value ? Number(e.target.value) : '')
+                                                    handleSubItemChange(rowId, 'totalWeightKg', e.target.value === '' ? '' : Number(e.target.value))
                                                 }
                                                 placeholder="Total KG"
                                                 className="w-full pl-2.5 pr-8 py-1.5 text-sm border border-amber-200 rounded-md outline-none focus:ring-1 focus:ring-amber-500 font-bold text-amber-900 bg-white"
@@ -2433,9 +2471,9 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                         </label>
                                         <input
                                             type="number"
-                                            value={item.stock}
+                                            value={nz(item.stock)}
                                             onChange={(e) =>
-                                                handleSubItemChange(rowId, 'stock', Number(e.target.value))
+                                                handleSubItemChange(rowId, 'stock', e.target.value === '' ? '' : Number(e.target.value))
                                             }
                                             className="w-full px-2.5 py-1.5 text-sm border border-indigo-200 rounded-md outline-none focus:ring-1 focus:ring-indigo-500 font-black text-indigo-700 bg-white"
                                         />
@@ -2449,9 +2487,9 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                             <input
                                                 type="number"
                                                 step="0.01"
-                                                value={item.unitCost}
+                                                value={nz(item.unitCost)}
                                                 onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'unitCost', Number(e.target.value))
+                                                    handleSubItemChange(rowId, 'unitCost', e.target.value === '' ? '' : Number(e.target.value))
                                                 }
                                                 className="w-full px-2 py-1 text-xs border border-slate-200 rounded-md outline-none focus:ring-1 focus:ring-indigo-500 font-bold text-slate-700 bg-white"
                                             />
@@ -2463,9 +2501,9 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                             <input
                                                 type="number"
                                                 step="0.01"
-                                                value={item.salesRate ?? 0}
+                                                value={nz(item.salesRate)}
                                                 onChange={(e) =>
-                                                    handleSubItemChange(rowId, 'salesRate', Number(e.target.value))
+                                                    handleSubItemChange(rowId, 'salesRate', e.target.value === '' ? '' : Number(e.target.value))
                                                 }
                                                 className="w-full px-2 py-1 text-xs border border-emerald-200 rounded-md outline-none focus:ring-1 focus:ring-emerald-500 font-bold text-emerald-700 bg-white"
                                             />
@@ -2513,8 +2551,8 @@ function InventoryForm({ group, onNavigate, onSave, isSaving, onOpenCalc }) {
                                             <input
                                                 type="number"
                                                 min="0"
-                                                value={item.minStockQty ?? 50}
-                                                onChange={(e) => handleSubItemChange(rowId, 'minStockQty', Number(e.target.value))}
+                                                value={nz(item.minStockQty)}
+                                                onChange={(e) => handleSubItemChange(rowId, 'minStockQty', e.target.value === '' ? '' : Number(e.target.value))}
                                                 className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-md bg-white font-bold"
                                             />
                                         </div>
@@ -2584,7 +2622,7 @@ function InventoryWeightCalculatorModal({
         try {
             const saved = localStorage.getItem('rudra_weight_presets');
             if (saved) return JSON.parse(saved);
-        } catch {}
+        } catch { /* ignore */ }
         return DEFAULT_HARDWARE_PRESETS;
     });
 
@@ -2596,7 +2634,7 @@ function InventoryWeightCalculatorModal({
         setPresets(updated);
         try {
             localStorage.setItem('rudra_weight_presets', JSON.stringify(updated));
-        } catch {}
+        } catch { /* ignore */ }
     };
 
     const handleSavePreset = (e) => {
@@ -3089,6 +3127,878 @@ function InventoryWeightCalculatorModal({
                             : (selectedItemId || currentItem)
                             ? 'Save & Update Item in Inventory'
                             : 'Done'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ==========================================
+// 5. UNIFIED ADD / EDIT ITEM + GROUP MODAL
+// ==========================================
+function InventoryItemModal({
+    modalData,
+    setModalData,
+    groups = [],
+    taxonomy,
+    onOpenTaxonomy,
+    isSaving,
+    onSave
+}) {
+    const { showToast } = useFeedback();
+    const isAdd = modalData.mode === 'add';
+    const [groupAction, setGroupAction] = useState('existing');
+    const [isRenamingGroup, setIsRenamingGroup] = useState(false);
+
+    const availableStores = taxonomy?.stores?.length ? taxonomy.stores : DEFAULT_STORES;
+    const availableCategories = taxonomy?.categories?.length ? taxonomy.categories : DEFAULT_CATEGORIES;
+    const hasSelectedCat = availableCategories.some((c) => c.name === modalData.category);
+    const hasSelectedStore = availableStores.some((s) => s.key === modalData.inventoryType);
+
+    const handleSubmit = (e) => {
+        e?.preventDefault();
+        if (!String(modalData.name || '').trim()) {
+            showToast('Particulars (Item Name) is required', 'warning');
+            return;
+        }
+        if (groupAction === 'new' && !String(modalData.newGroupName || '').trim()) {
+            showToast('Enter a Group Name for the new group', 'warning');
+            return;
+        }
+
+        const payload = {
+            ...modalData,
+            newGroupName: groupAction === 'new' ? modalData.newGroupName : '',
+            renameGroupName: groupAction === 'existing' && isRenamingGroup && !isAdd ? modalData.renameGroupName : ''
+        };
+        onSave(payload);
+    };
+
+    const currentGroupObj = groups.find((g) => String(g._id) === String(modalData.targetGroupId || modalData.groupId));
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+            <form
+                onSubmit={handleSubmit}
+                className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
+            >
+                <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                    <div className="flex items-center gap-2">
+                        {isAdd ? <Plus className="w-4 h-4 text-emerald-400" /> : <Edit2 className="w-4 h-4 text-blue-400" />}
+                        <h3 className="font-bold text-sm uppercase tracking-wide">
+                            {isAdd ? 'Add New Inventory Item' : 'Edit Inventory Item & Group'}
+                        </h3>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setModalData(null)}
+                        className="p-1 text-slate-400 hover:text-white rounded-lg"
+                    >
+                        <X className="w-5 h-5" />
+                    </button>
+                </div>
+
+                <div className="p-5 space-y-4 overflow-y-auto">
+                    <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <label className="text-[11px] font-bold text-indigo-900 uppercase">
+                                Group Assignment
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setGroupAction('existing');
+                                        setIsRenamingGroup(false);
+                                    }}
+                                    className={`px-2 py-0.5 text-[10px] font-bold rounded ${
+                                        groupAction === 'existing'
+                                            ? 'bg-indigo-600 text-white'
+                                            : 'bg-white text-indigo-700 border border-indigo-200'
+                                    }`}
+                                >
+                                    Select Group
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setGroupAction('new');
+                                        setIsRenamingGroup(false);
+                                    }}
+                                    className={`px-2 py-0.5 text-[10px] font-bold rounded ${
+                                        groupAction === 'new'
+                                            ? 'bg-emerald-600 text-white'
+                                            : 'bg-white text-emerald-700 border border-emerald-200'
+                                    }`}
+                                >
+                                    + New Group
+                                </button>
+                            </div>
+                        </div>
+
+                        {groupAction === 'existing' ? (
+                            <div className="space-y-2">
+                                <div className="flex gap-2 items-center">
+                                    <select
+                                        value={modalData.targetGroupId || ''}
+                                        onChange={(e) => {
+                                            const nextGid = e.target.value;
+                                            const foundG = groups.find((g) => String(g._id) === String(nextGid));
+                                            setModalData((p) => ({
+                                                ...p,
+                                                targetGroupId: nextGid,
+                                                renameGroupName: foundG?.groupName || ''
+                                            }));
+                                            setIsRenamingGroup(false);
+                                        }}
+                                        className="flex-1 px-3 py-2 text-xs font-bold border border-indigo-200 rounded-lg bg-white text-slate-800"
+                                    >
+                                        <option value="">Common Raw Material Store (Auto)</option>
+                                        {groups.map((g) => (
+                                            <option key={g._id} value={g._id}>
+                                                {g.groupName} ({g.subItems?.length || 0} items)
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {!isAdd && modalData.targetGroupId && String(modalData.targetGroupId) === String(modalData.groupId) && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsRenamingGroup((v) => !v)}
+                                            className={`px-2.5 py-2 text-[11px] font-bold rounded-lg border transition-colors ${
+                                                isRenamingGroup
+                                                    ? 'bg-amber-500 text-white border-amber-500'
+                                                    : 'bg-white text-slate-700 border-indigo-200 hover:bg-indigo-100'
+                                            }`}
+                                            title="Rename this group"
+                                        >
+                                            Rename
+                                        </button>
+                                    )}
+                                </div>
+                                {isRenamingGroup && !isAdd && (
+                                    <input
+                                        type="text"
+                                        value={modalData.renameGroupName || ''}
+                                        onChange={(e) => setModalData((p) => ({ ...p, renameGroupName: e.target.value }))}
+                                        placeholder="Enter updated group name..."
+                                        className="w-full px-3 py-1.5 text-xs font-bold border border-amber-300 rounded-lg bg-amber-50 text-slate-900"
+                                    />
+                                )}
+                                {!isAdd && modalData.targetGroupId && String(modalData.targetGroupId) !== String(modalData.groupId) && (
+                                    <p className="text-[11px] text-indigo-700 font-semibold">
+                                        Item will move to &ldquo;{currentGroupObj?.groupName || 'selected group'}&rdquo; on save.
+                                    </p>
+                                )}
+                            </div>
+                        ) : (
+                            <input
+                                type="text"
+                                value={modalData.newGroupName || ''}
+                                onChange={(e) => setModalData((p) => ({ ...p, newGroupName: e.target.value }))}
+                                placeholder="Enter New Group Name (e.g. 9046 or Brass Handles)"
+                                className="w-full px-3 py-2 text-xs font-bold border border-emerald-300 rounded-lg bg-white text-slate-900"
+                            />
+                        )}
+                        <p className="text-[10px] text-indigo-700/80">
+                            Tip: Match Group Name with Order &ldquo;2. (Company / Rudra)&rdquo; code to auto-deduct stock on new orders.
+                        </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">Item Code / SKU</label>
+                            <input
+                                type="text"
+                                value={modalData.itemCode || ''}
+                                onChange={(e) => setModalData((p) => ({ ...p, itemCode: e.target.value.toUpperCase() }))}
+                                placeholder="e.g. 9055"
+                                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-bold text-indigo-700 bg-slate-50 uppercase"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">Size / Details</label>
+                            <input
+                                type="text"
+                                value={modalData.details || ''}
+                                onChange={(e) => setModalData((p) => ({ ...p, details: e.target.value }))}
+                                placeholder="e.g. 8 inch / MH"
+                                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-medium"
+                            />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="text-xs font-bold text-slate-500 uppercase block mb-1">Particulars (Item Name) *</label>
+                        <input
+                            type="text"
+                            required
+                            value={modalData.name || ''}
+                            onChange={(e) => setModalData((p) => ({ ...p, name: e.target.value }))}
+                            placeholder="Item name..."
+                            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-semibold"
+                        />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <div className="flex items-center justify-between mb-1">
+                                <label className="text-xs font-bold text-slate-500 uppercase">Category</label>
+                                {onOpenTaxonomy && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenTaxonomy}
+                                        className="text-[10px] font-bold text-indigo-600 hover:underline"
+                                    >
+                                        + / Edit
+                                    </button>
+                                )}
+                            </div>
+                            <select
+                                value={modalData.category || 'Raw Material'}
+                                onChange={(e) => {
+                                    const nextCat = e.target.value;
+                                    const found = availableCategories.find((c) => c.name === nextCat);
+                                    setModalData((p) => ({
+                                        ...p,
+                                        category: nextCat,
+                                        inventoryType:
+                                            found?.storeKey ||
+                                            (AFTERMARKET_CATEGORIES.includes(nextCat) ? 'aftermarket' : 'process')
+                                    }));
+                                }}
+                                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white font-semibold"
+                            >
+                                {availableStores.map((st) => {
+                                    const stCats = availableCategories.filter((c) => (c.storeKey || 'process') === st.key);
+                                    if (stCats.length === 0) return null;
+                                    return (
+                                        <optgroup key={st.key} label={st.label}>
+                                            {stCats.map((c) => (
+                                                <option key={c.name} value={c.name}>
+                                                    {c.name}
+                                                </option>
+                                            ))}
+                                        </optgroup>
+                                    );
+                                })}
+                                {!hasSelectedCat && modalData.category && (
+                                    <option value={modalData.category}>{modalData.category}</option>
+                                )}
+                            </select>
+                        </div>
+
+                        <div>
+                            <div className="flex items-center justify-between mb-1">
+                                <label className="text-xs font-bold text-slate-500 uppercase">Store</label>
+                                {onOpenTaxonomy && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenTaxonomy}
+                                        className="text-[10px] font-bold text-indigo-600 hover:underline"
+                                    >
+                                        + / Edit
+                                    </button>
+                                )}
+                            </div>
+                            <select
+                                value={modalData.inventoryType || 'process'}
+                                onChange={(e) => setModalData((p) => ({ ...p, inventoryType: e.target.value }))}
+                                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white font-semibold"
+                            >
+                                {availableStores.map((st) => (
+                                    <option key={st.key} value={st.key}>
+                                        {st.label}
+                                    </option>
+                                ))}
+                                {!hasSelectedStore && modalData.inventoryType && (
+                                    <option value={modalData.inventoryType}>{modalData.inventoryType}</option>
+                                )}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">UOM</label>
+                            <select
+                                value={modalData.uom || 'Pcs'}
+                                onChange={(e) => setModalData((p) => ({ ...p, uom: e.target.value }))}
+                                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white font-semibold"
+                            >
+                                <option value="Pcs">Pcs</option>
+                                <option value="Kg">Kg</option>
+                                <option value="Set">Set</option>
+                                <option value="Box">Box</option>
+                                <option value="Mtrs">Mtrs</option>
+                                <option value="Ltrs">Ltrs</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3">
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">Quantity / Stock</label>
+                            <input
+                                type="number"
+                                value={nz(modalData.stock)}
+                                onChange={(e) => {
+                                    const newStk = e.target.value === '' ? '' : Number(e.target.value);
+                                    const stkNum = Number(newStk) || 0;
+                                    const perPc = Number(modalData.weightPer1000) || 0;
+                                    setModalData((p) => ({
+                                        ...p,
+                                        stock: newStk,
+                                        ...(perPc > 0
+                                            ? { totalWeightKg: stkNum > 0 ? Number((stkNum * perPc).toFixed(3)) : '' }
+                                            : {})
+                                    }));
+                                }}
+                                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-bold"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">Pur. Cost (₹)</label>
+                            <input
+                                type="number"
+                                step="0.01"
+                                value={nz(modalData.unitCost)}
+                                onChange={(e) => setModalData((p) => ({ ...p, unitCost: e.target.value === '' ? '' : Number(e.target.value) }))}
+                                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-bold"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-emerald-700 uppercase block mb-1">Sales Rate (₹)</label>
+                            <input
+                                type="number"
+                                step="0.01"
+                                value={nz(modalData.salesRate)}
+                                onChange={(e) => setModalData((p) => ({ ...p, salesRate: e.target.value === '' ? '' : Number(e.target.value) }))}
+                                className="w-full px-3 py-2 text-sm border border-emerald-200 rounded-lg font-bold text-emerald-700"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-xl space-y-2.5">
+                        <span className="text-[11px] font-bold text-amber-800 uppercase block">
+                            Weight & Cost Calculation (Per Piece × Stock)
+                        </span>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <label className="text-[11px] font-bold text-slate-600 block mb-1">Weight / Pc (KG)</label>
+                                <input
+                                    type="number"
+                                    step="0.001"
+                                    min="0"
+                                    value={nz(modalData.weightPer1000)}
+                                    onChange={(e) => {
+                                        const newWt = e.target.value === '' ? '' : Number(e.target.value);
+                                        const wtNum = Number(newWt) || 0;
+                                        const stkNum = Number(modalData.stock) || 0;
+                                        const kgNum = Number(modalData.totalWeightKg) || 0;
+                                        setModalData((p) => {
+                                            const upd = { ...p, weightPer1000: newWt };
+                                            if (wtNum > 0) {
+                                                if (stkNum > 0) upd.totalWeightKg = Number((stkNum * wtNum).toFixed(3));
+                                                else if (kgNum > 0) upd.stock = Math.round(kgNum / wtNum);
+                                            }
+                                            return upd;
+                                        });
+                                    }}
+                                    className="w-full px-2.5 py-1.5 text-sm border border-amber-200 rounded-lg font-bold bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-[11px] font-bold text-slate-600 block mb-1">Total Weight (KG)</label>
+                                <input
+                                    type="number"
+                                    step="0.001"
+                                    min="0"
+                                    value={nz(modalData.totalWeightKg)}
+                                    onChange={(e) => {
+                                        const newKg = e.target.value === '' ? '' : Number(e.target.value);
+                                        const kgNum = Number(newKg) || 0;
+                                        const wtNum = Number(modalData.weightPer1000) || 0;
+                                        setModalData((p) => ({
+                                            ...p,
+                                            totalWeightKg: newKg,
+                                            ...(wtNum > 0 ? { stock: kgNum > 0 ? Math.round(kgNum / wtNum) : '' } : {})
+                                        }));
+                                    }}
+                                    className="w-full px-2.5 py-1.5 text-sm border border-amber-200 rounded-lg font-bold bg-white"
+                                />
+                            </div>
+                        </div>
+                        <div className="flex items-center justify-between text-xs pt-1 border-t border-amber-200/50">
+                            <span className="font-bold text-indigo-700">
+                                Total Cost: ₹{((Number(modalData.stock) || 0) * (Number(modalData.unitCost) || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                            </span>
+                            <span className="font-bold text-amber-800">
+                                Total Wt: {Number(modalData.totalWeightKg) || 0} KG
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">Pack Type (Box / Carton)</label>
+                            <select
+                                value={modalData.packType || ''}
+                                onChange={(e) => setModalData((p) => ({ ...p, packType: e.target.value }))}
+                                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white font-semibold"
+                            >
+                                <option value="">None</option>
+                                <option value="Box">Inner Box</option>
+                                <option value="Carton">Master Carton</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">Fit Capacity / Unit</label>
+                            <input
+                                type="number"
+                                min="0"
+                                value={nz(modalData.fitCapacity)}
+                                onChange={(e) => setModalData((p) => ({ ...p, fitCapacity: e.target.value === '' ? '' : Number(e.target.value) }))}
+                                placeholder="e.g. 20"
+                                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg font-bold"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-5 gap-2">
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">WH</label>
+                            <input
+                                type="text"
+                                value={modalData.wh || ''}
+                                onChange={(e) => setModalData((p) => ({ ...p, wh: e.target.value }))}
+                                placeholder="1"
+                                className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg font-semibold"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">Side</label>
+                            <input
+                                type="text"
+                                value={modalData.side || ''}
+                                onChange={(e) => setModalData((p) => ({ ...p, side: e.target.value.toUpperCase() }))}
+                                placeholder="A"
+                                className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg font-semibold uppercase"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">Row</label>
+                            <input
+                                type="text"
+                                value={modalData.row || ''}
+                                onChange={(e) => setModalData((p) => ({ ...p, row: e.target.value }))}
+                                placeholder="1"
+                                className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg font-semibold"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">M/C</label>
+                            <input
+                                type="text"
+                                value={modalData.mc || ''}
+                                onChange={(e) => setModalData((p) => ({ ...p, mc: e.target.value }))}
+                                placeholder="32/33"
+                                className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg font-semibold"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">Min Qty</label>
+                            <input
+                                type="number"
+                                min="0"
+                                value={nz(modalData.minStockQty)}
+                                onChange={(e) => setModalData((p) => ({ ...p, minStockQty: e.target.value === '' ? '' : Number(e.target.value) }))}
+                                className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg font-bold"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setModalData(null)}
+                        className="px-4 py-2 text-sm font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={isSaving}
+                        className="px-5 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm disabled:opacity-50 flex items-center gap-1.5"
+                    >
+                        {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                        {isAdd ? 'Add Item to Group' : 'Save Changes'}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+// ==========================================
+// 6. CATEGORY & STORE TAXONOMY MANAGER MODAL
+// ==========================================
+function InventoryTaxonomyModal({ taxonomy, onClose, isSaving, onSave }) {
+    const { showToast } = useFeedback();
+    const [activeSection, setActiveSection] = useState('categories');
+    const [stores, setStores] = useState(() =>
+        (taxonomy?.stores?.length ? taxonomy.stores : DEFAULT_STORES).map((s) => ({ ...s }))
+    );
+    const [categories, setCategories] = useState(() =>
+        (taxonomy?.categories?.length ? taxonomy.categories : DEFAULT_CATEGORIES).map((c) => ({ ...c }))
+    );
+    const [renamedCategories, setRenamedCategories] = useState([]);
+    const [renamedStores, setRenamedStores] = useState([]);
+
+    const [newCatName, setNewCatName] = useState('');
+    const [newCatStoreKey, setNewCatStoreKey] = useState(() => stores[0]?.key || 'process');
+    const [editingCatIdx, setEditingCatIdx] = useState(null);
+    const [editingCatDraft, setEditingCatDraft] = useState({ name: '', storeKey: 'process' });
+
+    const [newStoreLabel, setNewStoreLabel] = useState('');
+    const [editingStoreIdx, setEditingStoreIdx] = useState(null);
+    const [editingStoreLabel, setEditingStoreLabel] = useState('');
+
+    const handleAddCategory = () => {
+        const trimmed = newCatName.trim();
+        if (!trimmed) {
+            showToast('Enter a category name', 'warning');
+            return;
+        }
+        if (categories.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) {
+            showToast('This category already exists', 'warning');
+            return;
+        }
+        setCategories((prev) => [...prev, { name: trimmed, storeKey: newCatStoreKey || stores[0]?.key || 'process', isDefault: false }]);
+        setNewCatName('');
+    };
+
+    const handleSaveEditCategory = (idx) => {
+        const trimmed = editingCatDraft.name.trim();
+        if (!trimmed) {
+            showToast('Category name cannot be empty', 'warning');
+            return;
+        }
+        const duplicate = categories.some((c, i) => i !== idx && c.name.toLowerCase() === trimmed.toLowerCase());
+        if (duplicate) {
+            showToast('Another category with this name already exists', 'warning');
+            return;
+        }
+        const oldName = categories[idx]?.name;
+        if (oldName && oldName !== trimmed) {
+            setRenamedCategories((prev) => [...prev, { oldName, newName: trimmed }]);
+        }
+        setCategories((prev) =>
+            prev.map((c, i) => (i === idx ? { ...c, name: trimmed, storeKey: editingCatDraft.storeKey } : c))
+        );
+        setEditingCatIdx(null);
+    };
+
+    const handleDeleteCategory = (idx) => {
+        if (categories.length <= 1) {
+            showToast('Keep at least one category', 'warning');
+            return;
+        }
+        setCategories((prev) => prev.filter((_, i) => i !== idx));
+        if (editingCatIdx === idx) setEditingCatIdx(null);
+    };
+
+    const handleAddStore = () => {
+        const trimmed = newStoreLabel.trim();
+        if (!trimmed) {
+            showToast('Enter a store name', 'warning');
+            return;
+        }
+        let slug = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || `store_${Date.now()}`;
+        if (stores.some((s) => s.key === slug)) {
+            slug = `${slug}_${Math.floor(10 + Math.random() * 90)}`;
+        }
+        if (stores.some((s) => s.label.toLowerCase() === trimmed.toLowerCase())) {
+            showToast('This store already exists', 'warning');
+            return;
+        }
+        setStores((prev) => [...prev, { key: slug, label: trimmed, isDefault: false }]);
+        setNewStoreLabel('');
+    };
+
+    const handleSaveEditStore = (idx) => {
+        const trimmed = editingStoreLabel.trim();
+        if (!trimmed) {
+            showToast('Store name cannot be empty', 'warning');
+            return;
+        }
+        setStores((prev) => prev.map((s, i) => (i === idx ? { ...s, label: trimmed } : s)));
+        setEditingStoreIdx(null);
+    };
+
+    const handleDeleteStore = (idx) => {
+        if (stores.length <= 1) {
+            showToast('Keep at least one store', 'warning');
+            return;
+        }
+        const removingKey = stores[idx]?.key;
+        const remaining = stores.filter((_, i) => i !== idx);
+        const fallbackKey = remaining[0]?.key || 'process';
+        setStores(remaining);
+        setCategories((prev) => prev.map((c) => (c.storeKey === removingKey ? { ...c, storeKey: fallbackKey } : c)));
+        if (newCatStoreKey === removingKey) setNewCatStoreKey(fallbackKey);
+        if (removingKey && fallbackKey !== removingKey) {
+            setRenamedStores((prev) => [...prev, { oldKey: removingKey, newKey: fallbackKey }]);
+        }
+        if (editingStoreIdx === idx) setEditingStoreIdx(null);
+    };
+
+    return (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-sm animate-fade-in">
+            <div className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+                <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                    <div>
+                        <h3 className="font-bold text-sm uppercase tracking-wide">Manage Categories & Stores</h3>
+                        <p className="text-[11px] text-slate-300">Default manual options stay available; add, rename, or remove anytime</p>
+                    </div>
+                    <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-white rounded-lg">
+                        <X className="w-5 h-5" />
+                    </button>
+                </div>
+
+                <div className="px-5 pt-3 pb-2 bg-slate-50 border-b border-slate-200 flex gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setActiveSection('categories')}
+                        className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors ${
+                            activeSection === 'categories'
+                                ? 'bg-indigo-600 text-white shadow-xs'
+                                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                        }`}
+                    >
+                        Categories ({categories.length})
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setActiveSection('stores')}
+                        className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors ${
+                            activeSection === 'stores'
+                                ? 'bg-indigo-600 text-white shadow-xs'
+                                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                        }`}
+                    >
+                        Stores ({stores.length})
+                    </button>
+                </div>
+
+                <div className="p-5 space-y-4 overflow-y-auto flex-1">
+                    {activeSection === 'categories' ? (
+                        <>
+                            <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl flex flex-col sm:flex-row gap-2">
+                                <input
+                                    type="text"
+                                    value={newCatName}
+                                    onChange={(e) => setNewCatName(e.target.value)}
+                                    placeholder="New category name (e.g. Brass Rod)"
+                                    className="flex-1 px-3 py-2 text-xs font-semibold border border-indigo-200 rounded-lg bg-white"
+                                />
+                                <select
+                                    value={newCatStoreKey}
+                                    onChange={(e) => setNewCatStoreKey(e.target.value)}
+                                    className="px-2.5 py-2 text-xs font-bold border border-indigo-200 rounded-lg bg-white"
+                                >
+                                    {stores.map((s) => (
+                                        <option key={s.key} value={s.key}>{s.label}</option>
+                                    ))}
+                                </select>
+                                <button
+                                    type="button"
+                                    onClick={handleAddCategory}
+                                    className="px-3.5 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center justify-center gap-1"
+                                >
+                                    <Plus className="w-3.5 h-3.5" /> Add
+                                </button>
+                            </div>
+
+                            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                                {categories.map((cat, idx) => {
+                                    const storeObj = stores.find((s) => s.key === cat.storeKey);
+                                    const isEditingRow = editingCatIdx === idx;
+                                    return (
+                                        <div key={`${cat.name}-${idx}`} className="p-3 flex items-center justify-between gap-2 bg-white hover:bg-slate-50">
+                                            {isEditingRow ? (
+                                                <div className="flex-1 flex flex-col sm:flex-row gap-2">
+                                                    <input
+                                                        type="text"
+                                                        value={editingCatDraft.name}
+                                                        onChange={(e) => setEditingCatDraft((d) => ({ ...d, name: e.target.value }))}
+                                                        className="flex-1 px-2.5 py-1.5 text-xs font-bold border border-indigo-300 rounded-md"
+                                                    />
+                                                    <select
+                                                        value={editingCatDraft.storeKey}
+                                                        onChange={(e) => setEditingCatDraft((d) => ({ ...d, storeKey: e.target.value }))}
+                                                        className="px-2 py-1.5 text-xs font-semibold border border-indigo-300 rounded-md bg-white"
+                                                    >
+                                                        {stores.map((s) => (
+                                                            <option key={s.key} value={s.key}>{s.label}</option>
+                                                        ))}
+                                                    </select>
+                                                    <div className="flex gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSaveEditCategory(idx)}
+                                                            className="px-2.5 py-1 text-xs font-bold bg-emerald-600 text-white rounded-md"
+                                                        >
+                                                            Save
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setEditingCatIdx(null)}
+                                                            className="px-2 py-1 text-xs font-semibold bg-slate-100 text-slate-600 rounded-md"
+                                                        >
+                                                            Cancel
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <>
+                                                    <div className="min-w-0">
+                                                        <div className="text-xs font-bold text-slate-800 truncate">{cat.name}</div>
+                                                        <div className="text-[10px] text-slate-500">
+                                                            Store: <span className="font-semibold text-indigo-700">{storeObj?.label || cat.storeKey}</span>
+                                                            {cat.isDefault ? ' • Manual Default' : ' • Custom'}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setEditingCatIdx(idx);
+                                                                setEditingCatDraft({ name: cat.name, storeKey: cat.storeKey || 'process' });
+                                                            }}
+                                                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md"
+                                                            title="Edit category"
+                                                        >
+                                                            <Edit2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDeleteCategory(idx)}
+                                                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md"
+                                                            title="Delete category"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex gap-2">
+                                <input
+                                    type="text"
+                                    value={newStoreLabel}
+                                    onChange={(e) => setNewStoreLabel(e.target.value)}
+                                    placeholder="New store name (e.g. Packaging Warehouse)"
+                                    className="flex-1 px-3 py-2 text-xs font-semibold border border-emerald-200 rounded-lg bg-white"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleAddStore}
+                                    className="px-3.5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg flex items-center gap-1"
+                                >
+                                    <Plus className="w-3.5 h-3.5" /> Add Store
+                                </button>
+                            </div>
+
+                            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                                {stores.map((st, idx) => {
+                                    const isEditingRow = editingStoreIdx === idx;
+                                    return (
+                                        <div key={`${st.key}-${idx}`} className="p-3 flex items-center justify-between gap-2 bg-white hover:bg-slate-50">
+                                            {isEditingRow ? (
+                                                <div className="flex-1 flex gap-2">
+                                                    <input
+                                                        type="text"
+                                                        value={editingStoreLabel}
+                                                        onChange={(e) => setEditingStoreLabel(e.target.value)}
+                                                        className="flex-1 px-2.5 py-1.5 text-xs font-bold border border-indigo-300 rounded-md"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleSaveEditStore(idx)}
+                                                        className="px-2.5 py-1 text-xs font-bold bg-emerald-600 text-white rounded-md"
+                                                    >
+                                                        Save
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setEditingStoreIdx(null)}
+                                                        className="px-2 py-1 text-xs font-semibold bg-slate-100 text-slate-600 rounded-md"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <>
+                                                    <div className="min-w-0">
+                                                        <div className="text-xs font-bold text-slate-800 truncate">{st.label}</div>
+                                                        <div className="text-[10px] text-slate-500">
+                                                            Key: <span className="font-mono">{st.key}</span>
+                                                            {st.isDefault ? ' • Manual Default' : ' • Custom'}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setEditingStoreIdx(idx);
+                                                                setEditingStoreLabel(st.label);
+                                                            }}
+                                                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md"
+                                                            title="Edit store name"
+                                                        >
+                                                            <Edit2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDeleteStore(idx)}
+                                                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md"
+                                                            title="Delete store"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </>
+                    )}
+                </div>
+
+                <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => onSave({ stores, categories, renamedCategories, renamedStores })}
+                        className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs disabled:opacity-50 flex items-center gap-1.5"
+                    >
+                        {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        Save Categories & Stores
                     </button>
                 </div>
             </div>

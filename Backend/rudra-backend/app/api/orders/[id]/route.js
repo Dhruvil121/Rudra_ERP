@@ -3,6 +3,19 @@ import dbConnect from "../../../../lib/mongodb";
 import Order from "../../../models/Order";
 import { checkPermission, ACTIONS } from "../../../../lib/auth";
 import { resolveOrganizationContext, withOrgFilter } from "../../../../lib/orgContext";
+import { applyOrderInventoryDeduction, reverseOrderInventoryDeduction } from "../../../../lib/orderInventorySync";
+
+function buildOrderItemsSignature(items = []) {
+    return (items || []).map((it) => ({
+        rudraCode: String(it.rudraCode || '').trim().toUpperCase(),
+        partyCode: String(it.partyCode || '').trim().toUpperCase(),
+        size: String(it.size || '').trim().toUpperCase(),
+        unitType: String(it.unitType || 'Set'),
+        qty: String(it.qty || ''),
+        leftQty: Number(it.leftQty || 0),
+        rightQty: Number(it.rightQty || 0),
+    }));
+}
 
 // Helper: compute order-level priority from items
 function computeOrderPriority(items) {
@@ -120,6 +133,15 @@ export async function PUT(req, { params }) {
             body.orderPriority = computeOrderPriority(body.items);
         }
 
+        const itemsChanged =
+            Boolean(body.items) &&
+            JSON.stringify(buildOrderItemsSignature(existingOrder.items)) !==
+                JSON.stringify(buildOrderItemsSignature(body.items));
+
+        if (itemsChanged && existingOrder.orderStockDeducted) {
+            await reverseOrderInventoryDeduction(existingOrder, org);
+        }
+
         const updatedOrder = await Order.findOneAndUpdate(
             withOrgFilter(org, { _id: id }),
             body,
@@ -130,7 +152,11 @@ export async function PUT(req, { params }) {
             return NextResponse.json({ error: "Order not found" }, { status: 404 });
         }
 
-        return NextResponse.json(updatedOrder, { status: 200 });
+        const finalOrder = itemsChanged
+            ? await applyOrderInventoryDeduction(updatedOrder, org)
+            : updatedOrder;
+
+        return NextResponse.json(finalOrder, { status: 200 });
     } catch (error) {
         return NextResponse.json({ error: "Failed to update order" }, { status: 500 });
     }
@@ -153,6 +179,10 @@ export async function DELETE(req, { params }) {
 
         if (!deletedOrder) {
             return NextResponse.json({ error: "Order not found" }, { status: 404 });
+        }
+
+        if (deletedOrder.orderStockDeducted) {
+            await reverseOrderInventoryDeduction(deletedOrder, org);
         }
 
         return NextResponse.json({ message: "Order deleted successfully" }, { status: 200 });

@@ -187,8 +187,9 @@ export async function PATCH(req) {
                 packType: item.packType || "",
                 fitCapacity: Number(item.fitCapacity) || 0,
                 unitCost: Number(item.unitCost) || 0,
+                salesRate: Number(item.salesRate) || 0,
                 stock: stockVal,
-                minStockQty: Number(item.minStockQty ?? 50),
+                minStockQty: item.minStockQty !== undefined && item.minStockQty !== '' ? Number(item.minStockQty) : 0,
                 wh: item.wh || "",
                 side: item.side || "",
                 row: item.row || "",
@@ -597,6 +598,133 @@ export async function PATCH(req) {
                 { message: `Released ${releaseQty} units back to inventory` },
                 { status: 200 }
             );
+        }
+
+        // 9. UPDATE OR MOVE AN INVENTORY ITEM ACROSS GROUPS (also supports creating or renaming a group)
+        if (action === "update_or_move_item") {
+            let auth = await checkPermission("inventory", ACTIONS.EDIT);
+            if (!auth.authorized) auth = await checkPermission("inventory", ACTIONS.ADD);
+            if (!auth.authorized) {
+                return NextResponse.json({ error: auth.error }, { status: auth.status });
+            }
+
+            const { org, forbidden } = await resolveOrganizationContext(auth.user);
+            if (forbidden) {
+                return NextResponse.json({ error: "Forbidden: Organization access denied" }, { status: 403 });
+            }
+
+            const {
+                sourceGroupId,
+                itemId,
+                targetGroupId,
+                newGroupName,
+                renameSourceGroupName,
+                item: itemPayload,
+            } = body;
+
+            if (!sourceGroupId || !itemPayload?.name?.trim()) {
+                return NextResponse.json({ error: "Source group and item name are required" }, { status: 400 });
+            }
+
+            const sourceGroup = await InventoryGroup.findOne(withOrgFilter(org, { _id: sourceGroupId }));
+            if (!sourceGroup) {
+                return NextResponse.json({ error: "Source inventory group not found" }, { status: 404 });
+            }
+
+            const subIdx = sourceGroup.subItems.findIndex(
+                (s) => String(s._id) === String(itemId) || (itemPayload.itemCode && s.itemCode === itemPayload.itemCode)
+            );
+            if (subIdx === -1) {
+                return NextResponse.json({ error: "Inventory item not found in group" }, { status: 404 });
+            }
+
+            const existingSub = sourceGroup.subItems[subIdx].toObject();
+            const stock = Number(itemPayload.stock) || 0;
+            const perPcWt = Number(itemPayload.weightPer1000) || 0;
+            const totKg =
+                perPcWt > 0
+                    ? Number((stock * perPcWt).toFixed(3))
+                    : Number(itemPayload.totalWeightKg) || 0;
+
+            const updatedFields = {
+                ...existingSub,
+                itemCode: (itemPayload.itemCode || existingSub.itemCode || "").trim().toUpperCase(),
+                name: itemPayload.name.trim(),
+                category: itemPayload.category || existingSub.category || "Raw Material",
+                inventoryType: itemPayload.inventoryType || existingSub.inventoryType || "process",
+                stock,
+                minStockQty: Number(itemPayload.minStockQty ?? existingSub.minStockQty ?? 0),
+                wh: itemPayload.wh || "",
+                side: itemPayload.side || "",
+                row: itemPayload.row || "",
+                mc: itemPayload.mc || "",
+                unitCost: Number(itemPayload.unitCost) || 0,
+                salesRate: Number(itemPayload.salesRate) || 0,
+                packType: itemPayload.packType || "",
+                fitCapacity: Number(itemPayload.fitCapacity) || 0,
+                weightPer1000: perPcWt,
+                totalWeightKg: totKg,
+                uom: itemPayload.uom || existingSub.uom || "Pcs",
+                details: itemPayload.details ?? existingSub.details ?? "",
+            };
+
+            const cleanNewGroupName = String(newGroupName || "").trim();
+            const cleanRenameSource = String(renameSourceGroupName || "").trim();
+            const wantsNewGroup = Boolean(cleanNewGroupName);
+            const wantsMove =
+                Boolean(targetGroupId) &&
+                String(targetGroupId) !== String(sourceGroup._id) &&
+                targetGroupId !== "NEW_GROUP";
+
+            if (wantsNewGroup || wantsMove) {
+                let destGroup = null;
+                if (wantsNewGroup) {
+                    destGroup = await InventoryGroup.findOne(
+                        withOrgFilter(org, {
+                            groupName: { $regex: new RegExp(`^${cleanNewGroupName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+                        })
+                    );
+                    if (!destGroup) {
+                        const generatedGroupId = await generateNextGroupId(org);
+                        destGroup = await InventoryGroup.create({
+                            organizationId: org._id,
+                            groupId: generatedGroupId,
+                            groupName: cleanNewGroupName,
+                            details: "",
+                            subItems: [],
+                        });
+                    }
+                } else {
+                    destGroup = await InventoryGroup.findOne(withOrgFilter(org, { _id: targetGroupId }));
+                }
+
+                if (!destGroup) {
+                    return NextResponse.json({ error: "Target inventory group not found" }, { status: 404 });
+                }
+
+                if (String(destGroup._id) === String(sourceGroup._id)) {
+                    sourceGroup.subItems[subIdx] = updatedFields;
+                    await sourceGroup.save();
+                    return NextResponse.json({ group: sourceGroup, item: sourceGroup.subItems[subIdx] }, { status: 200 });
+                }
+
+                sourceGroup.subItems.splice(subIdx, 1);
+                await sourceGroup.save();
+
+                destGroup.subItems.push(updatedFields);
+                await destGroup.save();
+                return NextResponse.json(
+                    { group: destGroup, item: destGroup.subItems[destGroup.subItems.length - 1], moved: true },
+                    { status: 200 }
+                );
+            }
+
+            if (cleanRenameSource && cleanRenameSource !== sourceGroup.groupName) {
+                sourceGroup.groupName = cleanRenameSource;
+            }
+            sourceGroup.subItems[subIdx] = updatedFields;
+            await sourceGroup.save();
+            return NextResponse.json({ group: sourceGroup, item: sourceGroup.subItems[subIdx] }, { status: 200 });
         }
 
         return NextResponse.json({ error: "Invalid action" }, { status: 400 });

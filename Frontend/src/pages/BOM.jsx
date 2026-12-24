@@ -446,6 +446,8 @@ function BOMList({ boms, onNavigate, onDelete }) {
 // ==========================================
 // 2. 3-PART SPLIT BOM FORM (In-House | Fitting Kit | Packaging)
 // ==========================================
+const nz = (v) => (v === 0 || v === '0' || v === '' || v === null || v === undefined ? '' : v);
+
 const INITIAL_IN_HOUSE = {
     id: '',
     fieldName: '',
@@ -453,7 +455,7 @@ const INITIAL_IN_HOUSE = {
     inventoryGroupId: '',
     inventorySubItemId: '',
     qtyInPieces: 1,
-    weightPerPcGrams: 0,
+    weightPerPcGrams: '',
     processName: ''
 };
 
@@ -463,8 +465,8 @@ const INITIAL_AFTER_MARKET = {
     inventoryGroupId: '',
     inventorySubItemId: '',
     quantity: 1,
-    rate: 0,
-    total: 0,
+    rate: '',
+    total: '',
     unit: 'Pcs',
     remarks: ''
 };
@@ -475,8 +477,8 @@ const INITIAL_PACKAGING = {
     inventoryGroupId: '',
     inventorySubItemId: '',
     quantity: 1,
-    rate: 0,
-    total: 0,
+    rate: '',
+    total: '',
     unit: 'Pcs',
     remarks: ''
 };
@@ -571,8 +573,8 @@ function BOMForm({ initialData, onNavigate, onSave }) {
         name: '',
         category: 'After-Market',
         uom: 'Pcs',
-        unitCost: 0,
-        stock: 0
+        unitCost: '',
+        stock: ''
     });
 
     const finishedCodeSuggestions = useMemo(() => {
@@ -779,8 +781,8 @@ function BOMForm({ initialData, onNavigate, onSave }) {
             name: prefillName || '',
             category: defaultCategory,
             uom: targetType === 'packaging' ? 'Pcs' : 'Pcs',
-            unitCost: 0,
-            stock: 0
+            unitCost: '',
+            stock: ''
         });
     };
 
@@ -849,7 +851,11 @@ function BOMForm({ initialData, onNavigate, onSave }) {
             .map((part) => {
                 const rest = { ...part };
                 delete rest.id;
-                return rest;
+                return {
+                    ...rest,
+                    qtyInPieces: Number(rest.qtyInPieces) || 0,
+                    weightPerPcGrams: Number(rest.weightPerPcGrams) || 0
+                };
             });
 
         const cleanComponents = formData.components
@@ -857,6 +863,9 @@ function BOMForm({ initialData, onNavigate, onSave }) {
             .map((c) => {
                 const rest = { ...c };
                 delete rest.id;
+                rest.quantity = Number(rest.quantity) || 0;
+                rest.rate = Number(rest.rate) || 0;
+                rest.total = Number(rest.total) || Number((rest.quantity * rest.rate).toFixed(2));
                 if (!rest.inventorySubItemId && rest.fieldName) {
                     const matched = allSubItems.find(
                         (it) => it.name?.trim().toUpperCase() === rest.fieldName.trim().toUpperCase()
@@ -874,6 +883,9 @@ function BOMForm({ initialData, onNavigate, onSave }) {
             .map((p) => {
                 const rest = { ...p };
                 delete rest.id;
+                rest.quantity = Number(rest.quantity) || 0;
+                rest.rate = Number(rest.rate) || 0;
+                rest.total = Number(rest.total) || Number((rest.quantity * rest.rate).toFixed(2));
                 if (!rest.inventorySubItemId && rest.fieldName) {
                     const matched = allSubItems.find(
                         (it) => it.name?.trim().toUpperCase() === rest.fieldName.trim().toUpperCase()
@@ -1449,8 +1461,8 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                                                     type="number"
                                                     step="0.01"
                                                     min="0"
-                                                    value={comp.quantity}
-                                                    onChange={(e) => handleCompChange(rowId, 'quantity', Number(e.target.value))}
+                                                    value={nz(comp.quantity)}
+                                                    onChange={(e) => handleCompChange(rowId, 'quantity', e.target.value === '' ? '' : Number(e.target.value))}
                                                     className="w-full px-1 py-1.5 text-xs font-bold text-center border border-slate-200 rounded-lg outline-none"
                                                 />
                                             </td>
@@ -1459,8 +1471,8 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                                                     type="number"
                                                     step="0.01"
                                                     min="0"
-                                                    value={comp.rate}
-                                                    onChange={(e) => handleCompChange(rowId, 'rate', Number(e.target.value))}
+                                                    value={nz(comp.rate)}
+                                                    onChange={(e) => handleCompChange(rowId, 'rate', e.target.value === '' ? '' : Number(e.target.value))}
                                                     className="w-full px-1 py-1.5 text-xs text-right border border-slate-200 rounded-lg outline-none"
                                                 />
                                             </td>
@@ -1572,8 +1584,8 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                                                     type="number"
                                                     step="0.01"
                                                     min="0"
-                                                    value={pack.quantity}
-                                                    onChange={(e) => handlePackagingChange(rowId, 'quantity', Number(e.target.value))}
+                                                    value={nz(pack.quantity)}
+                                                    onChange={(e) => handlePackagingChange(rowId, 'quantity', e.target.value === '' ? '' : Number(e.target.value))}
                                                     className="w-full px-1 py-1.5 text-xs font-bold text-center border border-slate-200 rounded-lg outline-none"
                                                 />
                                             </td>
@@ -1582,8 +1594,8 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                                                     type="number"
                                                     step="0.01"
                                                     min="0"
-                                                    value={pack.rate}
-                                                    onChange={(e) => handlePackagingChange(rowId, 'rate', Number(e.target.value))}
+                                                    value={nz(pack.rate)}
+                                                    onChange={(e) => handlePackagingChange(rowId, 'rate', e.target.value === '' ? '' : Number(e.target.value))}
                                                     className="w-full px-1 py-1.5 text-xs text-right border border-slate-200 rounded-lg outline-none"
                                                 />
                                             </td>
@@ -1738,7 +1750,7 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                                     <input
                                         type="number"
                                         step="0.01"
-                                        value={quickModal.unitCost}
+                                        value={nz(quickModal.unitCost)}
                                         onChange={(e) => setQuickModal(p => ({ ...p, unitCost: e.target.value }))}
                                         className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-semibold"
                                     />
@@ -1747,7 +1759,7 @@ function BOMForm({ initialData, onNavigate, onSave }) {
                                     <label className="text-xs font-bold text-slate-500 uppercase block mb-1">Stock</label>
                                     <input
                                         type="number"
-                                        value={quickModal.stock}
+                                        value={nz(quickModal.stock)}
                                         onChange={(e) => setQuickModal(p => ({ ...p, stock: e.target.value }))}
                                         className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-semibold"
                                     />

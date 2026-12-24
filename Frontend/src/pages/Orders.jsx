@@ -37,7 +37,11 @@ export default function OrderModule() {
 
     const { data: orders = [], isLoading } = useOrders();
     const { data: assemblies = [] } = useAssemblies();
-    const { data: customers = [] } = useCustomerList();
+    const { data: allParties = [] } = useCustomerList();
+    const customers = useMemo(
+        () => allParties.filter((c) => !c.group || String(c.group).toLowerCase().trim() === 'sundry_debtors'),
+        [allParties]
+    );
     const { data: boms = [] } = useBOMs();
     const { data: inventory = [] } = useInventory();
     const saveMutation = useSaveOrder();
@@ -951,7 +955,11 @@ const generateRowId = () => Math.random().toString(36).substring(2, 10);
 
 function OrderForm({ order, orders = [], onNavigate, onSave }) {
     const isEditing = !!order;
-    const { data: customers = [] } = useCustomerList();
+    const { data: allParties = [] } = useCustomerList();
+    const customers = useMemo(
+        () => allParties.filter((c) => !c.group || String(c.group).toLowerCase().trim() === 'sundry_debtors'),
+        [allParties]
+    );
     const createCustomerMutation = useCreateCustomer();
     const { data: boms = [] } = useBOMs();
     const { data: inventory = [] } = useInventory();
@@ -1701,7 +1709,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                                     <input
                                                         type="number"
                                                         min="0"
-                                                        placeholder="0"
+                                                        placeholder=""
                                                         value={item.leftQty ?? ''}
                                                         onChange={(e) => handleItemChange(rowId, 'leftQty', e.target.value)}
                                                         className="w-full px-2 py-1.5 text-xs font-bold text-slate-900 border border-teal-300 bg-teal-50/40 rounded-sm"
@@ -1712,7 +1720,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                                     <input
                                                         type="number"
                                                         min="0"
-                                                        placeholder="0"
+                                                        placeholder=""
                                                         value={item.rightQty ?? ''}
                                                         onChange={(e) => handleItemChange(rowId, 'rightQty', e.target.value)}
                                                         className="w-full px-2 py-1.5 text-xs font-bold text-slate-900 border border-teal-300 bg-teal-50/40 rounded-sm"
@@ -1861,7 +1869,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                                         <input
                                                             type="number"
                                                             min="0"
-                                                            placeholder="0"
+                                                            placeholder=""
                                                             value={item.leftQty ?? ''}
                                                             onChange={(e) => handleItemChange(rowId, 'leftQty', e.target.value)}
                                                             className="w-full text-xs font-bold text-slate-900 bg-transparent focus:outline-none"
@@ -1872,7 +1880,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                                         <input
                                                             type="number"
                                                             min="0"
-                                                            placeholder="0"
+                                                            placeholder=""
                                                             value={item.rightQty ?? ''}
                                                             onChange={(e) => handleItemChange(rowId, 'rightQty', e.target.value)}
                                                             className="w-full text-xs font-bold text-slate-900 bg-transparent focus:outline-none"

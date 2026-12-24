@@ -24,6 +24,7 @@ import { useOrders } from "../hooks/useOrderData";
 import {
     useProcessSequence,
     useAllProcessSequences,
+    useProcessSequenceSummaries,
     useSaveProcessSequence,
     useDispatchOrder
 } from "../hooks/useProcessData";
@@ -287,9 +288,17 @@ export default function ProcessModule() {
 // ==========================================
 // 1. ORDERS LIST WITH STATUS FILTER TABS
 // ==========================================
+const formatListDate = (val) => {
+    if (!val) return '';
+    const str = String(val).trim();
+    const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+    return str;
+};
+
 const PROCESS_STATUS_STYLES = {
     Pending: 'bg-orange-100 text-orange-700 border-orange-200',
-    Approved: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    Approved: 'bg-indigo-100 text-indigo-700 border-indigo-200',
     'In Progress': 'bg-indigo-100 text-indigo-700 border-indigo-200',
     'Ready for Assembly': 'bg-purple-100 text-purple-700 border-purple-200',
     Dispatched: 'bg-blue-100 text-blue-700 border-blue-200',
@@ -297,6 +306,32 @@ const PROCESS_STATUS_STYLES = {
 
 function ProcessOrdersList({ orders, loading, onOpen }) {
     const [statusTab, setStatusTab] = useState("all"); // 'all' | 'pending' | 'in_progress' | 'ready_assembly' | 'dispatched'
+    const { data: processSummaries = [] } = useProcessSequenceSummaries();
+
+    const summaryByOrderId = useMemo(() => {
+        const map = new Map();
+        (Array.isArray(processSummaries) ? processSummaries : []).forEach((s) => {
+            if (s?.orderId) map.set(String(s.orderId), s);
+        });
+        return map;
+    }, [processSummaries]);
+
+    const enrichedOrders = useMemo(() => {
+        return orders.map((order) => {
+            const summary = summaryByOrderId.get(String(order._id));
+            const rawStatus = String(order.status || 'Pending');
+            const lowerRaw = rawStatus.toLowerCase();
+            const isActiveUnfinished = !['ready for assembly', 'dispatched'].includes(lowerRaw);
+            const hasStarted = Boolean(summary?.hasStarted) || lowerRaw === 'in progress' || lowerRaw === 'approved';
+            const effectiveStatus = isActiveUnfinished && hasStarted ? 'In Progress' : rawStatus || 'Pending';
+            return {
+                ...order,
+                effectiveStatus,
+                processStartDate: summary?.startDate || '',
+                processEndDate: summary?.endDate || '',
+            };
+        });
+    }, [orders, summaryByOrderId]);
 
     // Status Counts for Tab Badges
     const counts = useMemo(() => {
@@ -305,8 +340,8 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
         let readyAssembly = 0;
         let dispatched = 0;
 
-        orders.forEach((o) => {
-            const st = (o.status || '').toLowerCase();
+        enrichedOrders.forEach((o) => {
+            const st = (o.effectiveStatus || '').toLowerCase();
             if (st === 'pending') {
                 pending++;
             } else if (st === 'approved' || st === 'in progress') {
@@ -319,18 +354,18 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
         });
 
         return {
-            all: orders.length,
+            all: enrichedOrders.length,
             pending,
             inProgress,
             readyAssembly,
             dispatched
         };
-    }, [orders]);
+    }, [enrichedOrders]);
 
-    // Filter by Tab and Sort Urgent Orders First
+    // Filter by Tab and Sort Recent Pending First -> Urgent First -> Newest First
     const filteredOrders = useMemo(() => {
-        const filtered = orders.filter((order) => {
-            const st = (order.status || '').toLowerCase();
+        const filtered = enrichedOrders.filter((order) => {
+            const st = (order.effectiveStatus || '').toLowerCase();
             if (statusTab === 'pending') return st === 'pending';
             if (statusTab === 'in_progress') return st === 'approved' || st === 'in progress';
             if (statusTab === 'ready_assembly') return st === 'ready for assembly';
@@ -338,14 +373,31 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
             return true; // 'all'
         });
 
+        const statusBucket = (stLower) => {
+            if (stLower === 'pending') return 0;
+            if (stLower === 'in progress' || stLower === 'approved') return 1;
+            if (stLower === 'ready for assembly') return 2;
+            if (stLower === 'dispatched') return 3;
+            return 4;
+        };
+
         return [...filtered].sort((a, b) => {
-            const priorityOrder = { urgent: 0, mixed: 1, normal: 2 };
-            const pa = priorityOrder[a.orderPriority] ?? 2;
-            const pb = priorityOrder[b.orderPriority] ?? 2;
-            if (pa !== pb) return pa - pb;
-            return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+            const sa = statusBucket((a.effectiveStatus || '').toLowerCase());
+            const sb = statusBucket((b.effectiveStatus || '').toLowerCase());
+            if (sa !== sb) return sa - sb;
+
+            if (sa <= 1) {
+                const priorityOrder = { urgent: 0, mixed: 1, normal: 2 };
+                const pa = priorityOrder[a.orderPriority] ?? 2;
+                const pb = priorityOrder[b.orderPriority] ?? 2;
+                if (pa !== pb) return pa - pb;
+            }
+
+            const dateDiff = new Date(b.createdAt || b.date || 0) - new Date(a.createdAt || a.date || 0);
+            if (dateDiff !== 0) return dateDiff;
+            return new Date(b.date || 0) - new Date(a.date || 0);
         });
-    }, [orders, statusTab]);
+    }, [enrichedOrders, statusTab]);
 
     return (
         <div className="space-y-3.5 max-w-7xl mx-auto pb-10">
@@ -500,11 +552,26 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                             <span className="font-bold text-indigo-600 text-sm">{order.piNo}</span>
                                         </div>
                                         <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border uppercase tracking-wider ${
-                                            PROCESS_STATUS_STYLES[order.status] || 'bg-orange-50 text-orange-700 border-orange-200'
+                                            PROCESS_STATUS_STYLES[order.effectiveStatus] || 'bg-orange-50 text-orange-700 border-orange-200'
                                         }`}>
-                                            {order.status || 'Pending'}
+                                            {order.effectiveStatus || 'Pending'}
                                         </span>
                                     </div>
+
+                                    {(order.processStartDate || order.processEndDate) && (
+                                        <div className="flex flex-wrap gap-2 text-[11px] font-semibold text-slate-600">
+                                            {order.processStartDate && (
+                                                <span className="px-2 py-0.5 bg-slate-100 rounded">
+                                                    Start: <strong className="text-slate-900">{formatListDate(order.processStartDate)}</strong>
+                                                </span>
+                                            )}
+                                            {order.processEndDate && (
+                                                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 rounded">
+                                                    End: <strong>{formatListDate(order.processEndDate)}</strong>
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
 
                                     <div>
                                         <div className="text-xs font-semibold text-slate-800 font-mono">
@@ -563,6 +630,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                     <th className="py-3 px-3.5">Order ID (PI No.)</th>
                                     <th className="py-3 px-3.5">Party Code / Brand</th>
                                     <th className="py-3 px-3.5">Products & Size Variants</th>
+                                    <th className="py-3 px-3 whitespace-nowrap">Start / End Date</th>
                                     <th className="py-3 px-3 text-center">Urgent / Normal</th>
                                     <th className="py-3 px-3">Status</th>
                                     <th className="py-3 px-4 text-right">Action</th>
@@ -608,6 +676,24 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                                     })
                                                     .join(', ') || '-'}
                                             </td>
+                                            <td className="py-3 px-3 whitespace-nowrap">
+                                                {(order.processStartDate || order.processEndDate) ? (
+                                                    <div className="space-y-0.5 text-[11px] font-semibold">
+                                                        {order.processStartDate && (
+                                                            <div className="text-slate-700">
+                                                                <span className="text-slate-400">Start:</span> {formatListDate(order.processStartDate)}
+                                                            </div>
+                                                        )}
+                                                        {order.processEndDate && (
+                                                            <div className="text-emerald-700">
+                                                                <span className="text-emerald-500">End:</span> {formatListDate(order.processEndDate)}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-slate-300">-</span>
+                                                )}
+                                            </td>
                                             <td className="py-3 px-3 text-center whitespace-nowrap">
                                                 <div className="flex items-center justify-center gap-1.5 flex-wrap">
                                                     {urgentQty > 0 && (
@@ -625,9 +711,9 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                             </td>
                                             <td className="py-3 px-3 whitespace-nowrap">
                                                 <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border uppercase tracking-wider ${
-                                                    PROCESS_STATUS_STYLES[order.status] || 'bg-orange-50 text-orange-700 border-orange-200'
+                                                    PROCESS_STATUS_STYLES[order.effectiveStatus] || 'bg-orange-50 text-orange-700 border-orange-200'
                                                 }`}>
-                                                    {order.status || 'Pending'}
+                                                    {order.effectiveStatus || 'Pending'}
                                                 </span>
                                             </td>
                                             <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -643,7 +729,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                 })}
                                 {filteredOrders.length === 0 && (
                                     <tr>
-                                        <td colSpan={7} className="p-12 text-center text-slate-400">
+                                        <td colSpan={8} className="p-12 text-center text-slate-400">
                                             No process orders found for this status tab.
                                         </td>
                                     </tr>
@@ -672,6 +758,7 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                             <th className="p-2 border border-slate-300">PI No.</th>
                             <th className="p-2 border border-slate-300">Party Code &amp; Brand</th>
                             <th className="p-2 border border-slate-300">Products & Size Variants</th>
+                            <th className="p-2 border border-slate-300">Start / End Date</th>
                             <th className="p-2 border border-slate-300 text-center">Urgent / Normal</th>
                             <th className="p-2 border border-slate-300">Status</th>
                         </tr>
@@ -691,10 +778,15 @@ function ProcessOrdersList({ orders, loading, onOpen }) {
                                             return `${itemCode}(${i.rudraCode})${i.size ? ` ${i.size}` : ''}: ${i.qty}`;
                                         }).join(', ') || '-'}
                                     </td>
+                                    <td className="p-2 border border-slate-300">
+                                        {order.processStartDate ? `S: ${formatListDate(order.processStartDate)}` : ''}
+                                        {order.processStartDate && order.processEndDate ? ' | ' : ''}
+                                        {order.processEndDate ? `E: ${formatListDate(order.processEndDate)}` : (!order.processStartDate ? '-' : '')}
+                                    </td>
                                     <td className="p-2 border border-slate-300 text-center">
                                         {urgentQty > 0 ? `${urgentQty} Urgent` : ''}{urgentQty > 0 && normalQty > 0 ? ' / ' : ''}{normalQty > 0 ? `${normalQty} Normal` : ''}
                                     </td>
-                                    <td className="p-2 border border-slate-300">{order.status || 'Pending'}</td>
+                                    <td className="p-2 border border-slate-300">{order.effectiveStatus || 'Pending'}</td>
                                 </tr>
                             );
                         })}
@@ -823,6 +915,74 @@ function ProcessDetail({ order, onBack }) {
         };
     }, [boms, order, activeVariant]);
 
+    const calculateStepFields = (rawFields, changedKey = null) => {
+        const newFields = { ...rawFields };
+        const safeSize = Number(newFields.size);
+        let inputQty = Number(newFields.inputQty) || 0;
+
+        const rawKg = Number(newFields.kg) || 0;
+        const pcsWt = Number(newFields.weightPer1000) || 0;
+
+        // Weight to Pieces conversion:
+        // KG (Raw Material) / Pcs Wt (KG) = Pieces Required
+        if (changedKey === 'kg' && rawKg > 0 && pcsWt > 0) {
+            inputQty = Math.round(rawKg / pcsWt);
+            newFields.inputQty = inputQty;
+        } else if (changedKey === 'weightPer1000' && pcsWt > 0) {
+            if (rawKg > 0) {
+                inputQty = Math.round(rawKg / pcsWt);
+                newFields.inputQty = inputQty;
+            } else if (inputQty > 0) {
+                newFields.kg = Number((inputQty * pcsWt).toFixed(2));
+            }
+        } else if (changedKey === 'inputQty' && inputQty > 0 && pcsWt > 0) {
+            newFields.kg = Number((inputQty * pcsWt).toFixed(2));
+        }
+
+        if (safeSize > 0 && inputQty > 0) {
+            newFields.cutting = Number((inputQty / safeSize).toFixed(2));
+        }
+        if (Number(newFields.piecesPerBox) > 0 && inputQty > 0) {
+            newFields.totalBoxes = Number((inputQty / Number(newFields.piecesPerBox)).toFixed(2));
+        }
+
+        const rej = Number(newFields.rejection) || 0;
+        const pend = Number(newFields.pending) || 0;
+
+        // Auto-calculate Inventory (Store):
+        // What is automatically calculated as accepted good pieces goes directly into Inventory (Store)!
+        const calculatedStoreQty = Math.max(0, inputQty - rej - pend);
+        if (changedKey !== 'extra') {
+            newFields.extra = (inputQty > 0 || rej > 0 || pend > 0) ? calculatedStoreQty : '';
+        }
+
+        const hasExplicitExtra = newFields.extra !== '' && newFields.extra !== undefined && newFields.extra !== null;
+        const storePcs = Number(hasExplicitExtra ? newFields.extra : calculatedStoreQty) || 0;
+        newFields.output = (inputQty > 0 || hasExplicitExtra) ? storePcs : '';
+
+        // Total Cost = Output / Store Pcs * Rate
+        const rate = Number(newFields.rate) || 0;
+        newFields.totalCost = rate > 0 && storePcs > 0 ? Number((storePcs * rate).toFixed(2)) : '';
+
+        return newFields;
+    };
+
+    const computePrimarySectionOutput = (seqList) => {
+        if (!Array.isArray(seqList) || seqList.length === 0) return 0;
+        const primarySec =
+            String(seqList[0]?.partSection || seqList[0]?.fields?.partSection || 'GENERAL')
+                .toUpperCase()
+                .trim() || 'GENERAL';
+        const secSteps = seqList.filter(
+            (s) =>
+                (String(s.partSection || s.fields?.partSection || 'GENERAL')
+                    .toUpperCase()
+                    .trim() || 'GENERAL') === primarySec
+        );
+        const last = secSteps[secSteps.length - 1] || seqList[seqList.length - 1];
+        return Number(last?.fields?.output ?? last?.fields?.extra ?? 0);
+    };
+
     const buildTemplateSequenceAndMeta = (tpl, { singleSectionOnly = false, existingMeta = {} } = {}) => {
         if (!tpl) return { generated: [], nextMeta: existingMeta };
 
@@ -845,10 +1005,10 @@ function ProcessDetail({ order, onBack }) {
                 const fields = calculateStepFields({
                     size: resolvedDefaults.size || defaultOrderSize,
                     startDate: sIdx === 0 ? todayStr : '',
-                    inputQty: startQty,
-                    givenQty: startQty,
-                    rejection: 0,
-                    pending: 0,
+                    inputQty: startQty > 0 ? startQty : '',
+                    givenQty: startQty > 0 ? startQty : '',
+                    rejection: '',
+                    pending: '',
                     partSection: secName
                 });
                 generated.push({
@@ -882,8 +1042,8 @@ function ProcessDetail({ order, onBack }) {
             startDate: existingMeta.startDate || todayStr,
             rHallLabel: tpl.hallLabels?.rHall || existingMeta.rHallLabel || 'R-HALL',
             kHallLabel: tpl.hallLabels?.kHall || existingMeta.kHallLabel || 'K-HALL',
-            planQty: startingQty,
-            totalProd: startingQty
+            planQty: startingQty > 0 ? startingQty : '',
+            totalProd: startingQty > 0 ? startingQty : ''
         };
 
         return { generated, nextMeta };
@@ -984,73 +1144,6 @@ function ProcessDetail({ order, onBack }) {
         (hasPermission("process", "view") &&
             sequence.some((step) => hasProcessStepPermission(step.processName)));
 
-    const calculateStepFields = (rawFields, changedKey = null) => {
-        const newFields = { ...rawFields };
-        const safeSize = Number(newFields.size);
-        let inputQty = Number(newFields.inputQty) || 0;
-
-        const rawKg = Number(newFields.kg) || 0;
-        const pcsWt = Number(newFields.weightPer1000) || 0;
-
-        // Weight to Pieces conversion:
-        // KG (Raw Material) / Pcs Wt (KG) = Pieces Required
-        if (changedKey === 'kg' && rawKg > 0 && pcsWt > 0) {
-            inputQty = Math.round(rawKg / pcsWt);
-            newFields.inputQty = inputQty;
-        } else if (changedKey === 'weightPer1000' && pcsWt > 0) {
-            if (rawKg > 0) {
-                inputQty = Math.round(rawKg / pcsWt);
-                newFields.inputQty = inputQty;
-            } else if (inputQty > 0) {
-                newFields.kg = Number((inputQty * pcsWt).toFixed(2));
-            }
-        } else if (changedKey === 'inputQty' && inputQty > 0 && pcsWt > 0) {
-            newFields.kg = Number((inputQty * pcsWt).toFixed(2));
-        }
-
-        if (safeSize > 0 && inputQty > 0) {
-            newFields.cutting = Number((inputQty / safeSize).toFixed(2));
-        }
-        if (Number(newFields.piecesPerBox) > 0 && inputQty > 0) {
-            newFields.totalBoxes = Number((inputQty / Number(newFields.piecesPerBox)).toFixed(2));
-        }
-
-        const rej = Number(newFields.rejection) || 0;
-        const pend = Number(newFields.pending) || 0;
-
-        // Auto-calculate Inventory (Store):
-        // What is automatically calculated as accepted good pieces goes directly into Inventory (Store)!
-        const calculatedStoreQty = Math.max(0, inputQty - rej - pend);
-        if (changedKey !== 'extra') {
-            newFields.extra = calculatedStoreQty;
-        }
-
-        const storePcs = Number(newFields.extra !== undefined ? newFields.extra : calculatedStoreQty) || 0;
-        newFields.output = storePcs;
-
-        // Total Cost = Output / Store Pcs * Rate
-        const rate = Number(newFields.rate) || 0;
-        newFields.totalCost = Number((storePcs * rate).toFixed(2));
-
-        return newFields;
-    };
-
-    const computePrimarySectionOutput = (seqList) => {
-        if (!Array.isArray(seqList) || seqList.length === 0) return 0;
-        const primarySec =
-            String(seqList[0]?.partSection || seqList[0]?.fields?.partSection || 'GENERAL')
-                .toUpperCase()
-                .trim() || 'GENERAL';
-        const secSteps = seqList.filter(
-            (s) =>
-                (String(s.partSection || s.fields?.partSection || 'GENERAL')
-                    .toUpperCase()
-                    .trim() || 'GENERAL') === primarySec
-        );
-        const last = secSteps[secSteps.length - 1] || seqList[seqList.length - 1];
-        return Number(last?.fields?.output ?? last?.fields?.extra ?? 0);
-    };
-
     const handleFieldChange = (stepId, fieldKey, value) => {
         // Sync common Size across all processes in the sequence!
         if (fieldKey === 'size' || fieldKey === 'size_unit') {
@@ -1134,7 +1227,7 @@ function ProcessDetail({ order, onBack }) {
                 ...(changedIndex === 0 && fieldKey === 'inputQty'
                     ? { planQty: value === '' ? '' : Number(value) || 0 }
                     : {}),
-                totalProd: nextProd
+                totalProd: nextProd > 0 ? nextProd : ''
             }));
         } else if (changedIndex === 0 && fieldKey === 'startDate' && value) {
             setRouteCardMeta((prev) =>
@@ -1361,7 +1454,7 @@ function ProcessDetail({ order, onBack }) {
             activeFields: ROUTE_CARD_DEFAULT_FIELDS,
             fields: calculateStepFields({
                 size: defaultOrderSize,
-                inputQty: prevOut,
+                inputQty: prevOut > 0 ? prevOut : '',
                 givenQty: prevOut,
                 partSection: cleanSec
             })
@@ -1402,10 +1495,10 @@ function ProcessDetail({ order, onBack }) {
                 activeFields: ["size", "inputQty", "kg", "rejection", "extra", "output", "rate", "totalCost"],
                 fields: calculateStepFields({
                     size: activeVariant?.size || "",
-                    inputQty: inputQuantity,
-                    kg: part.totalWeightKg || 0,
-                    rejection: 0,
-                    extra: 0,
+                    inputQty: inputQuantity > 0 ? inputQuantity : "",
+                    kg: part.totalWeightKg > 0 ? part.totalWeightKg : "",
+                    rejection: "",
+                    extra: "",
                     givenQty: inputQuantity,
                     receivedQty: 0,
                     pendingQty: inputQuantity
@@ -2756,9 +2849,10 @@ function DynamicProcessStep({
                         ? (localStorage.getItem("rudra_wt1000_" + step.processName.toLowerCase().trim()) || "")
                         : "";
 
-                    const value = field.key === 'partyName'
+                    const rawFieldVal = field.key === 'partyName'
                         ? (step.partyName || (step.fields?.[field.key] ?? ''))
                         : (step.fields?.[field.key] ?? savedWt);
+                    const value = field.type === 'number' && (rawFieldVal === 0 || rawFieldVal === '0') ? '' : rawFieldVal;
 
                     let bgColor = "bg-white";
                     let borderColor = "border-slate-200";
@@ -2879,7 +2973,7 @@ function DynamicProcessStep({
                                             )
                                         }
                                         disabled={isLocked}
-                                        placeholder="0"
+                                        placeholder=""
                                         className={`w-full border ${borderColor} rounded-lg px-2.5 py-1.5 ${bgColor} ${textColor} text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium ${
                                             isLocked ? "cursor-not-allowed opacity-75" : ""
                                         }`}

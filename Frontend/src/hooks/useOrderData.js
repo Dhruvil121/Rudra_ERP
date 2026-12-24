@@ -25,6 +25,9 @@ export const useSaveOrder = () => {
         mutationFn: saveOrder,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            queryClient.invalidateQueries({ queryKey: ['stock-ledger'] });
+            queryClient.invalidateQueries({ queryKey: ['process-sequence-summaries'] });
             queryClient.invalidateQueries({ queryKey: ['assemblies'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
             queryClient.invalidateQueries({ queryKey: ['reports'] });

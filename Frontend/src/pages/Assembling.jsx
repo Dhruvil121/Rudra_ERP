@@ -791,9 +791,9 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
         customerName: initialOrder?.name || '',
         partyCode: initialOrder?.partyCode || '',
         finishedItemCode: initialCode.toUpperCase(),
-        receivedQty: initialQty,
-        rejectedQty: 0,
-        assembledSets: initialQty,
+        receivedQty: initialQty > 0 ? initialQty : '',
+        rejectedQty: '',
+        assembledSets: initialQty > 0 ? initialQty : '',
         piecesPerBox: 10,
         boxTypeId: '',
         boxTypeName: initialOrder?.box || '',
@@ -958,9 +958,9 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
             finishedItemCode: firstCode.toUpperCase(),
             boxTypeName: ord.box || p.boxTypeName,
             dispatchCity: ord.city || p.dispatchCity,
-            receivedQty: sets || p.receivedQty,
-            rejectedQty: 0,
-            assembledSets: sets || p.assembledSets
+            receivedQty: sets > 0 ? sets : p.receivedQty,
+            rejectedQty: '',
+            assembledSets: sets > 0 ? sets : p.assembledSets
         }));
     };
 
@@ -1162,7 +1162,7 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
                         <input
                             type="number"
                             min="0"
-                            value={formData.rejectedQty}
+                            value={formData.rejectedQty === 0 || formData.rejectedQty === '0' ? '' : (formData.rejectedQty ?? '')}
                             onChange={(e) => {
                                 const rej = Number(e.target.value) || 0;
                                 const rec = Number(formData.receivedQty) || 0;
@@ -1444,8 +1444,14 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
                                     <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
                                         2. Bolt & Fitting Kit (AM)
                                     </h2>
-                                    <p className="text-xs text-emerald-700 font-medium flex items-center gap-1">
-                                        Auto-deducts from Master Inventory <ArrowRight className="w-3 h-3" /> Stock
+                                    <p className="text-xs text-emerald-700 font-medium flex items-center gap-1 flex-wrap">
+                                        {selectedOrderObj?.orderStockDeducted ? (
+                                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[10px] font-bold">
+                                                ✓ Already Deducted on Order Creation (No double-deduction)
+                                            </span>
+                                        ) : (
+                                            <>Auto-deducts from Master Inventory <ArrowRight className="w-3 h-3" /> Stock</>
+                                        )}
                                     </p>
                                 </div>
                             </div>
@@ -1509,8 +1515,14 @@ function AssemblingForm({ initialOrder, initialReceivedOverride, orders, boms, i
                                     <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
                                         3. Packaging (Paking)
                                     </h2>
-                                    <p className="text-xs text-amber-700 font-medium flex items-center gap-1">
-                                        From BOM Packaging <ArrowRight className="w-3 h-3" /> Auto-deducts from Stock
+                                    <p className="text-xs text-amber-700 font-medium flex items-center gap-1 flex-wrap">
+                                        {selectedOrderObj?.orderStockDeducted ? (
+                                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[10px] font-bold">
+                                                ✓ Already Deducted on Order Creation (No double-deduction)
+                                            </span>
+                                        ) : (
+                                            <>From BOM Packaging <ArrowRight className="w-3 h-3" /> Auto-deducts from Stock</>
+                                        )}
                                     </p>
                                 </div>
                             </div>

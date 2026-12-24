@@ -1371,7 +1371,7 @@ export default function PartyOrderSheet({
                                                     qty: String((Number(leftVal) || 0) + (Number(p.rightQty) || 0))
                                                 }));
                                             }}
-                                            placeholder="0"
+                                            placeholder=""
                                             className="w-full px-3 py-1.5 border border-teal-300 rounded-md font-black text-slate-900 bg-white outline-none focus:border-teal-600"
                                         />
                                     </div>
@@ -1391,7 +1391,7 @@ export default function PartyOrderSheet({
                                                     qty: String((Number(p.leftQty) || 0) + (Number(rightVal) || 0))
                                                 }));
                                             }}
-                                            placeholder="0"
+                                            placeholder=""
                                             className="w-full px-3 py-1.5 border border-teal-300 rounded-md font-black text-slate-900 bg-white outline-none focus:border-teal-600"
                                         />
                                     </div>

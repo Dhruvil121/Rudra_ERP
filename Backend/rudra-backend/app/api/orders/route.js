@@ -3,6 +3,7 @@ import dbConnect from "../../../lib/mongodb";
 import Order from "../../models/Order"
 import { checkPermission, ACTIONS } from "../../../lib/auth"
 import { resolveOrganizationContext, withOrgFilter } from "../../../lib/orgContext"
+import { applyOrderInventoryDeduction } from "../../../lib/orderInventorySync"
 
 // Helper: compute order-level priority from items
 function computeOrderPriority(items) {
@@ -111,7 +112,8 @@ export async function POST(req) {
 
         body.organizationId = org._id;
         const newOrder = await Order.create(body);
-        return NextResponse.json(newOrder, { status: 201 });
+        const syncedOrder = await applyOrderInventoryDeduction(newOrder, org);
+        return NextResponse.json(syncedOrder || newOrder, { status: 201 });
     } catch (error) {
         console.error("Order Creation Error:", error);
         

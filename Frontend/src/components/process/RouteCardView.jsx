@@ -35,6 +35,8 @@ const computeDaysDiff = (startStr, endStr) => {
 
 const SECTION_DEFAULT_ORDER = ['HANDLE', 'HANDLE/LEG', 'FACHRI', 'DABBI', 'GENERAL'];
 
+const nz = (v) => (v === 0 || v === '0' || v === '' || v === null || v === undefined ? '' : v);
+
 const formatPrintDate = (val) => {
     if (!val) return '';
     const str = String(val).trim();
@@ -114,13 +116,13 @@ const resolveRouteCardHeader = ({
         partCode,
         size,
         finishName,
-        planQty,
-        liveTotalProd,
+        planQty: nz(planQty),
+        liveTotalProd: nz(liveTotalProd),
         totalDaysLabel: computeDaysDiff(routeCardMeta.startDate, routeCardMeta.endDate),
         rHallLabel: routeCardMeta.rHallLabel || 'R-HALL',
         kHallLabel: routeCardMeta.kHallLabel || 'K-HALL',
-        rHallNoOfDish: routeCardMeta.rHallNoOfDish ?? routeCardMeta.noOfDish ?? '',
-        rHallQtyEachDish: routeCardMeta.rHallQtyEachDish ?? routeCardMeta.qtyEachDish ?? ''
+        rHallNoOfDish: nz(routeCardMeta.rHallNoOfDish ?? routeCardMeta.noOfDish),
+        rHallQtyEachDish: nz(routeCardMeta.rHallQtyEachDish ?? routeCardMeta.qtyEachDish)
     };
 };
 
@@ -785,7 +787,7 @@ export default function RouteCardView({
                                                                 type="number"
                                                                 data-rc-cell={`${secKey}-${rowIdx}-5`}
                                                                 onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 5)}
-                                                                value={f.inputQty ?? ''}
+                                                                value={nz(f.inputQty)}
                                                                 disabled={isDispatched}
                                                                 onChange={(e) =>
                                                                     onFieldChange(
@@ -802,7 +804,7 @@ export default function RouteCardView({
                                                                 type="number"
                                                                 data-rc-cell={`${secKey}-${rowIdx}-6`}
                                                                 onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 6)}
-                                                                value={f.extra ?? f.output ?? ''}
+                                                                value={nz(f.extra ?? f.output)}
                                                                 disabled={isDispatched}
                                                                 onChange={(e) =>
                                                                     onFieldChange(
@@ -819,7 +821,7 @@ export default function RouteCardView({
                                                                 type="number"
                                                                 data-rc-cell={`${secKey}-${rowIdx}-7`}
                                                                 onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 7)}
-                                                                value={f.rejection ?? ''}
+                                                                value={nz(f.rejection)}
                                                                 disabled={isDispatched}
                                                                 onChange={(e) =>
                                                                     onFieldChange(
@@ -921,10 +923,10 @@ export default function RouteCardView({
                                                         <span className="text-[10px] font-bold text-slate-500 block">PLAN QTY</span>
                                                         <input
                                                             type="number"
-                                                            value={f.inputQty ?? ''}
+                                                            value={nz(f.inputQty)}
                                                             disabled={isDispatched}
                                                             onChange={(e) =>
-                                                                onFieldChange(step.stepId, 'inputQty', Number(e.target.value))
+                                                                onFieldChange(step.stepId, 'inputQty', e.target.value === '' ? '' : Number(e.target.value))
                                                             }
                                                             className="w-full px-2 py-1 border border-slate-200 rounded bg-slate-50 font-bold"
                                                         />
@@ -933,10 +935,10 @@ export default function RouteCardView({
                                                         <span className="text-[10px] font-bold text-emerald-700 block">PROD. QTY</span>
                                                         <input
                                                             type="number"
-                                                            value={f.extra ?? f.output ?? ''}
+                                                            value={nz(f.extra ?? f.output)}
                                                             disabled={isDispatched}
                                                             onChange={(e) =>
-                                                                onFieldChange(step.stepId, 'extra', Number(e.target.value))
+                                                                onFieldChange(step.stepId, 'extra', e.target.value === '' ? '' : Number(e.target.value))
                                                             }
                                                             className="w-full px-2 py-1 border border-emerald-200 rounded bg-emerald-50/50 font-bold text-emerald-800"
                                                         />
@@ -945,10 +947,10 @@ export default function RouteCardView({
                                                         <span className="text-[10px] font-bold text-rose-700 block">REJ. QTY</span>
                                                         <input
                                                             type="number"
-                                                            value={f.rejection ?? ''}
+                                                            value={nz(f.rejection)}
                                                             disabled={isDispatched}
                                                             onChange={(e) =>
-                                                                onFieldChange(step.stepId, 'rejection', Number(e.target.value))
+                                                                onFieldChange(step.stepId, 'rejection', e.target.value === '' ? '' : Number(e.target.value))
                                                             }
                                                             className="w-full px-2 py-1 border border-rose-200 rounded bg-rose-50/50 font-bold text-rose-700"
                                                         />
@@ -1048,7 +1050,7 @@ function ExcelInlineCell({
             </span>
             <input
                 type={type}
-                value={value}
+                value={type === 'number' ? nz(value) : (value ?? '')}
                 placeholder={placeholder}
                 disabled={disabled}
                 onChange={(e) => onChange(e.target.value)}
@@ -1085,20 +1087,20 @@ export function RouteCardPrintSheet({
         {
             label: header.rHallLabel,
             nameVal: routeCardMeta.rHallProd || '',
-            planVal: routeCardMeta.rHallPlanQty ?? '',
-            produceVal: routeCardMeta.rHallProduceQty ?? '',
-            rejVal: routeCardMeta.rHallRej ?? '',
-            dishVal: header.rHallNoOfDish,
-            qtyDishVal: header.rHallQtyEachDish
+            planVal: nz(routeCardMeta.rHallPlanQty),
+            produceVal: nz(routeCardMeta.rHallProduceQty),
+            rejVal: nz(routeCardMeta.rHallRej),
+            dishVal: nz(header.rHallNoOfDish),
+            qtyDishVal: nz(header.rHallQtyEachDish)
         },
         {
             label: header.kHallLabel,
             nameVal: routeCardMeta.kHallProd || '',
-            planVal: routeCardMeta.kHallPlanQty ?? '',
-            produceVal: routeCardMeta.kHallProduceQty ?? '',
-            rejVal: routeCardMeta.kHallRej ?? '',
-            dishVal: routeCardMeta.kHallNoOfDish ?? '',
-            qtyDishVal: routeCardMeta.kHallQtyEachDish ?? ''
+            planVal: nz(routeCardMeta.kHallPlanQty),
+            produceVal: nz(routeCardMeta.kHallProduceQty),
+            rejVal: nz(routeCardMeta.kHallRej),
+            dishVal: nz(routeCardMeta.kHallNoOfDish),
+            qtyDishVal: nz(routeCardMeta.kHallQtyEachDish)
         }
     ];
 
@@ -1156,9 +1158,9 @@ export function RouteCardPrintSheet({
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">ITEM CODE</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.itemCode}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">L PRODUCE</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.lProduce ?? ''}</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{nz(routeCardMeta.lProduce)}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">L REJ</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.lRej ?? ''}</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{nz(routeCardMeta.lRej)}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">QTY EACH CARRET</td>
                         <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.qtyEachCarret || ''}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">DEPT:</td>
@@ -1172,9 +1174,9 @@ export function RouteCardPrintSheet({
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">FINISH</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.finishName}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">R PRODUCE</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.rProduce ?? ''}</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{nz(routeCardMeta.rProduce)}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">R REJ</td>
-                        <td className="border border-slate-900 px-1.5 py-1">{routeCardMeta.rRej ?? ''}</td>
+                        <td className="border border-slate-900 px-1.5 py-1">{nz(routeCardMeta.rRej)}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">SIZE</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold">{header.size}</td>
                         <td className="border border-slate-900 px-1.5 py-1 font-bold bg-slate-50">ZONE:</td>
@@ -1245,13 +1247,13 @@ export function RouteCardPrintSheet({
                                     {s.fields?.qc || ''}
                                 </td>
                                 <td className="border border-slate-900 px-1.5 py-0.5 text-right font-bold">
-                                    {s.fields?.inputQty ?? ''}
+                                    {nz(s.fields?.inputQty)}
                                 </td>
                                 <td className="border border-slate-900 px-1.5 py-0.5 text-right font-bold">
-                                    {s.fields?.extra ?? s.fields?.output ?? ''}
+                                    {nz(s.fields?.extra ?? s.fields?.output)}
                                 </td>
                                 <td className="border border-slate-900 px-1.5 py-0.5 text-right">
-                                    {s.fields?.rejection ?? ''}
+                                    {nz(s.fields?.rejection)}
                                 </td>
                                 <td className="border border-slate-900 px-1.5 py-0.5">
                                     {s.fields?.rejectionReason || ''}
