@@ -192,17 +192,12 @@ export default function Login() {
                                 )}
                             </button>
                         </form>
-
-                        <div className="mt-5 pt-4 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-                            <span>Demo Admin: <strong className="text-slate-700">superadmin@rudra.com</strong></span>
-                            <span className="font-mono text-slate-500">password123</span>
-                        </div>
                     </div>
                 </div>
             </main>
 
             <footer className="max-w-4xl w-full mx-auto text-center text-[11px] text-slate-500 py-1">
-                Rudra Hardware Enterprise • Industrial ERP Suite
+                Multi-Organization Industrial ERP Platform
             </footer>
         </div>
     );
