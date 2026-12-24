@@ -81,6 +81,10 @@ async function runEnsureDefaultKitInventory(org = null) {
         });
     });
 
+    if (org?.settings?.skipDefaultKitSeed) {
+        return { existingByName, existingByCode };
+    }
+
     const ensureGroup = async (groupName, details) => {
         let grp = groups.find((g) => (g.groupName || "").trim().toLowerCase() === groupName.toLowerCase());
         if (grp) return grp;
