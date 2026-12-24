@@ -31,6 +31,7 @@ const OrderSchema = new mongoose.Schema({
     brandName: String,
     box: String,
     city: String,
+    state: String,
     remarks: String,
     status: { type: String, default: 'Pending' }, // Pending → Approved → Dispatched
     orderPriority: { type: String, enum: ['normal', 'urgent', 'mixed'], default: 'normal' },
@@ -62,6 +63,7 @@ if (
     mongoose.models.Order &&
     (!mongoose.models.Order.schema.path('items')?.schema?.path('leftQty') ||
         !mongoose.models.Order.schema.path('items')?.schema?.path('bomId') ||
+        !mongoose.models.Order.schema.path('state') ||
         !mongoose.models.Order.schema.path('organizationId') ||
         !mongoose.models.Order.schema.path('orderInventoryDeductions'))
 ) {

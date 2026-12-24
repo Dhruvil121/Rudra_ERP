@@ -15,6 +15,7 @@ import { useCustomerList, useCreateCustomer } from '../hooks/useCustomerData';
 import { useFeedback } from '../context/FeedbackContext';
 import PartyOrderSheet from '../components/orders/PartyOrderSheet';
 import { generatePartyCode } from '../utils/partyCode';
+import { INDIAN_STATES, INDIAN_UNION_TERRITORIES, ALL_INDIA_STATES_AND_UTS } from '../utils/indianStates';
 import {
     collectClientItemSuggestions,
     findClientProductMapping,
@@ -807,6 +808,7 @@ function OrderDetail({ order, onNavigate, onApprove, isApproving, onDeleteOrder,
                     <InfoRow label="Brand Name" value={order.brandName} />
                     <InfoRow label="Box Details" value={order.box} />
                     <InfoRow label="City" value={order.city} />
+                    <InfoRow label="State" value={order.state} />
                 </div>
             </div>
 
@@ -1105,6 +1107,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 brandName: order.brandName || '',
                 box: order.box || '',
                 city: order.city || '',
+                state: order.state || '',
                 remarks: order.remarks || '',
                 orderPriority: order.orderPriority || 'normal',
                 items:
@@ -1121,6 +1124,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 brandName: '',
                 box: '',
                 city: '',
+                state: '',
                 remarks: '',
                 orderPriority: 'normal',
                 items: [{ ...INITIAL_ITEM, id: generateRowId() }]
@@ -1144,6 +1148,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
         defaultBox: '',
         mobileNo: '',
         city: '',
+        state: 'Gujarat',
         group: 'sundry_debtors'
     });
 
@@ -1154,6 +1159,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
         );
         const seedFirm = codeBelongsToExisting ? '' : (formData.name || '');
         const seedCity = codeBelongsToExisting ? '' : (formData.city || '');
+        const seedState = codeBelongsToExisting ? 'Gujarat' : (formData.state || 'Gujarat');
         const seedBrand = codeBelongsToExisting ? '' : (formData.brandName || '');
         const seedBox = codeBelongsToExisting ? '' : (formData.box || '');
         const manualCode = codeBelongsToExisting ? '' : currentCode;
@@ -1166,6 +1172,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             defaultBox: seedBox,
             mobileNo: '',
             city: seedCity,
+            state: seedState,
             group: 'sundry_debtors'
         });
         setShowCustomerModal(true);
@@ -1864,6 +1871,11 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
             });
 
             if (match) {
+                const matchedState = match.state
+                    ? ALL_INDIA_STATES_AND_UTS.find(
+                          (s) => s.toLowerCase() === String(match.state).trim().toLowerCase()
+                      ) || String(match.state).trim()
+                    : '';
                 return {
                     ...prev,
                     partyCode: nextCode,
@@ -1871,6 +1883,7 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     brandName: match.brandName || prev.brandName,
                     box: match.defaultBox || prev.box,
                     city: match.city || prev.city,
+                    state: matchedState || prev.state,
                     items: syncedItems
                 };
             }
@@ -2066,13 +2079,19 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                 partyCode: resolvedPartyCode
             });
             const cust = created.data || created;
+            const matchedState = cust.state
+                ? ALL_INDIA_STATES_AND_UTS.find(
+                      (s) => s.toLowerCase() === String(cust.state).trim().toLowerCase()
+                  ) || String(cust.state).trim()
+                : '';
             setFormData(prev => ({
                 ...prev,
                 partyCode: (cust.partyCode || '').trim().toUpperCase(),
                 name: cust.firmName,
                 brandName: cust.brandName || '',
                 box: cust.defaultBox || '',
-                city: cust.city || ''
+                city: cust.city || '',
+                state: matchedState || prev.state
             }));
             showToast(`Customer "${cust.firmName}" (${cust.partyCode}) created!`, 'success');
             setShowCustomerModal(false);
@@ -2303,6 +2322,27 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                     <FormInput label="Brand Name" name="brandName" value={formData.brandName} onChange={(e) => setFormData(p => ({ ...p, brandName: e.target.value }))} />
                     <FormInput label="Box" name="box" value={formData.box} onChange={(e) => setFormData(p => ({ ...p, box: e.target.value }))} />
                     <FormInput label="City" name="city" value={formData.city} onChange={(e) => setFormData(p => ({ ...p, city: e.target.value }))} />
+                    <div>
+                        <label className="text-sm font-medium text-slate-500 block mb-1.5">State (India)</label>
+                        <select
+                            name="state"
+                            value={formData.state || ''}
+                            onChange={(e) => setFormData(p => ({ ...p, state: e.target.value }))}
+                            className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-sm bg-white focus:outline-none focus:border-slate-400 cursor-pointer"
+                        >
+                            <option value="">-- Select State --</option>
+                            <optgroup label="States (28)">
+                                {INDIAN_STATES.map((st) => (
+                                    <option key={st} value={st}>{st}</option>
+                                ))}
+                            </optgroup>
+                            <optgroup label="Union Territories (8)">
+                                {INDIAN_UNION_TERRITORIES.map((ut) => (
+                                    <option key={ut} value={ut}>{ut}</option>
+                                ))}
+                            </optgroup>
+                        </select>
+                    </div>
                     <div>
                         <label className="text-sm font-medium text-slate-500 block mb-1.5">Order Priority</label>
                         <select
@@ -2996,20 +3036,42 @@ function OrderForm({ order, orders = [], onNavigate, onSave }) {
                                     onChange={(e) => setNewCustomer(p => ({ ...p, defaultBox: e.target.value }))}
                                 />
                             </div>
-                            <FormInput
-                                label="City"
-                                value={newCustomer.city}
-                                onChange={(e) => {
-                                    const city = e.target.value;
-                                    setNewCustomer(p => ({
-                                        ...p,
-                                        city,
-                                        partyCode: !isQuickCodeManual
-                                            ? generatePartyCode({ firmName: p.firmName, city, existingCustomers: customers })
-                                            : p.partyCode
-                                    }));
-                                }}
-                            />
+                            <div className="grid grid-cols-2 gap-3">
+                                <FormInput
+                                    label="City"
+                                    value={newCustomer.city}
+                                    onChange={(e) => {
+                                        const city = e.target.value;
+                                        setNewCustomer(p => ({
+                                            ...p,
+                                            city,
+                                            partyCode: !isQuickCodeManual
+                                                ? generatePartyCode({ firmName: p.firmName, city, existingCustomers: customers })
+                                                : p.partyCode
+                                        }));
+                                    }}
+                                />
+                                <div>
+                                    <label className="text-sm font-medium text-slate-500 block mb-1.5">State (India)</label>
+                                    <select
+                                        value={newCustomer.state || ''}
+                                        onChange={(e) => setNewCustomer(p => ({ ...p, state: e.target.value }))}
+                                        className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-sm bg-white focus:outline-none focus:border-slate-400 cursor-pointer"
+                                    >
+                                        <option value="">-- Select State --</option>
+                                        <optgroup label="States (28)">
+                                            {INDIAN_STATES.map((st) => (
+                                                <option key={st} value={st}>{st}</option>
+                                            ))}
+                                        </optgroup>
+                                        <optgroup label="Union Territories (8)">
+                                            {INDIAN_UNION_TERRITORIES.map((ut) => (
+                                                <option key={ut} value={ut}>{ut}</option>
+                                            ))}
+                                        </optgroup>
+                                    </select>
+                                </div>
+                            </div>
                             <div className="pt-3 flex justify-end gap-2">
                                 <button
                                     type="button"
