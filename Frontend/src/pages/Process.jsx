@@ -25,6 +25,7 @@ import {
     useProcessSequence,
     useAllProcessSequences,
     useProcessSequenceSummaries,
+    useProcessOperatorsByStep,
     useSaveProcessSequence,
     useDispatchOrder
 } from "../hooks/useProcessData";
@@ -825,6 +826,7 @@ function ProcessDetail({ order, onBack }) {
     const { data: allSequences = [], isLoading: allLoading } = useAllProcessSequences(order._id);
     const { data: inventoryGroups = [] } = useInventory();
     const { data: customers = [] } = useCustomerList();
+    const { data: operatorsByProcess = {} } = useProcessOperatorsByStep();
     const { data: boms = [] } = useBOMs();
 
     // Mutations
@@ -2495,7 +2497,7 @@ function ProcessDetail({ order, onBack }) {
                     onApplyRouteCardTemplate={handleApplyRouteCardTemplate}
                     onSaveRouteCardTemplate={handleSaveRouteCardTemplate}
                     onRefreshTemplates={() => setRouteCardTemplates(loadRouteCardTemplates())}
-                    customers={customers}
+                    operatorsByProcess={operatorsByProcess}
                     defaultOrderQty={defaultOrderQty}
                     isDispatched={isDispatched}
                     canSave={canSave}

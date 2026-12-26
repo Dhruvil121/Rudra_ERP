@@ -11,8 +11,7 @@ import {
 } from 'lucide-react';
 import {
     deleteRouteCardTemplate,
-    findMatchingRouteCardTemplate,
-    getPartySuggestionsForStep
+    findMatchingRouteCardTemplate
 } from '../../config/routeCardTemplates';
 
 const getTodayStr = () => {
@@ -238,7 +237,7 @@ export default function RouteCardView({
     onApplyRouteCardTemplate,
     onSaveRouteCardTemplate,
     onRefreshTemplates,
-    customers = [],
+    operatorsByProcess = {},
     defaultOrderQty = 0,
     isDispatched = false,
     canSave = false
@@ -249,16 +248,42 @@ export default function RouteCardView({
     const [showSaveTpl, setShowSaveTpl] = useState(false);
     const [customTplName, setCustomTplName] = useState('');
 
-    // Build strict per-step job-work party datalists (excludes sundry_debtors & unrelated trades)
+    // Build strict per-process-name datalists strictly from names previously entered
+    // against that exact Process Name (saved in DB + currently entered in this Route Card).
     const stepPartyDatalists = useMemo(() => {
+        const mergedByProc = new Map();
+        const addName = (procKey, rawName) => {
+            const cleanProc = String(procKey || '').trim().toUpperCase();
+            const cleanName = String(rawName || '').trim();
+            if (!cleanProc || !cleanName) return;
+            if (!mergedByProc.has(cleanProc)) mergedByProc.set(cleanProc, new Map());
+            const nameMap = mergedByProc.get(cleanProc);
+            const lower = cleanName.toLowerCase();
+            if (!nameMap.has(lower)) nameMap.set(lower, cleanName);
+        };
+
+        Object.entries(operatorsByProcess || {}).forEach(([procKey, list]) => {
+            (Array.isArray(list) ? list : []).forEach((nm) => addName(procKey, nm));
+        });
+        (sequence || []).forEach((s) => {
+            addName(s?.processName, s?.partyName || s?.fields?.partyName);
+        });
+
         const map = new Map();
         (sequence || []).forEach((step) => {
-            const listId = `rc-party-${String(step.stepId || step.processName || 'step').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-            const options = getPartySuggestionsForStep(customers, step);
+            const procKey = String(step?.processName || '').trim().toUpperCase();
+            const safeId = procKey.replace(/[^a-zA-Z0-9_-]/g, '_') || 'STEP';
+            const listId = `rc-op-${safeId}`;
+            const namesMap = mergedByProc.get(procKey);
+            const options = namesMap
+                ? Array.from(namesMap.values()).sort((a, b) =>
+                      a.localeCompare(b, 'en', { sensitivity: 'base' })
+                  )
+                : [];
             map.set(step.stepId, { listId, options });
         });
         return map;
-    }, [customers, sequence]);
+    }, [operatorsByProcess, sequence]);
 
     // Group steps cleanly by Route Card section (HANDLE / DABBI / FACHRI / GENERAL)
     const sectionGroups = useMemo(() => groupStepsBySection(sequence), [sequence]);
@@ -1223,12 +1248,14 @@ export default function RouteCardView({
                     })
                 )}
 
-                {Array.from(stepPartyDatalists.values()).map(({ listId, options }) => (
+                {Array.from(
+                    new Map(
+                        Array.from(stepPartyDatalists.values()).map((entry) => [entry.listId, entry])
+                    ).values()
+                ).map(({ listId, options }) => (
                     <datalist key={listId} id={listId}>
-                        {options.map((c) => (
-                            <option key={c._id} value={c.firmName || c.personalName}>
-                                {c.group ? `[${c.group}]` : ''} {c.city || ''}
-                            </option>
+                        {options.map((name) => (
+                            <option key={name} value={name} />
                         ))}
                     </datalist>
                 ))}

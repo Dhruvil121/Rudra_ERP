@@ -60,6 +60,7 @@ export const useSaveProcessSequence = () => {
             queryClient.invalidateQueries({ queryKey: ['process-sequences-all', variables.orderId] });
             queryClient.invalidateQueries({ queryKey: ['process-sequence-summaries'] });
             queryClient.invalidateQueries({ queryKey: ['process-step-names'] });
+            queryClient.invalidateQueries({ queryKey: ['process-operators-by-step'] });
             queryClient.invalidateQueries({ queryKey: ['orders'] });
             queryClient.invalidateQueries({ queryKey: ['reports'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
@@ -104,5 +105,20 @@ export const useAllProcessStepNames = () => {
             return data.steps || [];
         },
         staleTime: 30 * 1000, // Cache for 30 seconds
+    });
+};
+
+/**
+ * Fetch previously entered Operator / Party names grouped by exact Process Name
+ * (e.g. { MACHINING: ['JAKIR'], BUFF: ['Patel Buffing Works'] }).
+ */
+export const useProcessOperatorsByStep = () => {
+    return useQuery({
+        queryKey: ['process-operators-by-step'],
+        queryFn: async () => {
+            const data = await api.get('/process-sequence/operators');
+            return data?.byProcess || {};
+        },
+        staleTime: 15 * 1000,
     });
 };
