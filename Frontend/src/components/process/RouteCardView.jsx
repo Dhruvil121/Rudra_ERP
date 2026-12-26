@@ -9,7 +9,11 @@ import {
     Printer,
     Trash2
 } from 'lucide-react';
-import { deleteRouteCardTemplate, findMatchingRouteCardTemplate } from '../../config/routeCardTemplates';
+import {
+    deleteRouteCardTemplate,
+    findMatchingRouteCardTemplate,
+    getPartySuggestionsForStep
+} from '../../config/routeCardTemplates';
 
 const getTodayStr = () => {
     try {
@@ -244,6 +248,17 @@ export default function RouteCardView({
     const [showExtraHeader, setShowExtraHeader] = useState(true);
     const [showSaveTpl, setShowSaveTpl] = useState(false);
     const [customTplName, setCustomTplName] = useState('');
+
+    // Build strict per-step job-work party datalists (excludes sundry_debtors & unrelated trades)
+    const stepPartyDatalists = useMemo(() => {
+        const map = new Map();
+        (sequence || []).forEach((step) => {
+            const listId = `rc-party-${String(step.stepId || step.processName || 'step').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+            const options = getPartySuggestionsForStep(customers, step);
+            map.set(step.stepId, { listId, options });
+        });
+        return map;
+    }, [customers, sequence]);
 
     // Group steps cleanly by Route Card section (HANDLE / DABBI / FACHRI / GENERAL)
     const sectionGroups = useMemo(() => groupStepsBySection(sequence), [sequence]);
@@ -930,7 +945,7 @@ export default function RouteCardView({
                                                         <td className="p-0.5 border-r border-slate-300">
                                                             <input
                                                                 type="text"
-                                                                list="rc-party-list"
+                                                                list={stepPartyDatalists.get(step.stepId)?.listId || undefined}
                                                                 data-rc-cell={`${secKey}-${rowIdx}-2`}
                                                                 onKeyDown={(e) => handleExcelKeyNav(e, secKey, rowIdx, 2)}
                                                                 placeholder="Name / Party"
@@ -1159,7 +1174,7 @@ export default function RouteCardView({
                                                 <div className="grid grid-cols-2 gap-2">
                                                     <input
                                                         type="text"
-                                                        list="rc-party-list"
+                                                        list={stepPartyDatalists.get(step.stepId)?.listId || undefined}
                                                         placeholder="Operator / Party"
                                                         value={step.partyName || f.partyName || ''}
                                                         disabled={isDispatched}
@@ -1208,13 +1223,15 @@ export default function RouteCardView({
                     })
                 )}
 
-                <datalist id="rc-party-list">
-                    {customers.map((c) => (
-                        <option key={c._id} value={c.firmName || c.personalName}>
-                            {c.group ? `[${c.group}]` : ''} {c.city || ''}
-                        </option>
-                    ))}
-                </datalist>
+                {Array.from(stepPartyDatalists.values()).map(({ listId, options }) => (
+                    <datalist key={listId} id={listId}>
+                        {options.map((c) => (
+                            <option key={c._id} value={c.firmName || c.personalName}>
+                                {c.group ? `[${c.group}]` : ''} {c.city || ''}
+                            </option>
+                        ))}
+                    </datalist>
+                ))}
 
                 {/* NOTE Footer */}
                 <div className="px-3 py-2 bg-slate-50 border-t border-slate-300 flex items-center gap-2 text-xs">

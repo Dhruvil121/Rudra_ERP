@@ -51,6 +51,8 @@ import {
     saveRouteCardTemplate,
     findMatchingRouteCardTemplate,
     inferGroupForStage,
+    isJobWorkParty,
+    getPartySuggestionsForStep,
     ROUTE_CARD_DEFAULT_FIELDS
 } from "../config/routeCardTemplates";
 
@@ -83,14 +85,13 @@ const ALL_FIELDS = [
 ];
 
 const STANDARD_CUSTOMER_GROUPS = [
-    { value: 'all', label: 'All Groups' },
+    { value: 'all', label: 'All Job-Work Groups' },
     { value: 'buffing', label: 'Buffing' },
     { value: 'polishing', label: 'Polishing' },
     { value: 'cutting', label: 'Cutting' },
     { value: 'plating', label: 'Plating / Nikal' },
     { value: 'turning', label: 'Turning / Lathe' },
     { value: 'sundry_creditors', label: 'Sundry Creditors (Vendors)' },
-    { value: 'sundry_debtors', label: 'Sundry Debtors (Clients)' },
     { value: 'assembling', label: 'Assembling' },
     { value: 'packaging', label: 'Packaging' },
 ];
@@ -131,7 +132,8 @@ const getAllDynamicGroups = (customers = [], extraGroup = null) => {
         if (g) set.add(g.toLowerCase().trim());
     });
     customers.forEach((c) => {
-        if (c.group) set.add(c.group.toLowerCase().trim());
+        const g = String(c.group || '').toLowerCase().trim();
+        if (g && g !== 'sundry_debtors' && g !== 'retail_clients') set.add(g);
     });
     if (extraGroup && extraGroup !== 'all') {
         set.add(extraGroup.toLowerCase().trim());
@@ -2767,14 +2769,17 @@ function DynamicProcessStep({
         return getAllDynamicGroups(customers, step.processName);
     }, [customers, step.processName]);
 
-    // Filter customers for this step's inline quick-select
+    // Filter strictly to job-work parties for this step (NEVER mix sundry_debtors sales customers)
     const currentGroupFilter = step.partyGroupFilter || 'all';
     const groupFilteredCustomers = useMemo(() => {
-        if (!currentGroupFilter || currentGroupFilter === 'all') return customers;
-        return customers.filter(
+        const jobWorkOnly = (customers || []).filter(isJobWorkParty);
+        if (!currentGroupFilter || currentGroupFilter === 'all') {
+            return getPartySuggestionsForStep(customers, step);
+        }
+        return jobWorkOnly.filter(
             (c) => (c.group || '').toLowerCase().trim() === currentGroupFilter.toLowerCase().trim()
         );
-    }, [customers, currentGroupFilter]);
+    }, [customers, currentGroupFilter, step]);
 
     // Resolved assigned customer
     const assignedCustomer = useMemo(() => {
@@ -3994,8 +3999,9 @@ function PartyQuickAddModal({
 
     if (!isOpen) return null;
 
-    // Filter customers on search and group filter
+    // Filter strictly to job-work/vendor parties (NEVER mix sundry_debtors sales customers into Process)
     const filteredCustomers = customers.filter((c) => {
+        if (!isJobWorkParty(c)) return false;
         if (filterGroup !== "all") {
             if ((c.group || "").toLowerCase().trim() !== filterGroup.toLowerCase().trim()) return false;
         }
@@ -4113,7 +4119,7 @@ function PartyQuickAddModal({
     const quickGroupPills = useMemo(() => {
         const top = [];
         if (stepDerivedGroup) top.push(stepDerivedGroup);
-        ['buffing', 'polishing', 'casting', 'turning', 'sundry_debtors', 'sundry_creditors'].forEach((g) => {
+        ['buffing', 'polishing', 'casting', 'turning', 'pvd', 'nikal', 'sundry_creditors'].forEach((g) => {
             if (!top.includes(g)) top.push(g);
         });
         return top;

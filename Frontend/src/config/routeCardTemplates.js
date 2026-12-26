@@ -380,6 +380,87 @@ export const inferGroupForStage = (stageName) => {
     return 'all';
 };
 
+export const isJobWorkParty = (party) => {
+    if (!party) return false;
+    const grp = String(party.group || '').trim().toLowerCase();
+    if (!grp || grp === 'sundry_debtors' || grp === 'retail_clients') return false;
+    return true;
+};
+
+const normalizeGroupToken = (val) =>
+    String(val || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+
+export const getMatchingGroupsForStep = (step = {}) => {
+    const explicit = normalizeGroupToken(step.partyGroupFilter);
+    if (explicit && explicit !== 'all' && explicit !== 'sundry_debtors') {
+        if (explicit === 'turning') return ['turning', 'machining', 'lathe', 'cutting'];
+        if (explicit === 'buffing') return ['buffing', 'buff', 'buff_lite'];
+        if (explicit === 'plating') return ['plating', 'pvd', 'nikal', 'nickel', 'nickle', 'dull', 'black', 'z_black', 'zblack', 'polishing'];
+        return [explicit];
+    }
+
+    const s = String(step.processName || '').toLowerCase().trim();
+    if (!s) return [];
+    if (s.includes('buff')) return ['buffing', 'buff', 'buff_lite'];
+    if (s.includes('machin') || s.includes('turn') || s.includes('cut') || s.includes('lathe')) {
+        return ['turning', 'machining', 'lathe', 'cutting'];
+    }
+    if (s.includes('pvd')) return ['pvd', 'plating'];
+    if (s.includes('nick') || s.includes('nikal')) return ['nikal', 'nickel', 'nickle', 'plating'];
+    if (s.includes('dull')) return ['dull', 'polishing', 'plating'];
+    if (s.includes('black') || s.includes('spray')) {
+        return ['black', 'z_black', 'zblack', 'china_black', 'satin_black', 'spray', 'powder_coating', 'plating'];
+    }
+    if (s.includes('polish') || s.includes('gloss') || s.includes('matt') || s.includes('lite')) {
+        return ['polishing', 'plating', 'buffing'];
+    }
+    if (s.includes('assemb')) return ['assembling', 'assembly'];
+    if (s.includes('pack')) return ['packaging', 'packing'];
+    const customTok = normalizeGroupToken(s);
+    return customTok ? [customTok] : [];
+};
+
+export const deduplicateParties = (parties = []) => {
+    const seen = new Set();
+    const result = [];
+    for (const p of parties || []) {
+        if (!p) continue;
+        const name = String(p.firmName || p.personalName || '').trim();
+        if (!name) continue;
+        const grp = normalizeGroupToken(p.group);
+        const city = String(p.city || '').trim().toLowerCase();
+        const key = `${name.toLowerCase()}|${grp}|${city}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        result.push(p);
+    }
+    return result;
+};
+
+/**
+ * Returns strictly scoped, deduplicated job-work party suggestions for a given Process / Route Card step.
+ * Sales customers (sundry_debtors / retail_clients / blank group) are NEVER returned.
+ */
+export const getPartySuggestionsForStep = (parties = [], step = {}) => {
+    const jobWorkOnly = deduplicateParties((parties || []).filter(isJobWorkParty));
+    const allowedGroups = getMatchingGroupsForStep(step);
+    const stepNorm = normalizeGroupToken(step.processName);
+
+    if (allowedGroups.length === 0) return [];
+
+    return jobWorkOnly.filter((p) => {
+        const grp = normalizeGroupToken(p.group);
+        if (!grp) return false;
+        if (allowedGroups.includes(grp)) return true;
+        if (stepNorm && grp.length >= 2 && (stepNorm === grp || stepNorm.includes(grp))) return true;
+        return false;
+    });
+};
+
 export const ROUTE_CARD_DEFAULT_FIELDS = [
     'size',
     'startDate',
